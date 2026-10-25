@@ -1,0 +1,62 @@
+[
+  {
+    "width": 1440,
+    "mode": "light",
+    "suggestions": 4,
+    "belowComposer": true,
+    "opensDialog": true,
+    "fillsDraft": true,
+    "autoSent": 0,
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "mode": "dark",
+    "suggestions": 4,
+    "belowComposer": true,
+    "opensDialog": true,
+    "fillsDraft": true,
+    "autoSent": 0,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "mode": "light",
+    "suggestions": 4,
+    "belowComposer": true,
+    "opensDialog": true,
+    "fillsDraft": true,
+    "autoSent": 0,
+    "errors": []
+  },
+  {
+    "width": 390,
+    "mode": "dark",
+    "suggestions": 4,
+    "belowComposer": true,
+    "opensDialog": true,
+    "fillsDraft": true,
+    "autoSent": 0,
+    "errors": []
+  },
+  {
+    "width": 320,
+    "mode": "light",
+    "suggestions": 4,
+    "belowComposer": true,
+    "opensDialog": true,
+    "fillsDraft": true,
+    "autoSent": 0,
+    "errors": []
+  },
+  {
+    "width": 320,
+    "mode": "dark",
+    "suggestions": 4,
+    "belowComposer": true,
+    "opensDialog": true,
+    "fillsDraft": true,
+    "autoSent": 0,
+    "errors": []
+  }
+]

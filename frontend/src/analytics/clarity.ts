@@ -43,3 +43,12 @@ export function initializeClarity() {
   document.head.appendChild(script);
   isClarityInitialized = true;
 }
+
+/** Custom Clarity event (e.g. a landing CTA click). No-op until Clarity has loaded. */
+export function trackEvent(name: string) {
+  try {
+    window.clarity?.('event', name);
+  } catch {
+    // Analytics must never affect navigation.
+  }
+}

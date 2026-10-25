@@ -10,14 +10,10 @@ interface ChatHeaderProps {
   activeConversationTitle?: string;
   hasUserMessages: boolean;
   conversationLoading?: boolean;
-  starterIdeasOpen?: boolean;
-  onOpenStarterIdeas: () => void;
   onOpenStudio: () => void;
   noaBalance?: string;
   onOpenNoaWallet: () => void;
-  profileName?: string;
-  onOpenSettings: () => void;
-  onCreateConversation?: () => void;
+  onCreateConversation: () => void;
 }
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
@@ -28,41 +24,29 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   activeConversationTitle = 'گفتگوی جدید',
   hasUserMessages,
   conversationLoading = false,
-  starterIdeasOpen = false,
-  onOpenStarterIdeas,
   onOpenStudio,
   noaBalance,
   onOpenNoaWallet,
-  profileName = 'ع',
-  onOpenSettings,
   onCreateConversation
 }) => {
-  const showContextAction = sidebarOpen && isDesktopLayout && !conversationLoading;
+  const showContextAction = sidebarOpen && isDesktopLayout && hasUserMessages && !conversationLoading;
   const exactBalance = formatWalletBalanceExactFa(noaBalance);
   const compactBalance = formatWalletBalanceCompactFa(noaBalance);
-  const contextAction = hasUserMessages
-    ? {
-        label: 'رفتن به استودیو',
-        description: 'باز کردن استودیوی دانوآ',
-        icon: 'sparkles' as const,
-        variant: 'studio',
-        onClick: onOpenStudio
-      }
-    : {
-        label: 'ایده برای شروع',
-        description: 'نمایش پیشنهادهای آماده برای شروع گفتگو',
-        icon: 'lightbulb' as const,
-        variant: 'ideas',
-        onClick: onOpenStarterIdeas
-      };
+  const contextAction = {
+    label: 'رفتن به استودیو',
+    description: 'باز کردن استودیوی دانوآ',
+    icon: 'sparkles' as const,
+    variant: 'studio',
+    onClick: onOpenStudio
+  };
 
   return (
     <header className="top-bar danoa-top-bar chatgpt-header" role="banner">
       <h1 className="visually-hidden">گفتگو با دستیار هوش مصنوعی دانوآ</h1>
 
-      {/* Start section: sidebar toggle and (desktop) brand label */}
+      {/* The desktop rail owns reopening; the mobile drawer needs a header trigger. */}
       <div className="chatgpt-header__start">
-        {!sidebarOpen ? (
+        {!sidebarOpen && !isDesktopLayout ? (
           <button
             ref={chatSidebarToggleRef}
             className="header-action-btn chat-sidebar-toggle chatgpt-icon-btn"
@@ -71,16 +55,11 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             aria-label="باز کردن پنل گفتگوها"
             title="باز کردن پنل گفتگوها"
           >
-            <Icon name={isDesktopLayout ? 'sidebar-open' : 'menu-two-line'} size={isDesktopLayout ? 20 : 20} aria-hidden="true" />
+            <Icon name="menu-two-line" size={20} aria-hidden="true" />
           </button>
         ) : (
           <div className="danoa-header-spacer" aria-hidden="true" />
         )}
-
-        {/* Desktop brand label (there is a single Danua model, so no selector) */}
-        {isDesktopLayout ? (
-          <span className="chatgpt-model-badge">دانوآ</span>
-        ) : null}
       </div>
 
       {/* Center: Context Action or Title */}
@@ -89,11 +68,9 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           <button
             key={contextAction.variant}
             type="button"
-            className={`danoa-header-context-action danoa-header-context-action--${contextAction.variant}${contextAction.variant === 'ideas' && starterIdeasOpen ? ' is-expanded' : ''}`}
+            className={`danoa-header-context-action danoa-header-context-action--${contextAction.variant}`}
             onClick={contextAction.onClick}
             aria-label={contextAction.description}
-            aria-haspopup={contextAction.variant === 'ideas' ? 'dialog' : undefined}
-            aria-expanded={contextAction.variant === 'ideas' ? starterIdeasOpen : undefined}
             title={contextAction.description}
           >
             <span className="danoa-header-context-action__icon" aria-hidden="true">
@@ -107,27 +84,27 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               aria-hidden="true"
             />
           </button>
-        ) : (
+        ) : hasUserMessages ? (
           <div className="danoa-top-bar__title">
             <span className="danoa-top-bar__title-text">{activeConversationTitle}</span>
           </div>
-        )}
+        ) : null}
       </div>
 
-      {/* Right section: New chat on mobile, Wallet & Profile on desktop */}
+      {/* Header actions: new chat on mobile and wallet balance */}
       <div className="danoa-top-bar__actions chatgpt-header__end">
         {/* Mobile New Chat Button */}
         <button
           type="button"
           className="header-action-btn chatgpt-icon-btn chatgpt-mobile-new-chat"
-          onClick={onCreateConversation || onOpenStarterIdeas}
+          onClick={onCreateConversation}
           aria-label="گفتگوی جدید"
           title="گفتگوی جدید"
         >
           <Icon name="speech-bubble" size={20} aria-hidden="true" />
         </button>
 
-        {/* Wallet balance (the single entry point to credit and top-ups) and, on desktop, the profile */}
+        {/* Wallet balance and top-ups */}
         <button
           type="button"
           className="danoa-noa-pill"
@@ -145,16 +122,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           <span className="danoa-noa-pill__icon" aria-hidden="true">
             <Icon name="sparkles" size={15} />
           </span>
-        </button>
-
-        <button
-          type="button"
-          className="danoa-avatar-badge chatgpt-desktop-only"
-          onClick={onOpenSettings}
-          aria-label="تنظیمات حساب کاربری"
-          title="تنظیمات حساب کاربری"
-        >
-          <span>{String(profileName).trim().charAt(0) || 'ع'}</span>
         </button>
       </div>
     </header>

@@ -10,10 +10,9 @@ const renderHeader = (overrides: Partial<React.ComponentProps<typeof ChatHeader>
     onOpenSidebar: vi.fn(),
     activeConversationTitle: 'برنامه‌ریزی سفر',
     hasUserMessages: false,
-    onOpenStarterIdeas: vi.fn(),
     onOpenStudio: vi.fn(),
     onOpenNoaWallet: vi.fn(),
-    onOpenSettings: vi.fn(),
+    onCreateConversation: vi.fn(),
     ...overrides
   };
 
@@ -21,25 +20,15 @@ const renderHeader = (overrides: Partial<React.ComponentProps<typeof ChatHeader>
 };
 
 describe('ChatHeader contextual action', () => {
-  it('offers starter ideas for an empty desktop conversation with the sidebar open', async () => {
-    const user = userEvent.setup();
-    const onOpenStarterIdeas = vi.fn();
-    renderHeader({ onOpenStarterIdeas });
+  it('keeps the empty conversation header free of brand, title and starter actions', () => {
+    renderHeader();
 
     expect(screen.queryByText('برنامه‌ریزی سفر')).not.toBeInTheDocument();
-    const action = screen.getByRole('button', { name: 'نمایش پیشنهادهای آماده برای شروع گفتگو' });
-    expect(action).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(action).toHaveAttribute('aria-expanded', 'false');
-
-    await user.click(action);
-    expect(onOpenStarterIdeas).toHaveBeenCalledOnce();
-  });
-
-  it('exposes the expanded starter-ideas state to assistive technology', () => {
-    renderHeader({ starterIdeasOpen: true });
-
-    expect(screen.getByRole('button', { name: 'نمایش پیشنهادهای آماده برای شروع گفتگو' }))
-      .toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByText('دانوآ', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText('گفتگوی جدید', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'تنظیمات حساب کاربری' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'نمایش پیشنهادهای آماده برای شروع گفتگو' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'باز کردن استودیوی دانوآ' })).not.toBeInTheDocument();
   });
 
   it('offers the studio after the first user message', async () => {
@@ -65,7 +54,7 @@ describe('ChatHeader contextual action', () => {
   });
 
   it('keeps the title while a conversation is loading', () => {
-    renderHeader({ conversationLoading: true });
+    renderHeader({ conversationLoading: true, hasUserMessages: true });
 
     expect(screen.getByText('برنامه‌ریزی سفر')).toBeInTheDocument();
     expect(screen.queryByText('ایده برای شروع')).not.toBeInTheDocument();

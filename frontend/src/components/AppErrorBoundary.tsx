@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import DanoaLoadingMark from './DanoaLoadingMark';
+import './AppShellState.css';
 
 type AppErrorBoundaryProps = {
   children: ReactNode;

@@ -61,7 +61,7 @@ const {
   createNoaUserRouter
 } = require('./modules/noa');
 const { createUserBroadcastMessagesRouter } = require('./modules/broadcast-messages/broadcast-messages.routes');
-const { createSupportUserRouter, createSupportAdminRouter } = require('./modules/support/support.routes');
+const { createSupportUserRouter, createSupportAdminRouter, createSupportBodyParser } = require('./modules/support/support.routes');
 const { createRequireAdminRole } = require('./modules/admin/common/auth');
 const { createUploadsReadRouter } = require('./modules/uploads/uploads.routes');
 const { createRequestMetricsMiddleware } = require('./modules/monitoring/request-metrics.middleware');
@@ -372,6 +372,7 @@ function createApp({ repositories, runtimeConfig }) {
     credentials: true
   }));
 
+  app.use('/api/support', createSupportBodyParser()); // 64kb cap for support routes; must precede the global parser
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 

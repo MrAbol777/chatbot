@@ -9258,18 +9258,6 @@ select:focus-visible {
 
 /* ====== USER EXPERIENCE HARDENING ======
    Accessibility, readable mobile typography and first-use guidance. */
-.app-route-loading {
-  min-height: 100dvh;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 14px;
-  padding: 24px;
-  color: var(--color-text);
-  background: var(--color-bg);
-  text-align: center;
-}
-
 .visually-hidden {
   position: absolute !important;
   width: 1px !important;
@@ -9281,17 +9269,6 @@ select:focus-visible {
   white-space: nowrap !important;
   border: 0 !important;
 }
-
-.app-route-loading__spinner {
-  width: 36px;
-  height: 36px;
-  border: 3px solid var(--color-primary-soft);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: app-route-spin 700ms linear infinite;
-}
-
-@keyframes app-route-spin { to { transform: rotate(360deg); } }
 
 .chat-title-edit {
   min-width: 0;
@@ -9436,10 +9413,6 @@ select:focus-visible {
     height: 44px !important;
     min-height: 44px !important;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-route-loading__spinner { animation-duration: 1.5s; }
 }
 
 /* Composer attachment menu — intentionally data-ready for future attachment types. */

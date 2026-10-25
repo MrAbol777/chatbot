@@ -1050,6 +1050,18 @@ html[data-color-mode] .chat-shell.view-chat .danoa-disclaimer {
 }
 
 @media (max-width: 767px) {
+  /* The ideas entry stays beside the examples, below the mobile composer. */
+  html[data-color-mode] .chat-shell.view-chat .chat-card .danoa-input-shell > .danoa-suggestions-row--with-more {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    order: 3 !important;
+    margin: 12px 0 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
   html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.chatgpt-composer-capsule {
     min-height: 56px !important;
     border-radius: 28px !important;

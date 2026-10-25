@@ -1,10 +1,10 @@
 import { ChangeEvent, FormEvent, lazy, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
 import './ChatExperience.css';
-import './components/AppShellState.css';
 import './PageExperience.css';
 import './theme/colorMode.css';
 import './ChatShell.css';
+import './components/chat/ChatSidebar.css';
 import { randomUuid } from './utils/randomId';
 import { ChatMessage, Conversation, UserProfile } from './types';
 import { PUBLIC_ASSETS } from './config/publicAssets';
@@ -15,7 +15,6 @@ import {
 import { Button, Dialog, useNotification } from './design-system/components';
 import Icon from './components/Icon';
 import InsufficientBalanceDialog from './components/InsufficientBalanceDialog';
-import type { IconName } from './components/Icon';
 import ProfileForm from './components/ProfileForm';
 import StarterIdeasDialog from './components/chat/StarterIdeasDialog';
 import { applyColorMode, persistColorMode, readStoredColorMode, type ColorMode } from './theme/colorMode';
@@ -68,6 +67,7 @@ import { saveCharacterScenarioHandoff } from './character-maker/characterScenari
 import BroadcastMessageLayer from './components/BroadcastMessageLayer';
 import { AuthForm } from './components/auth/AuthForm';
 import NotFound from './NotFound';
+import RouteLoader from './components/RouteLoader';
 import {
   THEME_KEY,
   SIDEBAR_COLLAPSED_KEY,
@@ -102,11 +102,7 @@ const VideoGenerationPage = lazy(() => import('./video-generation/VideoGeneratio
 const DirectSceneVideoPage = lazy(() => import('./direct-scene-video/DirectSceneVideoPage'));
 const SupportCenter = lazy(() => import('./support/SupportCenter'));
 
-const StudioRouteFallback = () => (
-  <main className="app-route-loading" role="status" aria-live="polite">
-    <strong>در حال آماده‌سازی استودیو…</strong>
-  </main>
-);
+const StudioRouteFallback = () => <RouteLoader label="در حال آماده‌سازی استودیو…" />;
 
 const PROFILES_KEY = 'chat_profiles';
 const CONVERSATIONS_KEY = 'chat_conversations';
@@ -143,6 +139,23 @@ const writeSessionValue = (key: string, value: string) => {
     else sessionStorage.removeItem(key);
   } catch {
     // Session storage is an optional convenience; the chat must work without it.
+  }
+};
+
+// Logged-out visitors of /support are sent to the landing page; remember where to return after login (10 min).
+const POST_LOGIN_PATH_KEY = 'danoa:post-login-path';
+const isSafePostLoginPath = (path: string) => path === '/support';
+const rememberPostLoginPath = (path: string) => {
+  if (isSafePostLoginPath(path) && path.startsWith('/') && !path.startsWith('//')) writeSessionValue(POST_LOGIN_PATH_KEY, JSON.stringify({ path, at: Date.now() }));
+};
+const takePostLoginPath = () => {
+  const raw = readSessionValue(POST_LOGIN_PATH_KEY);
+  writeSessionValue(POST_LOGIN_PATH_KEY, '');
+  try {
+    const value = JSON.parse(raw) as { path?: unknown; at?: unknown };
+    return typeof value.path === 'string' && isSafePostLoginPath(value.path) && typeof value.at === 'number' && Date.now() - value.at < 600000 ? value.path : '';
+  } catch {
+    return '';
   }
 };
 
@@ -496,19 +509,6 @@ const sortConversations = (items: Conversation[]): Conversation[] => {
   });
 };
 
-const conversationVisuals: Array<{ tone: string }> = [
-  { tone: 'yellow' },
-  { tone: 'indigo' },
-  { tone: 'orange' },
-  { tone: 'teal' },
-  { tone: 'blue' }
-];
-
-const conversationVisualIcon = (index: number): IconName => {
-  const icons: IconName[] = ['book', 'star', 'companion', 'sparkle', 'question'];
-  return icons[index % icons.length];
-};
-
 function ChatApp() {
   // Persisted profile data is only a recovery/personalization hint. The server session
   // is the sole authority that can promote it into authenticated application state.
@@ -587,7 +587,13 @@ function ChatApp() {
     setConversationSearchOpen(false);
     setConversationSearchTerm('');
     setConversationSearchActiveIndex(-1);
-    window.requestAnimationFrame(() => conversationSearchToggleRef.current?.focus());
+    window.requestAnimationFrame(() => {
+      const sidebar = document.getElementById('chat-history-sidebar');
+      const trigger = !isDesktopChatLayout() && !sidebar?.classList.contains('open')
+        ? chatSidebarToggleRef.current
+        : conversationSearchToggleRef.current;
+      trigger?.focus();
+    });
   };
 
   useEffect(() => {
@@ -646,6 +652,7 @@ function ChatApp() {
  const [publicSettings, setPublicSettings] = useState<PublicSettings>(PUBLIC_SETTINGS_DEFAULTS);
 
  const [editingId, setEditingId] = useState<string | null>(null);
+  const finishedTitleEditRef = useRef<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [conversationMenu, setConversationMenu] = useState<{
     conversationId: string;
@@ -680,19 +687,31 @@ function ChatApp() {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const focusFrame = window.requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>('#chat-history-sidebar .conversation-new-chat-btn')?.focus();
+      document.querySelector<HTMLElement>('#chat-history-sidebar .workspace-sidebar__new-chat')?.focus();
     });
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+    const handleSidebarKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('[aria-modal="true"]:not(#chat-history-sidebar)')) return;
+      if (event.key === 'Tab') {
+        const sidebar = document.getElementById('chat-history-sidebar');
+        const controls = Array.from(sidebar?.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]') || [])
+          .filter((element) => !element.hasAttribute('disabled') && element.getClientRects().length > 0);
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (!first || !last) return;
+        if (!sidebar?.contains(document.activeElement) || (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      } else if (event.key === 'Escape') {
         if (document.querySelector('#conversation-context-menu')) return;
         event.preventDefault();
         setSidebarOpen(false);
       }
     };
-    document.addEventListener('keydown', handleEscape);
+    document.addEventListener('keydown', handleSidebarKeyDown);
     return () => {
       window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener('keydown', handleEscape);
+      document.removeEventListener('keydown', handleSidebarKeyDown);
       document.body.style.overflow = previousOverflow;
       chatSidebarToggleRef.current?.focus();
     };
@@ -707,7 +726,7 @@ function ChatApp() {
     const handleTouchStart = (event: TouchEvent) => {
       swipeStart = null;
       if (!window.matchMedia('(max-width: 767px)').matches || event.touches.length !== 1) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (document.querySelector('[aria-modal="true"]:not(#chat-history-sidebar)')) return;
       const target = event.target;
       if (!(target instanceof Element) || !shell.contains(target)) return;
 
@@ -1244,7 +1263,7 @@ function ChatApp() {
     });
   };
 
-  const openStarterIdeasFromHeader = () => {
+  const openStarterIdeas = () => {
     setStarterIdeasOpen(true);
   };
 
@@ -1363,10 +1382,13 @@ function ChatApp() {
         else applyTheme('energy', false);
 
         if (profileData) {
+          const returnPath = takePostLoginPath();
+          const resumeView = returnPath && window.location.pathname === '/' ? getAppViewFromPath(returnPath) : routeView;
+          if (resumeView !== routeView) window.history.replaceState({}, '', returnPath);
           setProfile(profileData);
           setLandingStep('chat');
-          setCurrentView(routeView);
-          setSidebarOpen(routeView === 'chat' && isDesktopChatLayout());
+          setCurrentView(resumeView);
+          setSidebarOpen(resumeView === 'chat' && isDesktopChatLayout());
           setHasSavedAccount(true);
         } else if (requestedAuthMode === 'login') {
           setAuthMode('login');
@@ -1378,6 +1400,7 @@ function ChatApp() {
           setLandingStep('signup');
         } else {
           setLandingStep('landing');
+          rememberPostLoginPath(window.location.pathname);
           window.location.replace('/');
           return;
         }
@@ -1443,6 +1466,7 @@ function ChatApp() {
           setSidebarOpen(nextView === 'chat' && isDesktopChatLayout());
         });
         if (hasCheckedSession && !profile && !new URLSearchParams(window.location.search).get('auth')) {
+          rememberPostLoginPath(pathname);
           window.location.replace('/');
         }
         return;
@@ -1786,9 +1810,22 @@ function ChatApp() {
     }
   };
 
-  const finishTitleEdit = async (conversationId: string, commit: boolean) => {
-    if (commit) await saveManualTitle(conversationId, editingTitle);
+  const focusSidebarConversation = (conversationId: string) => {
+    document.getElementById(`sidebar-thread-${conversationId}`)
+      ?.querySelector<HTMLButtonElement>('.sidebar-thread__more')?.focus();
+  };
+
+  const finishTitleEdit = async (conversationId: string, commit: boolean, restoreFocus = false) => {
+    if (finishedTitleEditRef.current === conversationId) return;
+    finishedTitleEditRef.current = conversationId;
     setEditingId(null);
+    if (commit) await saveManualTitle(conversationId, editingTitle);
+    if (restoreFocus) {
+      // Saving can move the row into another date group; focus after it mounts.
+      window.requestAnimationFrame(() => {
+        if (document.activeElement === document.body) focusSidebarConversation(conversationId);
+      });
+    }
   };
 
   const refreshConversationTitle = async (conversationId: string) => {
@@ -3263,81 +3300,65 @@ notify.error(message);
     />
   );
 
-  const renderSidebarConversation = ({ conversation, index }: { conversation: Conversation; index: number }) => {
+  const renderSidebarConversation = ({ conversation }: { conversation: Conversation; index: number }) => {
     const isActive = conversation.id === activeConversationId;
     const isEditing = editingId === conversation.id;
-    const visual = conversationVisuals[index % conversationVisuals.length];
-    const preview = getConversationPreview(conversation);
-    const dateLabel = formatConversationDate(conversation.updatedAt || conversation.createdAt);
+    const title = conversation.title || DEFAULT_TITLE;
 
     return (
-      <div className={`conversation-row conversation-card ${isActive ? 'active' : ''}`} key={conversation.id}>
-        {!isEditing ? (
+      <li id={`sidebar-thread-${conversation.id}`} className={`sidebar-thread ${isActive ? 'is-active' : ''}`} key={conversation.id}>
+        {isEditing ? (
+          <form className="sidebar-thread__rename" onSubmit={(event) => { event.preventDefault(); void finishTitleEdit(conversation.id, true, true); }}>
+            <input
+              autoFocus
+              value={editingTitle}
+              maxLength={40}
+              dir="auto"
+              aria-label="عنوان گفتگو"
+              onBlur={() => { void finishTitleEdit(conversation.id, true); }}
+              onChange={(event) => setEditingTitle(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  void finishTitleEdit(conversation.id, false);
+                  window.requestAnimationFrame(() => focusSidebarConversation(conversation.id));
+                }
+              }}
+            />
+          </form>
+        ) : (
           <button
             type="button"
-            className="conversation-card-select"
+            className="sidebar-thread__select"
             onClick={() => {
               setActiveConversationId(conversation.id);
               navigateToConversation(conversation.id);
             }}
-            aria-label={`باز کردن گفتگو: ${conversation.title || DEFAULT_TITLE}`}
+            aria-label={`باز کردن گفتگو: ${title}`}
             aria-current={isActive ? 'page' : undefined}
-          />
-        ) : null}
-        <div className={`conversation-card-icon conversation-card-icon--${visual.tone}`} aria-hidden="true">
-          <Icon name={conversationVisualIcon(index)} size="1.25em" />
-        </div>
-        <div className="conversation-main">
-          {isEditing ? (
-            <form onSubmit={(event) => { event.preventDefault(); void finishTitleEdit(conversation.id, true); }}>
-              <input
-                autoFocus
-                className="rename-input ds-field__input"
-                value={editingTitle}
-                maxLength={40}
-                aria-label="عنوان گفتگو"
-                onBlur={() => { void finishTitleEdit(conversation.id, true); }}
-                onChange={(event) => setEditingTitle(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') { event.preventDefault(); void finishTitleEdit(conversation.id, false); }
-                }}
-              />
-            </form>
-          ) : (
-            <>
-              <div className="conversation-card-title-row">
-                <p>{conversation.title || DEFAULT_TITLE}</p>
-                {conversation.pinned ? (
-                  <span className="conversation-card-pinned" title="سنجاق‌شده" aria-label="سنجاق‌شده">
-                    <Icon name="pin" size={13} aria-hidden="true" />
-                  </span>
-                ) : null}
-              </div>
-              <div className="conversation-card-preview-row">
-                <small>{preview}</small>
-                <time className="conversation-card-date" dateTime={conversation.updatedAt || conversation.createdAt}>
-                  {dateLabel}
-                </time>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="conversation-card-meta" onClick={(event) => event.stopPropagation()}>
-          <button
-            type="button"
-            className={`conversation-more-trigger ${conversationMenu?.conversationId === conversation.id ? 'is-open' : ''}`}
-            aria-label={`گزینه‌های گفتگو: ${conversation.title || DEFAULT_TITLE}`}
-            aria-haspopup="menu"
-            aria-expanded={conversationMenu?.conversationId === conversation.id}
-            aria-controls={conversationMenu?.conversationId === conversation.id ? 'conversation-context-menu' : undefined}
-            title="گزینه‌های گفتگو"
-            onClick={(event) => handleConversationMenuToggle(event, conversation.id)}
+            title={title}
           >
-            <Icon name="more-horizontal" size={18} aria-hidden="true" />
+            <span className="sidebar-thread__title" dir="auto">{title}</span>
+            {conversation.pinned ? (
+              <span className="sidebar-thread__pin" title="سنجاق‌شده" aria-label="سنجاق‌شده">
+                <Icon name="pin" size={13} aria-hidden="true" />
+              </span>
+            ) : null}
           </button>
-        </div>
-      </div>
+        )}
+        <button
+          type="button"
+          className={`sidebar-thread__more ${conversationMenu?.conversationId === conversation.id ? 'is-open' : ''}`}
+          aria-label={`گزینه‌های گفتگو: ${title}`}
+          aria-haspopup="menu"
+          aria-expanded={conversationMenu?.conversationId === conversation.id}
+          aria-controls={conversationMenu?.conversationId === conversation.id ? 'conversation-context-menu' : undefined}
+          title="گزینه‌های گفتگو"
+          onClick={(event) => handleConversationMenuToggle(event, conversation.id)}
+        >
+          <Icon name="more-horizontal" size={18} aria-hidden="true" />
+        </button>
+      </li>
     );
   };
 
@@ -3388,7 +3409,16 @@ notify.error(message);
           navigateToConversation(conversationId);
         };
         const handleSearchKeyDown = (event: React.KeyboardEvent) => {
-          if (event.key === 'ArrowDown') {
+          if (event.key === 'Tab') {
+            const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, input'))
+              .filter((element) => !element.hasAttribute('disabled') && element.getClientRects().length > 0);
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (first && last && (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+              event.preventDefault();
+              (event.shiftKey ? last : first).focus();
+            }
+          } else if (event.key === 'ArrowDown') {
             event.preventDefault();
             setConversationSearchActiveIndex((prev) =>
               searchModalResults.length ? Math.min(prev + 1, searchModalResults.length - 1) : -1
@@ -3604,13 +3634,9 @@ notify.error(message);
             activeConversationTitle={activeConversation?.title || DEFAULT_TITLE}
             hasUserMessages={hasUserMessages}
             conversationLoading={Boolean(conversationLoadingId)}
-            starterIdeasOpen={starterIdeasOpen}
-            onOpenStarterIdeas={openStarterIdeasFromHeader}
             onOpenStudio={openStudioFromChat}
             noaBalance={noaWallet.wallet?.availableBalance}
             onOpenNoaWallet={handleOpenNoaWallet}
-            profileName={profile?.name || 'ع'}
-            onOpenSettings={handleOpenSettings}
             onCreateConversation={handleCreateConversation}
           />
       ) : null}
@@ -3632,7 +3658,7 @@ notify.error(message);
             onOpenNoaWallet={handleOpenNoaWallet}
             onOpenSupport={openSupport}
             onOpenSettings={handleOpenSettings}
-            noaBalanceText={noaWallet.wallet ? `${formatDecimalFa(noaWallet.wallet.availableBalance)} نوآ موجودی` : undefined}
+            noaBalance={noaWallet.wallet?.availableBalance}
             conversationSearchOpen={conversationSearchOpen}
             conversationSearchTerm={conversationSearchTerm}
             onOpenSearch={() => {
@@ -3642,8 +3668,7 @@ notify.error(message);
             }}
             conversationSearchToggleRef={conversationSearchToggleRef}
             renderSidebarConversation={renderSidebarConversation}
-          />
-        ) : null}
+          >
         {conversationMenu && conversationMenuTarget ? (
           <div
             id="conversation-context-menu"
@@ -3673,6 +3698,7 @@ notify.error(message);
                   pinned: !item.pinned,
                   updatedAt: new Date().toISOString()
                 }));
+                window.requestAnimationFrame(() => focusSidebarConversation(targetId));
               }}
             >
               <span className="conversation-context-menu__icon" aria-hidden="true">
@@ -3686,6 +3712,7 @@ notify.error(message);
               onClick={() => {
                 const target = conversationMenuTarget;
                 setConversationMenu(null);
+                finishedTitleEditRef.current = null;
                 setEditingId(target.id);
                 setEditingTitle(target.title || DEFAULT_TITLE);
               }}
@@ -3712,6 +3739,8 @@ notify.error(message);
               <span>حذف گفتگو</span>
             </button>
           </div>
+        ) : null}
+          </ChatSidebar>
         ) : null}
         <Suspense fallback={<StudioRouteFallback />}>
           {currentView === 'support' ? <SupportCenter onBackToChat={() => navigateToView('chat')} /> : null}
@@ -4254,6 +4283,8 @@ notify.error(message);
             setIsMobileKeyboardOpen={setIsMobileKeyboardOpen}
             keyboardDismissedWhileFocusedRef={keyboardDismissedWhileFocusedRef}
             visibleMessagesCount={visibleMessages.length}
+            onOpenStarterIdeas={openStarterIdeas}
+            starterIdeasOpen={starterIdeasOpen}
             onSelectSuggestion={(prompt) => {
               setInputValue(prompt);
               window.requestAnimationFrame(() => messageInputRef.current?.focus());

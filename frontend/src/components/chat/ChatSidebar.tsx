@@ -1,9 +1,8 @@
 import React from 'react';
 import Icon from '../Icon';
-import EmptyState from '../EmptyState';
-import { Button } from '../../design-system/components';
 import { Conversation, UserProfile } from '../../types';
 import { PUBLIC_ASSETS } from '../../config/publicAssets';
+import { formatWalletBalanceCompactFa, formatWalletBalanceExactFa } from '../../noa/decimal';
 
 type AppProfile = UserProfile & { id?: number | string; authProvider?: 'otp' | 'viana' };
 type ConversationGroupItem = { conversation: Conversation; index: number } | Conversation;
@@ -24,12 +23,13 @@ interface ChatSidebarProps {
   onOpenNoaWallet: () => void;
   onOpenSupport: () => void;
   onOpenSettings: () => void;
-  noaBalanceText?: string;
+  noaBalance?: string;
   conversationSearchOpen: boolean;
   conversationSearchTerm: string;
   onOpenSearch: () => void;
   conversationSearchToggleRef: React.RefObject<HTMLButtonElement>;
   renderSidebarConversation: (args: { conversation: Conversation; index: number }) => React.ReactNode;
+  children?: React.ReactNode;
 }
 
 const renderGroup = (
@@ -60,166 +60,169 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onOpenNoaWallet,
   onOpenSupport,
   onOpenSettings,
-  noaBalanceText,
+  noaBalance,
   conversationSearchOpen,
   conversationSearchTerm,
   onOpenSearch,
   conversationSearchToggleRef,
-  renderSidebarConversation
+  renderSidebarConversation,
+  children
 }) => {
+  const loadingHistory = !hasHydratedRemoteConversations && Boolean(profile?.id);
+  const exactBalance = formatWalletBalanceExactFa(noaBalance);
+  const compactBalance = formatWalletBalanceCompactFa(noaBalance);
+  const walletLabel = noaBalance ? `کیف پول نوآ، موجودی ${exactBalance} نوآ` : 'کیف پول نوآ';
+
   return (
     <aside
       id="chat-history-sidebar"
-      className={`sidebar conversation-home chat-history-sidebar ${sidebarOpen ? 'open is-expanded' : 'is-collapsed'}`}
+      className={`sidebar conversation-home chat-history-sidebar workspace-sidebar ${sidebarOpen ? 'open is-expanded' : 'is-collapsed'}`}
       aria-label="تاریخچه و ناوبری دانوآ"
-      aria-expanded={sidebarOpen}
+      role={!isDesktopLayout && sidebarOpen ? 'dialog' : undefined}
+      aria-modal={!isDesktopLayout && sidebarOpen && !conversationSearchOpen ? true : undefined}
+      tabIndex={-1}
       ref={(node) => {
         if (node) {
-          (node as any).inert = !isDesktopLayout && !sidebarOpen;
+          node.inert = (!isDesktopLayout && !sidebarOpen) || conversationSearchOpen;
         }
       }}
     >
-      <header className="conversation-home-header">
-        <div className="conversation-home-brand">
+      <header className="workspace-sidebar__header">
+        <div className="workspace-sidebar__brand">
           {sidebarOpen ? (
-            <span className="conversation-home-brand__mark" aria-hidden="true">
+            <span className="workspace-sidebar__mark" aria-hidden="true">
               <img src={PUBLIC_ASSETS.danoaMark} alt="" />
             </span>
           ) : (
             <button
               type="button"
-              className="conversation-home-brand__mark"
+              className="workspace-sidebar__mark workspace-sidebar__reopen"
               onClick={onToggleSidebar}
               aria-label="باز کردن سایدبار"
               title="باز کردن سایدبار"
               aria-expanded={sidebarOpen}
+              aria-controls="chat-history-sidebar"
             >
               <img src={PUBLIC_ASSETS.danoaMark} alt="" />
-              <span className="conversation-home-brand__reopen-icon" aria-hidden="true">
-                <Icon name="chevron-left" size={20} />
+              <span className="workspace-sidebar__reopen-icon" aria-hidden="true">
+                <Icon name="sidebar-open" size={20} />
               </span>
             </button>
           )}
-          <div className="conversation-home-brand__text">
+          <div className="workspace-sidebar__brand-name">
             <strong>دانوآ</strong>
-            <small>همراه هوشمند تو</small>
           </div>
         </div>
-        <div className="conversation-home-header-actions">
+        <div className="workspace-sidebar__header-actions">
           <button
             ref={conversationSearchToggleRef}
             type="button"
-            className={`conversation-home-search-toggle ${conversationSearchOpen ? 'is-active' : ''}`}
+            className={`workspace-sidebar__icon-button ${conversationSearchOpen ? 'is-active' : ''}`}
             onClick={onOpenSearch}
             aria-label="جستجوی گفتگوها"
             title="جستجوی گفتگوها"
             aria-pressed={conversationSearchOpen}
+            aria-haspopup="dialog"
+            aria-controls="conversation-search-modal"
           >
             <Icon name="search" size={20} aria-hidden="true" />
           </button>
           {sidebarOpen ? (
             <button
               type="button"
-              className="conversation-sidebar-toggle-btn"
+              className="workspace-sidebar__icon-button"
               onClick={onToggleSidebar}
               aria-label="بستن سایدبار"
               title="بستن سایدبار"
               aria-expanded={sidebarOpen}
+              aria-controls="chat-history-sidebar"
             >
-              <Icon name={isDesktopLayout ? 'chevron-right' : 'x-close'} size={18} aria-hidden="true" />
+              <Icon name={isDesktopLayout ? 'sidebar' : 'x-close'} size={20} aria-hidden="true" />
             </button>
           ) : null}
         </div>
       </header>
 
-      <div className="conversation-home-primary-actions">
+      <nav className="workspace-sidebar__actions" aria-label="شروع و ابزارها">
         <button
           type="button"
-          className="conversation-new-chat-btn"
+          className="workspace-sidebar__action workspace-sidebar__new-chat"
           onClick={onCreateConversation}
           aria-label="گفتگوی جدید"
           title={!sidebarOpen ? 'گفتگوی جدید' : undefined}
         >
           <Icon name="new-chat" size={20} aria-hidden="true" />
-          <span className="conversation-new-chat-btn__label">گفتگوی جدید</span>
+          <span>گفتگوی جدید</span>
         </button>
-      </div>
+        <button
+          type="button"
+          className="workspace-sidebar__action"
+          onClick={onOpenStudio}
+          title="ابزارها؛ ساخت تصویر و ویدیو"
+          aria-label="ابزارها"
+        >
+          <Icon name="grid" size={20} aria-hidden="true" />
+          <span>ابزارها</span>
+        </button>
+      </nav>
 
       {conversationSearchTerm ? (
-        <div className="conversation-history-heading">
+        <div className="workspace-sidebar__search-heading">
           <h2>نتایج جستجو</h2>
           <span>{new Intl.NumberFormat('fa-IR').format(visibleConversations.length)}</span>
         </div>
       ) : null}
 
-      <div className="conversation-list conversation-home-list">
-        {!hasHydratedRemoteConversations && profile?.id ? (
+      <div className="workspace-sidebar__history" aria-busy={loadingHistory}>
+        {loadingHistory && visibleConversations.length === 0 ? (
           Array.from({ length: 3 }).map((_, i) => (
-            <div key={`skeleton-${i}`} className="conversation-row conversation-card conversation-skeleton" aria-hidden="true">
-              <div className="conversation-card-icon skeleton-shimmer" />
-              <div className="conversation-main">
-                <div className="skeleton-line skeleton-line--title" />
-                <div className="skeleton-line skeleton-line--text" />
-              </div>
-              <div className="conversation-card-meta">
-                <div className="skeleton-line skeleton-line--short" />
-              </div>
+            <div key={`skeleton-${i}`} className="workspace-sidebar__skeleton" aria-hidden="true">
+              <span />
             </div>
           ))
         ) : null}
 
         {pinnedConversations.length > 0 ? (
-          <section className="conversation-sidebar-section" aria-labelledby="pinned-conversations-title">
-            <div className="conversation-sidebar-section__heading">
+          <section className="workspace-sidebar__section" aria-labelledby="pinned-conversations-title">
+            <div className="workspace-sidebar__section-heading">
               <h2 id="pinned-conversations-title">سنجاق‌شده</h2>
-              <Icon name="pin" size={16} aria-hidden="true" />
             </div>
-            <div className="conversation-group-card">
+            <ul className="workspace-sidebar__threads">
               {renderGroup(pinnedConversations, renderSidebarConversation)}
-            </div>
+            </ul>
           </section>
         ) : null}
 
         {todayConversations.length > 0 ? (
-          <section className="conversation-sidebar-section" aria-labelledby="today-conversations-title">
-            <div className="conversation-sidebar-section__heading">
+          <section className="workspace-sidebar__section" aria-labelledby="today-conversations-title">
+            <div className="workspace-sidebar__section-heading">
               <h2 id="today-conversations-title">امروز</h2>
             </div>
-            <div className="conversation-group-card">
+            <ul className="workspace-sidebar__threads">
               {renderGroup(todayConversations, renderSidebarConversation)}
-            </div>
+            </ul>
           </section>
         ) : null}
 
         {olderConversations.length > 0 ? (
-          <section className="conversation-sidebar-section" aria-labelledby="older-conversations-title">
-            <div className="conversation-sidebar-section__heading">
-              <h2 id="older-conversations-title">هفته گذشته</h2>
+          <section className="workspace-sidebar__section" aria-labelledby="older-conversations-title">
+            <div className="workspace-sidebar__section-heading">
+              <h2 id="older-conversations-title">گفتگوهای پیشین</h2>
             </div>
-            <div className="conversation-group-card">
+            <ul className="workspace-sidebar__threads">
               {renderGroup(olderConversations, renderSidebarConversation)}
-            </div>
+            </ul>
           </section>
         ) : null}
 
-        {visibleConversations.length === 0 ? (
-          <div className="conversation-search-empty" role="status">
+        {!loadingHistory && visibleConversations.length === 0 ? (
+          <div className="workspace-sidebar__empty" role="status">
             {orderedConversations.length === 0 ? (
-              <EmptyState
-                icon={
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M6.5 17.5 4 20V7.7C4 5.7 5.7 4 7.7 4h8.6C18.3 4 20 5.7 20 7.7v6.1c0 2-1.7 3.7-3.7 3.7H6.5Z" />
-                    <path d="M8 9h8M8 12.3h5.6" />
-                  </svg>
-                }
-                title="هنوز گفتگویی نداری"
-                description="اولین گفتگو رو شروع کن!"
-                action={
-                  <Button type="button" onClick={onCreateConversation}>
-                    شروع گفتگوی جدید
-                  </Button>
-                }
-              />
+              <>
+                <Icon name="chat-bubble" size={24} aria-hidden="true" />
+                <p className="workspace-sidebar__empty-title">هنوز گفتگویی نداری</p>
+                <span>از «گفتگوی جدید» شروع کن.</span>
+              </>
             ) : (
               <span>گفتگویی با این عبارت پیدا نشد.</span>
             )}
@@ -227,69 +230,45 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         ) : null}
       </div>
 
-      <nav className="conversation-bottom-nav conversation-sidebar-nav" aria-label="بخش‌های دانوآ">
+      <nav className="workspace-sidebar__footer" aria-label="حساب و پشتیبانی">
         <button
           type="button"
-          className="conversation-nav-item"
-          onClick={onOpenStudio}
-          title={!sidebarOpen ? 'ابزارها' : undefined}
-          aria-label="ابزارها"
-        >
-          <Icon name="grid" size={21} className="conversation-nav-item__icon" aria-hidden="true" />
-          <span>
-            <strong>ابزارها</strong>
-            <small>ساخت تصویر و ویدیو</small>
-          </span>
-          <Icon name="chevron-left" size={18} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          className="conversation-nav-item"
+          className="workspace-sidebar__action workspace-sidebar__wallet"
           onClick={onOpenNoaWallet}
-          title={!sidebarOpen ? 'کیف پول نوآ' : undefined}
-          aria-label="کیف پول نوآ"
+          title={walletLabel}
+          aria-label={walletLabel}
         >
-          <Icon name="credit-card" size={21} className="conversation-nav-item__icon" aria-hidden="true" />
-          <span>
-            <strong>کیف پول نوآ</strong>
-            <small>{noaBalanceText || 'مدیریت اعتبار'}</small>
-          </span>
-          <Icon name="chevron-left" size={18} aria-hidden="true" />
+          <Icon name="credit-card" size={20} aria-hidden="true" />
+          <span>کیف پول نوآ</span>
+          {noaBalance ? <small className="workspace-sidebar__balance" dir="rtl">{compactBalance} نوآ</small> : null}
         </button>
 
         <button
           type="button"
-          className="conversation-nav-item"
+          className="workspace-sidebar__action"
           onClick={onOpenSupport}
-          title={!sidebarOpen ? 'مرکز پشتیبانی' : undefined}
+          title="مرکز پشتیبانی"
           aria-label="مرکز پشتیبانی"
         >
-          <Icon name="chat-bubble" size={21} className="conversation-nav-item__icon" aria-hidden="true" />
-          <span>
-            <strong>مرکز پشتیبانی</strong>
-            <small>گزارش مشکل و ارتباط با ما</small>
-          </span>
-          <Icon name="chevron-left" size={18} aria-hidden="true" />
+          <Icon name="question" size={20} aria-hidden="true" />
+          <span>مرکز پشتیبانی</span>
         </button>
 
         <button
           type="button"
-          className="conversation-nav-item conversation-nav-profile"
+          className="workspace-sidebar__action workspace-sidebar__profile"
           onClick={onOpenSettings}
-          title={!sidebarOpen ? (profile?.name || 'تنظیمات حساب کاربری') : undefined}
+          title={`${profile?.name || 'پروفایل من'}؛ تنظیمات حساب کاربری`}
           aria-label="تنظیمات حساب کاربری"
         >
-          <span className="conversation-nav-profile__avatar" aria-hidden="true">
+          <span className="workspace-sidebar__avatar" aria-hidden="true">
             {String(profile?.name || 'د').trim().charAt(0)}
           </span>
-          <span>
-            <strong>{profile?.name || 'پروفایل من'}</strong>
-            <small>تنظیمات حساب کاربری</small>
-          </span>
-          <Icon name="chevron-left" size={18} aria-hidden="true" />
+          <span className="workspace-sidebar__profile-name" dir="auto">{profile?.name || 'پروفایل من'}</span>
+          <Icon name="settings" size={17} className="workspace-sidebar__settings" aria-hidden="true" />
         </button>
       </nav>
+      {children}
     </aside>
   );
 };

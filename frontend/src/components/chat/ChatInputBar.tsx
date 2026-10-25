@@ -21,8 +21,7 @@ export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
 export const SUGGESTION_PROMPTS: Array<{ label: string; prompt: string; icon: IconName }> = [
   { label: 'یه داستان بساز', prompt: 'یه داستان کوتاه و هیجان‌انگیز برام بساز', icon: 'book' },
   { label: 'کمک در تکلیف', prompt: 'می‌خوام توی تکلیفم کمکم کنی', icon: 'edit' },
-  { label: 'یه چیز جالب بگو', prompt: 'یه چیز جالب و عجیب درباره‌ی دنیا بهم بگو', icon: 'sparkles' },
-  { label: 'ایده برای پروژه', prompt: 'برای پروژه‌ی مدرسه‌م چند تا ایده‌ی باحال بده', icon: 'lightbulb' }
+  { label: 'یه چیز جالب بگو', prompt: 'یه چیز جالب و عجیب درباره‌ی دنیا بهم بگو', icon: 'sparkles' }
 ];
 
 interface ChatInputBarProps {
@@ -53,6 +52,8 @@ interface ChatInputBarProps {
   keyboardDismissedWhileFocusedRef: React.MutableRefObject<boolean>;
   visibleMessagesCount: number;
   onSelectSuggestion: (prompt: string) => void;
+  onOpenStarterIdeas: () => void;
+  starterIdeasOpen?: boolean;
 }
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
@@ -82,7 +83,9 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   setIsMobileKeyboardOpen,
   keyboardDismissedWhileFocusedRef,
   visibleMessagesCount,
-  onSelectSuggestion
+  onSelectSuggestion,
+  onOpenStarterIdeas,
+  starterIdeasOpen = false
 }) => {
   return (
     <footer className="input-area danoa-input-area" ref={inputAreaRef}>
@@ -237,7 +240,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
         </div>
 
         {visibleMessagesCount === 0 ? (
-          <div id="chat-starter-ideas" className="danoa-suggestions-row" role="region" aria-label="پیشنهادهای گفتگو">
+          <div id="chat-starter-ideas" className="danoa-suggestions-row danoa-suggestions-row--with-more" role="region" aria-label="پیشنهادهای گفتگو">
             {SUGGESTION_PROMPTS.map((item) => (
               <button
                 key={item.label}
@@ -249,6 +252,16 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                 <span>{item.label}</span>
               </button>
             ))}
+            <button
+              type="button"
+              className="danoa-suggestion-chip"
+              onClick={onOpenStarterIdeas}
+              aria-haspopup="dialog"
+              aria-expanded={starterIdeasOpen}
+            >
+              <Icon name="lightbulb" size={13} aria-hidden="true" />
+              <span>ایده‌های بیشتر</span>
+            </button>
           </div>
         ) : null}
 

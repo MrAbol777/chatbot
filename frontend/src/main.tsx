@@ -12,6 +12,7 @@ import { ToastProvider } from './design-system/components';
 import { initializeClarity } from './analytics/clarity';
 import { getCanonicalLandingUrl, resolveEntryRoute } from './entryRoute';
 import LandingEntry from './LandingEntry';
+import RouteLoader, { rememberBootLoaderClock } from './components/RouteLoader';
 
 installAuthenticatedFetch();
 initializeClarity();
@@ -67,9 +68,9 @@ function AdminEntry() {
     };
   }, []);
 
-  if (checking) return <main className="app-route-loading" role="status" aria-live="polite"><strong>در حال بررسی دسترسی مدیریت…</strong></main>;
+  if (checking) return <RouteLoader label="در حال بررسی دسترسی مدیریت…" />;
   return (
-    <React.Suspense fallback={<main className="app-route-loading" role="status" aria-live="polite"><strong>در حال آماده‌سازی پنل مدیریت…</strong></main>}>
+    <React.Suspense fallback={<RouteLoader label="در حال آماده‌سازی پنل مدیریت…" />}>
       {authenticated ? <LazyAdminPanel /> : <LazyAdminLogin onLoginSuccess={() => setAuthenticated(true)} />}
     </React.Suspense>
   );
@@ -77,11 +78,15 @@ function AdminEntry() {
 
 const Root = entryRoute === 'admin' ? AdminEntry : entryRoute === 'landing' ? LandingEntry : LazyApp;
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')!;
+// Lets React's loader continue the static index.html loader's animations seamlessly.
+rememberBootLoaderClock(rootElement);
+
+ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <ToastProvider>
-        <React.Suspense fallback={<main className="app-route-loading" role="status" aria-live="polite"><strong>در حال آماده‌سازی دانوآ…</strong></main>}>
+        <React.Suspense fallback={<RouteLoader />}>
           <Root />
         </React.Suspense>
       </ToastProvider>

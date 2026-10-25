@@ -1,20 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { loadDanoaSession } from './auth/danoaSession';
-import { PUBLIC_ASSETS } from './config/publicAssets';
+import RouteLoader from './components/RouteLoader';
 
 const LandingPage = lazy(() => import('./Landing'));
-
-function LandingEntryLoader({ label }: { label: string }) {
-  return (
-    <main className="app-route-loading" role="status" aria-live="polite">
-      <span className="app-route-loading__visual" aria-hidden="true">
-        <span className="app-route-loading__brand"><img src={PUBLIC_ASSETS.danoaMark} alt="" /></span>
-        <span className="app-route-loading__spinner" />
-      </span>
-      <strong>{label}</strong>
-    </main>
-  );
-}
 
 const getStoredBearer = () => {
   try {
@@ -24,13 +12,26 @@ const getStoredBearer = () => {
   }
 };
 
+// A saved profile means this browser was signed in before. Only then is it worth
+// holding the page back while the session is verified.
+const hasReturningUserHint = () => {
+  try {
+    return Boolean(localStorage.getItem('chat_profile'));
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Keeps the public landing page useful for guests while sending authenticated
- * users straight to the product. The landing page remains lazy-loaded so this
- * session check does not pull its large marketing bundle into the app entry.
+ * users straight to the product. First-time visitors see the landing page at once
+ * (the session check runs in the background and redirects if it turns out they
+ * are signed in); only returning browsers wait behind the loader, so they do not
+ * flash the marketing page before being sent to chat. The landing page remains
+ * lazy-loaded so this does not pull its marketing bundle into the app entry.
  */
 export default function LandingEntry() {
-  const [shouldShowLanding, setShouldShowLanding] = useState(false);
+  const [shouldShowLanding, setShouldShowLanding] = useState(() => !hasReturningUserHint());
 
   useEffect(() => {
     let cancelled = false;
@@ -59,11 +60,11 @@ export default function LandingEntry() {
   }, []);
 
   if (!shouldShowLanding) {
-    return <LandingEntryLoader label="در حال بررسی حساب شما…" />;
+    return <RouteLoader label="در حال بررسی حساب شما…" />;
   }
 
   return (
-    <Suspense fallback={<LandingEntryLoader label="در حال آماده‌سازی دانوآ…" />}>
+    <Suspense fallback={<RouteLoader />}>
       <LandingPage />
     </Suspense>
   );
