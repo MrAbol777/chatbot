@@ -169,7 +169,7 @@ class UserTimelineRepository {
     return this.optionalRows(
       `SELECT l.transaction_id, l.amount, l.action_key, l.created_at
        FROM app_noa_transaction_logs l JOIN app_noa_wallets w ON w.wallet_id = l.wallet_id
-       WHERE w.user_id = ? AND l.entry_type = 'capture' AND l.created_at >= ? AND l.created_at < ?
+       WHERE w.user_id = ? AND l.entry_type = 'capture' AND l.amount <> 0 AND l.created_at >= ? AND l.created_at < ?
        ORDER BY l.created_at DESC, l.transaction_id DESC LIMIT ?`,
       [userId, from, before, limit + 1]
     );

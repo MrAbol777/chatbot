@@ -63,7 +63,7 @@ import { buildImageDownloadName } from './components/chat/MessageImage';
 import { loadProfile, PROFILE_KEY, resolveAuthenticatedProfile, type AppProfile } from './appSession';
 import { ChatHeader } from './components/chat/ChatHeader';
 import { ChatSidebar } from './components/chat/ChatSidebar';
-import { ChatMessageItem } from './components/chat/ChatMessageItem';
+import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
 import { ChatInputBar } from './components/chat/ChatInputBar';
 import { saveCharacterScenarioHandoff } from './character-maker/characterScenarioHandoff';
 import BroadcastMessageLayer from './components/BroadcastMessageLayer';
@@ -4199,6 +4199,9 @@ notify.error(message);
             </div>
           ) : (
             <div className="chat-welcome">
+              <span className="chat-welcome__mark" aria-hidden="true">
+                <img src={PUBLIC_ASSETS.danoaMark} width={32} height={32} alt="" />
+              </span>
               <p className="chat-welcome__greeting">
                 سلام{profile?.name?.trim() ? <>، <bdi>{profile.name.trim().split(/\s+/)[0]}</bdi></> : ''}
               </p>
@@ -4207,15 +4210,17 @@ notify.error(message);
           )}
 
           {isSending && !visibleMessages.some((message) => message.streamStatus === 'streaming') ? (
-            <div className="message-row assistant" ref={lastMessageRef}>
-              {renderBotAvatar()}
-              <div className="bubble">
-                <span>{WAITING_MESSAGES[waitingTextIndex]}</span>
-                <span className="typing-dots" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
+            <div className="message-row chatgpt-message-row assistant" ref={lastMessageRef}>
+              <div className="bubble markdown-body chatgpt-assistant-body">
+                <ChatReplyIdentity avatar={renderBotAvatar()} isWriting />
+                <div className="chat-reply__content" dir="auto">
+                  <span>{WAITING_MESSAGES[waitingTextIndex]}</span>
+                  <span className="typing-dots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </div>
               </div>
             </div>
           ) : null}

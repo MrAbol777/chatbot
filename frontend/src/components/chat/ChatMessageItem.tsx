@@ -73,6 +73,16 @@ const markdownComponents: Components = {
   table: ({ children }) => <div className="chat-markdown-table" tabIndex={0} role="region" aria-label="جدول پاسخ"><table>{children}</table></div>
 };
 
+export function ChatReplyIdentity({ avatar, isWriting = false }: { avatar: React.ReactNode; isWriting?: boolean }) {
+  return (
+    <div className="chat-reply__identity" dir="rtl">
+      {avatar}
+      <span className="chat-reply__name">دانوآ</span>
+      {isWriting ? <span className="chat-reply__status">در حال نوشتن</span> : null}
+    </div>
+  );
+}
+
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   message,
   index: _index,
@@ -136,18 +146,20 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         }
       }}
     >
-      {isAssistant ? renderBotAvatar() : null}
       {isAssistant ? (
         <div className={`bubble markdown-body chatgpt-assistant-body ${message.streamStatus === 'streaming' ? 'streaming-bubble' : ''}`}>
-          {displayContent ? (
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={markdownComponents}
-            >
-              {displayContent}
-            </ReactMarkdown>
-          ) : null}
-          {message.streamStatus === 'streaming' ? <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" /> : null}
+          <ChatReplyIdentity avatar={renderBotAvatar()} isWriting={message.streamStatus === 'streaming'} />
+          <div className="chat-reply__content" dir="auto">
+            {displayContent ? (
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={markdownComponents}
+              >
+                {displayContent}
+              </ReactMarkdown>
+            ) : null}
+            {message.streamStatus === 'streaming' ? <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" /> : null}
+          </div>
           {message.streamStatus === 'failed' ? (
             <div className="stream-state stream-state-error chatgpt-error-box" role="alert">
               <span>{message.streamError || 'پاسخ کامل نشد. دوباره تلاش کنیم؟'}</span>
@@ -198,7 +210,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             </div>
           ) : null}
 
-          {/* ChatGPT Assistant Action Bar */}
+          {/* Response actions stay outside the direction-sensitive markdown. */}
           {!message.streamStatus || message.streamStatus === 'completed' ? (
             <div className="chatgpt-message-actions" role="toolbar" aria-label="عملیات پیام">
               <button
@@ -273,7 +285,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         </div>
       ) : (
         <div className="bubble chatgpt-user-bubble">
-          {message.content ? <div className="chatgpt-user-text">{message.content}</div> : null}
+          {message.content ? <div className="chatgpt-user-text" dir="auto">{message.content}</div> : null}
           {Array.isArray(message.images) && message.images.length > 0 ? (
             <div className="message-image-grid">
               {message.images.map((image: { url: string; alt?: string }, imageIndex: number) => (

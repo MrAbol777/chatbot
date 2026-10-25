@@ -5,7 +5,11 @@
   --chat-surface: #ffffff;
   --chat-hover: #eeeeee;
   --chat-sunken: #f2f2f2;
-  --chat-selected: #e3e3e6;
+  --chat-selected: #eee6f9;
+  --chat-user-surface: #f3edfc;
+  --chat-user-border: #e5d8f5;
+  --chat-composer-border: #d8cbe9;
+  --chat-composer-shadow: 0 3px 16px rgb(65 31 115 / 6%);
   --chat-border: #e4e4e7;
   --chat-border-strong: #bdbdc3;
   --chat-text: #262626;
@@ -30,7 +34,11 @@ html[data-color-mode='dark'] {
   --chat-surface: #2a2a2a;
   --chat-hover: #343434;
   --chat-sunken: #303030;
-  --chat-selected: #333335;
+  --chat-selected: #352c44;
+  --chat-user-surface: #30283d;
+  --chat-user-border: #48385b;
+  --chat-composer-border: #51445f;
+  --chat-composer-shadow: 0 3px 16px rgb(0 0 0 / 14%);
   --chat-border: #3b3b3e;
   --chat-border-strong: #66666b;
   --chat-text: #ededed;

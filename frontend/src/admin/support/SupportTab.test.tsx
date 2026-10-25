@@ -77,7 +77,7 @@ describe('Admin SupportTab', () => {
     const calls = installApi();
     renderTab();
     await screen.findByText('SUP-AAA1');
-    await userEvent.click(screen.getByRole('button', { name: /^بدون پاسخ/ }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'نماهای آماده' })).getByRole('button', { name: /^بدون پاسخ/ }));
     await waitFor(() => expect(calls.some((c) => c.url.includes('unanswered=1') && c.url.includes('sort=unanswered'))).toBe(true));
     expect(window.location.search).toContain('unanswered=1');
   });
@@ -89,12 +89,12 @@ describe('Admin SupportTab', () => {
     await user.click(await screen.findByText('موضوع SUP-AAA1'));
     expect(await screen.findByText('یادداشت محرمانه')).toBeInTheDocument();
     expect(screen.getAllByText('پاسخ عمومی').length).toBeGreaterThan(0);
-    expect(screen.getByText('root اولویت را تغییر داد.')).toBeInTheDocument();
+    expect(screen.getAllByText('root اولویت را تغییر داد.')).toHaveLength(2); // thread + admin-only timeline
     expect(screen.getByText('Chrome 129')).toBeInTheDocument();
     expect(window.location.search).toContain(`ticket=${T1}`);
 
     await user.click(screen.getByRole('radio', { name: /یادداشت داخلی/ }));
-    expect(screen.getByText(/فقط برای پشتیبان‌ها نمایش داده می‌شود/)).toBeInTheDocument();
+    expect(screen.getByText(/یادداشت داخلی فقط برای پشتیبان‌ها/)).toBeInTheDocument();
     const box = screen.getByLabelText('متن یادداشت داخلی');
     await user.type(box, 'بررسی شد');
     await user.keyboard('{Control>}{Enter}{/Control}');

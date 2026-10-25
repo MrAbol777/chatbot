@@ -2,7 +2,7 @@
    light/dark token set and remaps the design-system tokens for DS components rendered inside it. */
 
 .st-root,
-.st-dialog--light {
+.st-dialog {
   --st-bg: #f4f6fa;
   --st-card: #ffffff;
   --st-card-2: #f8fafc;

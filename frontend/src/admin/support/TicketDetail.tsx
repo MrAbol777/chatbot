@@ -192,7 +192,8 @@ const TicketDetail = forwardRef<TicketDetailHandle, Props>(function TicketDetail
 
   const send = useCallback(async (input: ComposerSendInput) => {
     const current = ticketRef.current;
-    if (!current) return false;
+    if (!current || busyRef.current) return false;
+    busyRef.current = true; // also pauses background refresh so it cannot race the reply
     try {
       const item = await sendReply(current.id, { ...input, expectedUpdatedAt: current.updatedAt });
       stickToBottomRef.current = true;
@@ -207,6 +208,8 @@ const TicketDetail = forwardRef<TicketDetailHandle, Props>(function TicketDetail
       if (isConflict(error)) void markConflict();
       notify.error(errorMessage(error, input.isInternal ? 'ثبت یادداشت انجام نشد.' : 'ارسال پاسخ انجام نشد؛ متن شما حفظ شده است.'));
       return false;
+    } finally {
+      busyRef.current = false;
     }
   }, [markConflict, notify, onTicketChanged]);
 
@@ -220,7 +223,7 @@ const TicketDetail = forwardRef<TicketDetailHandle, Props>(function TicketDetail
       if (!current || busyRef.current) return;
       try {
         const fresh = await fetchTicket(current.id);
-        if (ticketRef.current?.id !== fresh.id) return;
+        if (ticketRef.current?.id !== fresh.id || busyRef.current || ticketRef.current !== current) return;
         if (fresh.updatedAt === ticketRef.current.updatedAt) setTicket(fresh); // e.g. a colleague's internal note
         else setRemote(fresh);
       } catch { /* keep the current view; the next poll retries */ }

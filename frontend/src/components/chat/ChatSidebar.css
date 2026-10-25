@@ -228,6 +228,7 @@ html[data-color-mode] .chat-shell.view-chat .sidebar.conversation-home.chat-hist
 }
 
 .sidebar-thread {
+  position: relative;
   min-width: 0;
   min-height: var(--sb-row-height);
   display: grid;
@@ -242,6 +243,19 @@ html[data-color-mode] .chat-shell.view-chat .sidebar.conversation-home.chat-hist
 
 .sidebar-thread:hover { background: var(--sb-hover); }
 .sidebar-thread.is-active { background: var(--sb-selected); }
+.sidebar-thread.is-active::before {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 25%;
+  width: 2px;
+  height: 50%;
+  border-radius: 2px;
+  background: var(--sb-brand);
+  content: '';
+  pointer-events: none;
+}
+.sidebar-thread.is-active .sidebar-thread__select { color: var(--sb-brand); }
+.sidebar-thread.is-active .sidebar-thread__title { font-weight: 500; }
 
 .sidebar-thread__select {
   min-width: 0;

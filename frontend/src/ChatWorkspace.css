@@ -66,6 +66,19 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card-
   text-align: center;
 }
 
+.chat-welcome__mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 16px;
+  border: 1px solid var(--chat-user-border);
+  border-radius: 14px;
+  background: var(--chat-brand-soft);
+}
+
+.chat-welcome__mark img { width: 32px; height: 32px; object-fit: contain; }
+
 .chat-welcome__greeting {
   margin: 0 0 8px;
   color: var(--chat-muted);
@@ -206,10 +219,10 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsu
   align-items: flex-end !important;
   padding: 8px !important;
   gap: 4px !important;
-  border: 1px solid var(--chat-border) !important;
+  border: 1px solid var(--chat-composer-border) !important;
   border-radius: 24px !important;
   background: var(--chat-surface) !important;
-  box-shadow: var(--chat-shadow) !important;
+  box-shadow: var(--chat-composer-shadow) !important;
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule:focus-within {
@@ -259,8 +272,13 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card .danoa-com
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card .danoa-composer-capsule :is(.chatgpt-plus-circle, .chatgpt-action-mic-btn):hover {
-  background: var(--chat-hover) !important;
-  color: var(--chat-text) !important;
+  background: var(--chat-brand-soft) !important;
+  color: var(--chat-brand) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card .danoa-composer-capsule :is(.chatgpt-plus-circle, .chatgpt-action-mic-btn):focus-visible {
+  background: var(--chat-brand-soft) !important;
+  color: var(--chat-brand) !important;
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule.recording {
@@ -318,8 +336,8 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chatgpt-cancel-btn {
   transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
 
-.chat-starter-tools__button svg { flex: 0 0 auto; color: var(--chat-muted); }
-.chat-starter-tools__button:hover:not(:disabled) { background: var(--chat-chrome); border-color: var(--chat-border-strong); }
+.chat-starter-tools__button svg { flex: 0 0 auto; color: var(--chat-brand); }
+.chat-starter-tools__button:hover:not(:disabled) { background: var(--chat-brand-soft); border-color: var(--chat-composer-border); }
 .chat-starter-tools__button:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
 .chat-starter-tools__button:disabled { opacity: .45; cursor: default; }
 .chat-starter-tools__ideas { border-color: transparent; }
@@ -370,6 +388,27 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-header-context
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .bubble.chatgpt-assistant-body :is(p, li, td) {
   color: var(--chat-text) !important;
+  font-weight: 400;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-reply__content :is(p, h1, h2, h3, h4, ul, ol, blockquote) { text-align: inherit; }
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .chatgpt-action-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .chatgpt-action-btn:is(:hover, :focus-visible) {
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-followup-chip {
+  min-height: 44px;
+  border-radius: 12px;
+  color: var(--chat-text-secondary);
   font-weight: 400;
 }
 
@@ -452,6 +491,7 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace :is(.chatgpt-attachme
 }
 
 @media (max-width: 767px) {
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .chatgpt-action-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .messages-area { padding: 16px 12px !important; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card--empty .messages-area { padding: 0 16px !important; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .input-area.chat-composer { padding: 8px 12px max(12px, env(safe-area-inset-bottom, 0px)) !important; }
@@ -461,6 +501,7 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace :is(.chatgpt-attachme
 }
 
 @media (max-height: 560px) {
+  .chat-welcome__mark { display: none; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card--empty .input-area.chat-composer { padding-top: 12px !important; }
   .chat-welcome__greeting { margin-bottom: 4px; }
   .chat-welcome__title { font-size: 1.5rem; }
