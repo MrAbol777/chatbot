@@ -1,0 +1,56 @@
+[
+  {
+    "scenario": "new-light",
+    "boot": "passed",
+    "expected": "light"
+  },
+  {
+    "scenario": "new-dark",
+    "boot": "passed",
+    "expected": "dark"
+  },
+  {
+    "scenario": "manual-light",
+    "boot": "passed",
+    "expected": "light"
+  },
+  {
+    "scenario": "manual-dark",
+    "boot": "passed",
+    "expected": "dark"
+  },
+  {
+    "scenario": "saved-system",
+    "boot": "passed",
+    "expected": "dark"
+  },
+  {
+    "scenario": "invalid-storage",
+    "boot": "passed",
+    "expected": "dark"
+  },
+  {
+    "scenario": "no-device-preference",
+    "boot": "passed",
+    "expected": "light"
+  },
+  {
+    "scenario": "blocked-storage",
+    "boot": "passed",
+    "expected": "dark"
+  },
+  {
+    "viewport": 1440,
+    "manualPersistence": "passed",
+    "liveSystemChange": "passed",
+    "crossTabSync": "passed",
+    "touchTargets": "passed"
+  },
+  {
+    "viewport": 320,
+    "manualPersistence": "passed",
+    "liveSystemChange": "passed",
+    "crossTabSync": "passed",
+    "touchTargets": "passed"
+  }
+]

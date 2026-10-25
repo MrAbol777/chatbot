@@ -22,6 +22,8 @@ const { createAdminRuntimeStatusRouter } = require('./modules/admin/runtime-stat
 const { createAdminBroadcastMessagesRouter } = require('./modules/broadcast-messages/broadcast-messages.routes');
 const { createMonitoringService } = require('./modules/admin/monitoring/service');
 const { createMonitoringRouter } = require('./modules/admin/monitoring/routes');
+const { createErrorGroupsService } = require('./modules/admin/monitoring/error-groups.service');
+const { createUserTimelineService } = require('./modules/admin/monitoring/user-timeline.service');
 
 const {
   createLoginLimiter,
@@ -138,9 +140,16 @@ function createAdminModule({
     runtimeConfig,
     env: process.env
   });
+  const errorGroupsService = createErrorGroupsService({ repository: repositories.monitoring });
+  const userTimelineService = repositories.userTimeline
+    ? createUserTimelineService({ repository: repositories.userTimeline })
+    : null;
   router.use(createMonitoringRouter({
     monitoringService,
-    requireAdminAuth
+    errorGroupsService,
+    userTimelineService,
+    requireAdminAuth,
+    appendAudit: (entry) => appendAudit(entry, repositories?.admins)
   }));
 
   // 7. Analytics service & router

@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import type { ColorModePreference } from '../theme/colorMode';
 import ProfileForm from './ProfileForm';
 
 describe('ProfileForm', () => {
@@ -16,10 +19,11 @@ describe('ProfileForm', () => {
     showAccountActions: true
   };
 
-  it('does not expose a theme switch while the product is light-mode only', () => {
+  it('hides appearance settings when no change handler is supplied', () => {
     render(<ProfileForm {...defaultProps} />);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByText('تم سایت')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'ظاهر برنامه' })).not.toBeInTheDocument();
   });
 
   it('keeps form fields and handlers working', () => {
@@ -40,12 +44,30 @@ describe('ProfileForm', () => {
     const onColorModeChange = vi.fn();
     render(<ProfileForm {...defaultProps} colorMode="light" onColorModeChange={onColorModeChange} />);
 
-    const group = screen.getByRole('radiogroup', { name: 'ظاهر برنامه' });
+    const group = screen.getByRole('group', { name: 'ظاهر برنامه' });
     expect(group).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'روشن' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: 'تیره' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('radio', { name: 'روشن' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'تیره' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'مطابق دستگاه' })).not.toBeChecked();
 
     fireEvent.click(screen.getByRole('radio', { name: 'تیره' }));
     expect(onColorModeChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('selects system by default and lets the user change the preference with arrow keys', async () => {
+    const user = userEvent.setup();
+    function AppearanceForm() {
+      const [mode, setMode] = useState<ColorModePreference>('system');
+      return <ProfileForm {...defaultProps} colorMode={mode} onColorModeChange={setMode} />;
+    }
+    render(<AppearanceForm />);
+
+    const system = screen.getByRole('radio', { name: 'مطابق دستگاه' });
+    expect(system).toBeChecked();
+    system.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'روشن' })).toBeChecked();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'تیره' })).toBeChecked();
   });
 });

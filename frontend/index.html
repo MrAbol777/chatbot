@@ -40,11 +40,18 @@
     <script>
       /* Mirrors src/theme/colorMode.ts so the loader paints in the right mode before any JS bundle arrives. */
       (function () {
-        var mode = 'dark';
+        var preference = 'system';
         try {
           var stored = window.localStorage.getItem('danoa_color_mode');
-          if (stored === 'light' || stored === 'dark') mode = stored;
+          if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
         } catch (error) {}
+        var mode = preference;
+        if (preference === 'system') {
+          mode = 'light';
+          try {
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) mode = 'dark';
+          } catch (error) {}
+        }
         var root = document.documentElement;
         root.setAttribute('data-color-mode', mode);
         root.style.colorScheme = mode;

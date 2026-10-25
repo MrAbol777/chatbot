@@ -26,6 +26,23 @@ async function ensureMonitoringSchema(db) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
+  // Triage state for grouped errors; failing here must not block boot either.
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS app_error_group_status (
+        fingerprint CHAR(40) PRIMARY KEY,
+        status VARCHAR(16) NOT NULL,
+        updated_by VARCHAR(191) NULL,
+        updated_at DATETIME NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+  } catch (error) {
+    console.warn('[monitoring] error group status table could not be ensured', {
+      code: error?.code || 'MONITORING_SCHEMA_UPGRADE_FAILED',
+      message: error instanceof Error ? error.message : String(error)
+    });
+  }
+
   // Per-user traceability. Failing here must never block boot: writers fall
   // back to the legacy column set when these columns are missing.
   try {

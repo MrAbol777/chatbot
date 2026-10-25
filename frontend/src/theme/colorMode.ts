@@ -1,12 +1,13 @@
 export type ColorMode = 'light' | 'dark';
+export type ColorModePreference = ColorMode | 'system';
 
 export const COLOR_MODE_STORAGE_KEY = 'danoa_color_mode';
 
-export function readStoredColorMode(): ColorMode | null {
+export function readStoredColorMode(): ColorModePreference | null {
   if (typeof window === 'undefined') return null;
   try {
     const stored = window.localStorage.getItem(COLOR_MODE_STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark') {
+    if (stored === 'light' || stored === 'dark' || stored === 'system') {
       return stored;
     }
   } catch (error) {
@@ -18,20 +19,17 @@ export function readStoredColorMode(): ColorMode | null {
 export function getSystemColorMode(): ColorMode {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     try {
-      if (window.matchMedia('(prefers-color-scheme: light)').matches) {
-        return 'light';
-      }
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     } catch {
-      // fallback to dark
+      // An unavailable device preference falls back to light.
     }
   }
-  return 'dark';
+  return 'light';
 }
 
 export function getInitialColorMode(): ColorMode {
   const stored = readStoredColorMode();
-  if (stored) return stored;
-  return 'dark';
+  return stored === 'light' || stored === 'dark' ? stored : getSystemColorMode();
 }
 
 export function applyColorMode(mode: ColorMode): void {
@@ -41,17 +39,64 @@ export function applyColorMode(mode: ColorMode): void {
   root.style.colorScheme = mode;
 }
 
-export function persistColorMode(mode: ColorMode): void {
-  applyColorMode(mode);
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, mode);
-  } catch (error) {
-    console.warn('[colorMode] Failed to persist color mode to localStorage:', error);
-  }
+let preference: ColorModePreference = readStoredColorMode() ?? 'system';
+const subscribers = new Set<() => void>();
+let stopSync: (() => void) | undefined;
+
+export const getColorModePreference = (): ColorModePreference => preference;
+
+export function subscribeColorMode(listener: () => void): () => void {
+  subscribers.add(listener);
+  return () => { subscribers.delete(listener); };
 }
 
-// Apply early to avoid flash
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  applyColorMode(getInitialColorMode());
+function updateColorMode(nextPreference: ColorModePreference): void {
+  preference = nextPreference;
+  applyColorMode(preference === 'system' ? getSystemColorMode() : preference);
+  subscribers.forEach((listener) => listener());
+}
+
+export function persistColorMode(mode: ColorModePreference): void {
+  // Keep an explicit choice effective for this session even if storage is blocked.
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, mode);
+    } catch (error) {
+      console.warn('[colorMode] Failed to persist color mode to localStorage:', error);
+    }
+  }
+  updateColorMode(mode);
+}
+
+export function initializeColorMode(): () => void {
+  stopSync?.();
+  updateColorMode(readStoredColorMode() ?? 'system');
+  if (typeof window === 'undefined') return () => {};
+
+  let media: MediaQueryList | undefined;
+  try {
+    media = window.matchMedia?.('(prefers-color-scheme: dark)');
+  } catch { /* The light fallback also works without matchMedia. */ }
+
+  const onSystemChange = () => {
+    if (preference === 'system') updateColorMode('system');
+  };
+  const onStorageChange = (event: StorageEvent) => {
+    if (event.key === COLOR_MODE_STORAGE_KEY || event.key === null) {
+      updateColorMode(readStoredColorMode() ?? 'system');
+    }
+  };
+
+  if (typeof media?.addEventListener === 'function') media.addEventListener('change', onSystemChange);
+  else media?.addListener?.(onSystemChange);
+  window.addEventListener('storage', onStorageChange);
+
+  const stop = () => {
+    if (typeof media?.removeEventListener === 'function') media.removeEventListener('change', onSystemChange);
+    else media?.removeListener?.(onSystemChange);
+    window.removeEventListener('storage', onStorageChange);
+    if (stopSync === stop) stopSync = undefined;
+  };
+  stopSync = stop;
+  return stop;
 }

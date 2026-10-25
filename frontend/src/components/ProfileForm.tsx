@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button, TextField } from '../design-system/components';
 import type { UserProfile } from '../types';
+import type { ColorModePreference } from '../theme/colorMode';
 
 type ProfileFormProps = {
   profile: UserProfile & { id?: number | string; phone?: string };
@@ -8,8 +9,8 @@ type ProfileFormProps = {
   profileFormAge: string;
   profileFormErrors: { name?: string; age?: string };
   /** The appearance switch is shown only when a caller supplies a change handler. */
-  colorMode?: 'light' | 'dark';
-  onColorModeChange?: (mode: 'light' | 'dark') => void;
+  colorMode?: ColorModePreference;
+  onColorModeChange?: (mode: ColorModePreference) => void;
   onNameChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onAgeChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onSave: () => void;
@@ -23,7 +24,7 @@ function ProfileForm({
   profileFormName,
   profileFormAge,
   profileFormErrors,
-  colorMode = 'light',
+  colorMode = 'system',
   onColorModeChange,
   onNameChange,
   onAgeChange,
@@ -33,6 +34,7 @@ function ProfileForm({
   showAccountActions = true
 }: ProfileFormProps) {
   const [copiedId, setCopiedId] = useState(false);
+  const appearanceName = useId();
   const initials = String(profileFormName || profile.name || 'ک').trim().charAt(0) || 'ک';
   const userId = String(profile.id ?? '');
 
@@ -91,23 +93,27 @@ function ProfileForm({
       </div>
 
       {onColorModeChange ? (
-        <div className="profile-form-appearance" role="radiogroup" aria-label="ظاهر برنامه">
-          <span className="profile-form-appearance__label">ظاهر برنامه</span>
+        <fieldset className="profile-form-appearance">
+          <legend className="profile-form-appearance__label">ظاهر برنامه</legend>
           <div className="profile-form-appearance__options">
-            {([['light', 'روشن'], ['dark', 'تیره']] as const).map(([mode, label]) => (
-              <button
+            {([['system', 'مطابق دستگاه'], ['light', 'روشن'], ['dark', 'تیره']] as const).map(([mode, label]) => (
+              <label
                 key={mode}
-                type="button"
-                role="radio"
-                aria-checked={colorMode === mode}
                 className={`profile-form-appearance__option${colorMode === mode ? ' is-selected' : ''}`}
-                onClick={() => onColorModeChange(mode)}
               >
-                {label}
-              </button>
+                <input
+                  className="visually-hidden"
+                  type="radio"
+                  name={appearanceName}
+                  value={mode}
+                  checked={colorMode === mode}
+                  onChange={() => onColorModeChange(mode)}
+                />
+                <span>{label}</span>
+              </label>
             ))}
           </div>
-        </div>
+        </fieldset>
       ) : null}
 
       {userId ? (

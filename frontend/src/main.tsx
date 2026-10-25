@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import './theme/colorMode';
+import { initializeColorMode } from './theme/colorMode';
 import './styles/fonts.css';
 import './design-system/tokens/tokens.css';
 import './design-system/styles/base.css';
@@ -13,6 +13,9 @@ import { initializeClarity } from './analytics/clarity';
 import { getCanonicalLandingUrl, resolveEntryRoute } from './entryRoute';
 import LandingEntry from './LandingEntry';
 import RouteLoader, { rememberBootLoaderClock } from './components/RouteLoader';
+
+const stopColorModeSync = initializeColorMode();
+if (import.meta.hot) import.meta.hot.dispose(stopColorModeSync);
 
 installAuthenticatedFetch();
 initializeClarity();

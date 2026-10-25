@@ -10303,51 +10303,63 @@ html[data-color-mode='dark'] .profile-danger-zone {
   border-color: color-mix(in srgb, var(--color-danger) 28%, var(--color-border));
 }
 
-/* Appearance switch in account settings (light / dark) */
+/* Appearance preference in account settings. Native radios support keyboard navigation. */
 .profile-form-appearance {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  container-type: inline-size;
+  min-inline-size: 0;
+  margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--color-border, #e6e0f2);
   border-radius: 14px;
 }
 
 .profile-form-appearance__label {
+  padding-inline: 4px;
   font-weight: 700;
   font-size: 0.92rem;
   color: var(--color-text, #1c1830);
 }
 
 .profile-form-appearance__options {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--color-surface-container-low, #f2f4f6);
 }
 
 .profile-form-appearance__option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 auto;
   min-width: 64px;
-  min-height: 34px;
-  padding: 0 14px;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   background: transparent;
   color: var(--color-muted, #64748b);
   font-family: inherit;
   font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color 160ms ease, color 160ms ease;
 }
 
 .profile-form-appearance__option.is-selected {
   background: var(--color-primary, #630ed4);
-  color: #ffffff;
+  color: var(--color-on-primary, #ffffff);
 }
 
-.profile-form-appearance__option:focus-visible {
+.profile-form-appearance__option:focus-within {
   outline: 2px solid var(--color-primary, #630ed4);
   outline-offset: 2px;
+}
+
+@container (max-width: 260px) {
+  .profile-form-appearance__options { flex-direction: column; }
 }

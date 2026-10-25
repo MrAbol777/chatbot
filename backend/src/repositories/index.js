@@ -12,6 +12,7 @@ const { ChatTurnRepository } = require('./ChatTurnRepository');
 const { ChatFeedbackRepository } = require('./ChatFeedbackRepository');
 const { InputOptimizationRepository } = require('./InputOptimizationRepository');
 const { MonitoringRepository } = require('./MonitoringRepository');
+const { UserTimelineRepository } = require('./UserTimelineRepository');
 const AdminRepository = require('./AdminRepository');
 const { createBroadcastMessagesRepository } = require('../modules/broadcast-messages/broadcast-messages.repository');
 const { SupportRepository } = require('../modules/support/support.repository');
@@ -39,6 +40,7 @@ function createRepositories() {
   const chatFeedback = new ChatFeedbackRepository(db);
   const inputOptimizations = new InputOptimizationRepository(db);
   const monitoring = new MonitoringRepository(db);
+  const userTimeline = new UserTimelineRepository(db);
   const admins = new AdminRepository(db);
   const broadcastMessages = createBroadcastMessagesRepository(db);
   const support = new SupportRepository(db);
@@ -56,6 +58,7 @@ function createRepositories() {
     chatFeedback,
     inputOptimizations,
     monitoring,
+    userTimeline,
     supervisedOtp,
     admins,
     broadcastMessages,

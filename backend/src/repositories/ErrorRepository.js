@@ -1,5 +1,8 @@
 const { getRequestContext } = require('../modules/monitoring/request-context');
 const { createErrorFingerprint } = require('../modules/monitoring/error-fingerprint');
+const { redactText } = require('../modules/admin/monitoring/redact');
+
+const MAX_DETAILS_LENGTH = 1500;
 
 class ErrorRepository {
   constructor(db) {
@@ -15,7 +18,9 @@ class ErrorRepository {
     const type = errorType ? String(errorType) : 'unknown';
     const route = endpoint ? String(endpoint) : null;
     const status = Number.isInteger(statusCode) ? statusCode : null;
-    const text = typeof details === 'string' ? details.slice(0, 3000) : JSON.stringify(details || {});
+    // Upstream provider bodies and DB messages can echo user data, so mask
+    // at write time: what is never stored can never leak from the admin UI.
+    const text = redactText(typeof details === 'string' ? details : JSON.stringify(details || {}), MAX_DETAILS_LENGTH);
     const createdAt = new Date();
 
     const fingerprint = createErrorFingerprint({

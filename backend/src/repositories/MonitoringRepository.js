@@ -289,6 +289,101 @@ class MonitoringRepository {
       [from, to, Math.min(20, Math.max(1, Number(limit) || 6))]
     );
   }
+
+  // Rows written before fingerprints existed still group by a derived legacy key.
+  static GROUP_KEY_SQL = `COALESCE(fingerprint, SHA1(CONCAT('legacy|', error_type, '|', COALESCE(endpoint, ''), '|', COALESCE(status_code, ''))))`;
+
+  async listErrorGroups({ from, to, q = '', fingerprint = null, limit = 200 }) {
+    const key = MonitoringRepository.GROUP_KEY_SQL;
+    const conditions = ['created_at >= ?', 'created_at < ?'];
+    const params = [from, to];
+    if (fingerprint) {
+      conditions.push(`${key} = ?`);
+      params.push(String(fingerprint));
+    }
+    if (q) {
+      const like = `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
+      conditions.push('(error_type LIKE ? OR endpoint LIKE ?)');
+      params.push(like, like);
+    }
+    params.push(Math.min(600, Math.max(1, Number(limit) || 200)));
+    return this.optionalRows(
+      `SELECT g.group_key AS fingerprint, g.total, g.affected_users, g.first_seen, g.last_seen,
+              l.error_type, l.endpoint, l.status_code, SUBSTRING(l.details, 1, 1000) AS sample_details
+       FROM (
+         SELECT ${key} AS group_key, COUNT(*) AS total, COUNT(DISTINCT user_id) AS affected_users,
+                MIN(created_at) AS first_seen, MAX(created_at) AS last_seen, MAX(id) AS last_id
+         FROM app_app_errors
+         WHERE ${conditions.join(' AND ')}
+         GROUP BY group_key
+       ) g
+       JOIN app_app_errors l ON l.id = g.last_id
+       ORDER BY g.last_seen DESC
+       LIMIT ?`,
+      params
+    );
+  }
+
+  async getErrorGroupOccurrences({ from, to, fingerprint, limit = 50 }) {
+    return this.optionalRows(
+      `SELECT id, created_at, user_id, request_id, status_code, SUBSTRING(details, 1, 2200) AS details
+       FROM app_app_errors
+       WHERE created_at >= ? AND created_at < ?
+         AND (fingerprint = ? OR fingerprint IS NULL)
+         AND ${MonitoringRepository.GROUP_KEY_SQL} = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`,
+      [from, to, String(fingerprint), String(fingerprint), Math.min(100, Math.max(1, Number(limit) || 50))]
+    );
+  }
+
+  async getErrorGroupTimeline({ from, to, fingerprint, bucketSeconds }) {
+    const size = Math.max(60, Math.floor(Number(bucketSeconds) || 3600));
+    return this.optionalRows(
+      `SELECT FLOOR(UNIX_TIMESTAMP(created_at) / ?) * ? AS bucket, COUNT(*) AS total
+       FROM app_app_errors
+       WHERE created_at >= ? AND created_at < ?
+         AND (fingerprint = ? OR fingerprint IS NULL)
+         AND ${MonitoringRepository.GROUP_KEY_SQL} = ?
+       GROUP BY bucket
+       ORDER BY bucket ASC`,
+      [size, size, from, to, String(fingerprint), String(fingerprint)]
+    );
+  }
+
+  async getErrorGroupStatuses(fingerprints) {
+    if (!fingerprints.length) return [];
+    return this.optionalRows(
+      `SELECT fingerprint, status, updated_by, updated_at
+       FROM app_error_group_status
+       WHERE fingerprint IN (?)`,
+      [fingerprints]
+    );
+  }
+
+  // All-time (not range-limited) last occurrence, used for regression detection.
+  async getErrorGroupLastSeen(fingerprints) {
+    if (!fingerprints.length) return [];
+    const rows = await this.optionalRows(
+      `SELECT ${MonitoringRepository.GROUP_KEY_SQL} AS group_key, MAX(created_at) AS last_seen
+       FROM app_app_errors
+       WHERE (fingerprint IN (?) OR fingerprint IS NULL)
+         AND ${MonitoringRepository.GROUP_KEY_SQL} IN (?)
+       GROUP BY group_key`,
+      [fingerprints, fingerprints]
+    );
+    return rows.map((row) => ({ fingerprint: row.group_key, last_seen: row.last_seen }));
+  }
+
+  async setErrorGroupStatus({ fingerprint, status, updatedBy = null, updatedAt = new Date() }) {
+    await this.db.init();
+    await this.db.query(
+      `INSERT INTO app_error_group_status (fingerprint, status, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)`,
+      [String(fingerprint), String(status), updatedBy ? String(updatedBy).slice(0, 191) : null, updatedAt]
+    );
+  }
 }
 
 module.exports = { MonitoringRepository };

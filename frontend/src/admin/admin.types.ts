@@ -401,6 +401,7 @@ export type AdminTab =
   | 'aiRouting'
   | 'videoPromptProfiles'
   | 'errors'
+  | 'userTimeline'
   | 'siteSettings'
   | 'supervisedOtp'
   | 'config'
@@ -429,6 +430,7 @@ export const TAB_LABELS: Record<AdminTab, string> = {
   aiRouting: 'ارائه‌دهندگان AI',
   videoPromptProfiles: 'پرامپت‌های ویدیو',
   errors: 'خطاها',
+  userTimeline: 'پرونده کاربر',
   siteSettings: 'تنظیمات سایت',
   supervisedOtp: 'رمز نظارتی',
   config: 'تنظیمات سیستم',
@@ -447,6 +449,7 @@ export const TAB_ICONS: Record<AdminTab, IconName> = {
   aiRouting: 'sparkle',
   videoPromptProfiles: 'studio-video',
   errors: 'info-circle',
+  userTimeline: 'clock',
   siteSettings: 'settings',
   supervisedOtp: 'login',
   config: 'settings',
@@ -465,6 +468,7 @@ export const TAB_DESCRIPTIONS: Record<AdminTab, string> = {
   aiRouting: 'کنترل مسیرها، مدل‌ها و وضعیت ارائه‌دهندگان هوش مصنوعی',
   videoPromptProfiles: 'مدیریت نسخه‌ها و قواعد پرامپت‌های ساخت ویدیو',
   errors: 'بررسی خطاهای ثبت‌شده و الگوهای پرتکرار',
+  userTimeline: 'مرور خط زمانی هر کاربر و پیدا کردن محل مشکل او',
   siteSettings: 'کنترل تنظیمات عمومی و تجربهٔ کاربری سایت',
   supervisedOtp: 'مدیریت دسترسی نظارتی موقت و محدود',
   config: 'تنظیمات runtime، مدل‌ها، تاریخچه و دستورهای پایهٔ سامانه',
@@ -473,11 +477,11 @@ export const TAB_DESCRIPTIONS: Record<AdminTab, string> = {
 };
 
 export const TAB_GROUPS: Array<{ label: string; items: AdminTab[] }> = [
-  { label: 'نمای کلی', items: ['dashboard'] },
+  { label: 'مانیتورینگ', items: ['dashboard', 'errors', 'userTimeline'] },
   { label: 'محصول و کاربران', items: ['users', 'broadcastMessages', 'moderation', 'imageGenerations', 'videoGenerations'] },
   { label: 'نوآ و پرداخت', items: ['noaFinance'] },
   { label: 'هوش مصنوعی', items: ['aiRouting', 'videoPromptProfiles'] },
-  { label: 'سیستم و امنیت', items: ['errors', 'siteSettings', 'supervisedOtp', 'config', 'audit'] },
+  { label: 'سیستم و امنیت', items: ['siteSettings', 'supervisedOtp', 'config', 'audit'] },
   { label: 'ارتباط با کاربران', items: ['support'] }
 ];
 
@@ -493,10 +497,12 @@ export const ROLE_ALLOWED_TABS: Record<AdminRole, AdminTab[]> = {
     'aiRouting',
     'videoPromptProfiles',
     'errors',
+    'userTimeline',
     'siteSettings',
     'supervisedOtp',
     'config',
-    'audit'
+    'audit',
+    'support'
   ],
   admin: [
     'dashboard',
@@ -508,10 +514,12 @@ export const ROLE_ALLOWED_TABS: Record<AdminRole, AdminTab[]> = {
     'aiRouting',
     'videoPromptProfiles',
     'errors',
+    'userTimeline',
     'siteSettings',
     'supervisedOtp',
     'config',
-    'audit'
+    'audit',
+    'support'
   ],
   finance: ['dashboard', 'broadcastMessages', 'noaFinance'],
   moderator: ['dashboard', 'users', 'broadcastMessages', 'moderation', 'imageGenerations', 'videoGenerations'],
@@ -525,7 +533,7 @@ export const ROLE_ALLOWED_TABS: Record<AdminRole, AdminTab[]> = {
     'config',
     'audit'
   ],
-  support: ['dashboard', 'users', 'broadcastMessages', 'errors', 'support']
+  support: ['dashboard', 'users', 'broadcastMessages', 'errors', 'userTimeline', 'support']
 };
 
 export const handleAdminResponse = async (

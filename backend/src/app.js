@@ -65,7 +65,8 @@ const { createSupportUserRouter, createSupportAdminRouter, createSupportBodyPars
 const { createRequireAdminRole, createAdminActionLimiter } = require('./modules/admin/common/auth');
 const { SupportAdminRepository } = require('./modules/support/support.admin.repository');
 const { createUploadsReadRouter } = require('./modules/uploads/uploads.routes');
-const { createRequestMetricsMiddleware } = require('./modules/monitoring/request-metrics.middleware');
+const { createRequestMetricsMiddleware, normalizeRoute } = require('./modules/monitoring/request-metrics.middleware');
+const { createRequestContextMiddleware } = require('./modules/monitoring/request-context');
 
 function createApp({ repositories, runtimeConfig }) {
   const app = express();
@@ -384,6 +385,7 @@ function createApp({ repositories, runtimeConfig }) {
     next();
   });
 
+  app.use(createRequestContextMiddleware());
   app.use(createRequestMetricsMiddleware({
     repository: repositories.monitoring,
     logger: console
@@ -828,6 +830,18 @@ function createApp({ repositories, runtimeConfig }) {
     });
 
     const status = err.status || err.statusCode || 500;
+
+    // Persist only genuine server faults; 4xx here are client mistakes
+    // (bad JSON, CORS, oversized body) and would drown real signal.
+    if (status >= 500 && repositories.errors?.logError) {
+      void repositories.errors.logError(
+        'unhandled_exception',
+        normalizeRoute(req),
+        status,
+        err instanceof Error ? err.stack || err.message : String(err)
+      ).catch(() => undefined);
+    }
+
     res.status(status).json({
       error: isProd ? 'خطای داخلی سرور' : err.message,
       requestId

@@ -22,6 +22,7 @@ import NoaFinanceAdmin from './admin/noa/NoaFinanceAdmin';
 import AiProviderManagement from './admin/ai-routing/AiProviderManagement';
 import VideoPromptProfilesAdmin from './admin/video-prompt-profiles/VideoPromptProfilesAdmin';
 import ErrorsTab from './admin/errors/ErrorsTab';
+import UserTimelineTab from './admin/user-timeline/UserTimelineTab';
 import SiteSettingsTab from './admin/settings/SiteSettingsTab';
 import SupervisedOtpTab from './admin/supervised-otp/SupervisedOtpTab';
 import ConfigTab from './admin/config/ConfigTab';
@@ -38,8 +39,22 @@ const ROLE_DISPLAY_NAMES: Record<AdminRole, string> = {
   support: 'پشتیبان سیستم (Support)'
 };
 
+// Deep links such as ?tab=support&ticket=… open the support inbox directly.
+// ?tab=userTimeline&user=<id> opens that user's timeline.
+const readInitialTab = (): AdminTab => {
+  const requested = new URLSearchParams(window.location.search).get('tab');
+  if (requested === 'support' || requested === 'userTimeline') return requested;
+  return 'dashboard';
+};
+
+const readInitialTimelineUser = (): string | null => {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('tab') === 'userTimeline' ? params.get('user') || null : null;
+};
+
 export default function AdminPanel() {
-  const [tab, setTab] = useState<AdminTab>('dashboard');
+  const [tab, setTab] = useState<AdminTab>(readInitialTab);
+  const [timelineUserId, setTimelineUserId] = useState<string | null>(readInitialTimelineUser);
   const [adminIdentity, setAdminIdentity] = useState<AdminIdentity | null>(null);
   const [selectedReportUserIds, setSelectedReportUserIds] = useState<string[]>([]);
   const sectionHeadingRef = useRef<HTMLHeadingElement | null>(null);
@@ -83,6 +98,11 @@ export default function AdminPanel() {
     setTimeout(() => {
       sectionHeadingRef.current?.focus();
     }, 0);
+  };
+
+  const openUserTimeline = (userId: string) => {
+    setTimelineUserId(userId);
+    changeTab('userTimeline');
   };
 
   return (
@@ -196,7 +216,14 @@ export default function AdminPanel() {
 
             {tab === 'videoPromptProfiles' ? <VideoPromptProfilesAdmin /> : null}
 
-            {tab === 'errors' ? <ErrorsTab /> : null}
+            {tab === 'errors' ? <ErrorsTab onOpenUser={openUserTimeline} /> : null}
+
+            {tab === 'userTimeline' ? (
+              <UserTimelineTab
+                initialUserId={timelineUserId}
+                onConsumedInitialUser={() => setTimelineUserId(null)}
+              />
+            ) : null}
 
             {tab === 'siteSettings' ? <SiteSettingsTab adminIdentity={adminIdentity} /> : null}
 
@@ -211,7 +238,7 @@ export default function AdminPanel() {
               />
             ) : null}
 
-            {tab === 'support' ? <SupportTab /> : null}
+            {tab === 'support' ? <SupportTab adminIdentity={adminIdentity} /> : null}
           </section>
         </main>
       </div>

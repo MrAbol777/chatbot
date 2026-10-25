@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, lazy, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, lazy, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './styles.css';
 import './ChatExperience.css';
 import './PageExperience.css';
@@ -19,7 +19,7 @@ import Icon from './components/Icon';
 import InsufficientBalanceDialog from './components/InsufficientBalanceDialog';
 import ProfileForm from './components/ProfileForm';
 import StarterIdeasDialog from './components/chat/StarterIdeasDialog';
-import { applyColorMode, persistColorMode, readStoredColorMode, type ColorMode } from './theme/colorMode';
+import { getColorModePreference, persistColorMode, subscribeColorMode } from './theme/colorMode';
 import NoaWalletPanel from './noa/NoaWalletPanel';
 import { formatDecimalFa } from './noa/decimal';
 import { fetchPendingNoaNotifications } from './noa/noa.service';
@@ -613,14 +613,8 @@ function ChatApp() {
   const [profileFormName, setProfileFormName] = useState('');
   const [profileFormAge, setProfileFormAge] = useState('');
   const [profileFormErrors, setProfileFormErrors] = useState<{ name?: string; age?: string }>({});
-  // The user-facing theme is light-only until dark mode receives its own review.
-  // Light is the default; a mode the user chose in settings is respected afterwards.
-  const [colorMode, setColorMode] = useState<ColorMode>(() => readStoredColorMode() ?? 'light');
-  useEffect(() => { applyColorMode(colorMode); }, [colorMode]);
-  const handleColorModeChange = (mode: ColorMode) => {
-    persistColorMode(mode);
-    setColorMode(mode);
-  };
+  const colorMode = useSyncExternalStore(subscribeColorMode, getColorModePreference, () => 'system' as const);
+  const handleColorModeChange = persistColorMode;
   const [, setTheme] = useState<'energy' | 'calm'>('energy');
   const { notify, confirm } = useNotification();
 
@@ -1390,7 +1384,9 @@ function ChatApp() {
 
         if (profileData) {
           const returnPath = takePostLoginPath();
-          const resumeView = returnPath && window.location.pathname === '/' ? getAppViewFromPath(returnPath) : routeView;
+          // Sign-in (OTP or Viana) lands on '/' or a bare '/chat' via the landing redirect; resume /support from there.
+          const landedOnDefault = window.location.pathname === '/' || (routeView === 'chat' && !routeConversationId);
+          const resumeView = returnPath && landedOnDefault ? getAppViewFromPath(returnPath) : routeView;
           if (resumeView !== routeView) window.history.replaceState({}, '', returnPath);
           setProfile(profileData);
           setLandingStep('chat');
