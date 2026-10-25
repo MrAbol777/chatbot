@@ -2,10 +2,16 @@
 
 const OPTIONAL_SCHEMA_ERRORS = new Set(['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR']);
 
+// Fine-grained request logs are bulky; errors are rare and worth keeping longer.
+const RETENTION_DAYS = [['app_request_metrics', 30], ['app_app_errors', 90]];
+const PURGE_INTERVAL_MS = 60 * 60 * 1000;
+const PURGE_BATCH_SIZE = 5000;
+const MAX_PURGE_BATCHES = 20;
+
 class MonitoringRepository {
   constructor(db) {
     this.db = db;
-    this.recordedRequests = 0;
+    this.lastPurgeAt = 0;
   }
 
   async optionalRows(sql, params = []) {
@@ -18,24 +24,49 @@ class MonitoringRepository {
     }
   }
 
-  async recordRequest({ requestId, method, route, statusCode, durationMs }) {
+  async recordRequest({ requestId, method, route, statusCode, durationMs, userId = null }) {
     await this.db.init();
-    await this.db.query(
-      `INSERT INTO app_request_metrics
-       (request_id, method, route, status_code, duration_ms, created_at)
-       VALUES (?, ?, ?, ?, ?, NOW(6))`,
-      [
-        String(requestId || 'unknown').slice(0, 64),
-        String(method || 'GET').slice(0, 12),
-        String(route || '/api/unknown').slice(0, 191),
-        Math.max(0, Math.min(599, Number(statusCode) || 500)),
-        Math.max(0, Math.min(2_147_483_647, Math.round(Number(durationMs) || 0)))
-      ]
-    );
+    const values = [
+      String(requestId || 'unknown').slice(0, 64),
+      String(method || 'GET').slice(0, 12),
+      String(route || '/api/unknown').slice(0, 191),
+      Math.max(0, Math.min(599, Number(statusCode) || 500)),
+      Math.max(0, Math.min(2_147_483_647, Math.round(Number(durationMs) || 0)))
+    ];
 
-    this.recordedRequests += 1;
-    if (this.recordedRequests % 1000 === 0) {
-      await this.db.query('DELETE FROM app_request_metrics WHERE created_at < DATE_SUB(NOW(), INTERVAL 30 DAY)');
+    try {
+      await this.db.query(
+        `INSERT INTO app_request_metrics
+         (request_id, method, route, status_code, duration_ms, created_at, user_id)
+         VALUES (?, ?, ?, ?, ?, NOW(6), ?)`,
+        [...values, userId ? String(userId).slice(0, 191) : null]
+      );
+    } catch (error) {
+      if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
+      await this.db.query(
+        `INSERT INTO app_request_metrics
+         (request_id, method, route, status_code, duration_ms, created_at)
+         VALUES (?, ?, ?, ?, ?, NOW(6))`,
+        values
+      );
+    }
+
+    void this.purgeExpired().catch(() => undefined);
+  }
+
+  // Time-based (not request-count-based) so low traffic still gets cleaned.
+  async purgeExpired() {
+    const nowMs = Date.now();
+    if (nowMs - this.lastPurgeAt < PURGE_INTERVAL_MS) return;
+    this.lastPurgeAt = nowMs;
+
+    for (const [table, days] of RETENTION_DAYS) {
+      for (let batch = 0; batch < MAX_PURGE_BATCHES; batch += 1) {
+        const [result] = await this.db.query(
+          `DELETE FROM ${table} WHERE created_at < DATE_SUB(NOW(), INTERVAL ${days} DAY) LIMIT ${PURGE_BATCH_SIZE}`
+        );
+        if (Number(result?.affectedRows || 0) < PURGE_BATCH_SIZE) break;
+      }
     }
   }
 

@@ -18,12 +18,6 @@ export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
   }
 ];
 
-export const SUGGESTION_PROMPTS: Array<{ label: string; prompt: string; icon: IconName }> = [
-  { label: 'یه داستان بساز', prompt: 'یه داستان کوتاه و هیجان‌انگیز برام بساز', icon: 'book' },
-  { label: 'کمک در تکلیف', prompt: 'می‌خوام توی تکلیفم کمکم کنی', icon: 'edit' },
-  { label: 'یه چیز جالب بگو', prompt: 'یه چیز جالب و عجیب درباره‌ی دنیا بهم بگو', icon: 'sparkles' }
-];
-
 interface ChatInputBarProps {
   attachments: ImageAttachment[];
   onRetryUpload: (id: string) => void;
@@ -50,8 +44,8 @@ interface ChatInputBarProps {
   inputAreaRef: React.RefObject<HTMLElement>;
   setIsMobileKeyboardOpen: (open: boolean) => void;
   keyboardDismissedWhileFocusedRef: React.MutableRefObject<boolean>;
-  visibleMessagesCount: number;
-  onSelectSuggestion: (prompt: string) => void;
+  showStarterTools: boolean;
+  starterTools: ReadonlyArray<{ label: string; title: string; icon: IconName; onClick: () => void }>;
   onOpenStarterIdeas: () => void;
   starterIdeasOpen?: boolean;
 }
@@ -82,13 +76,13 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   inputAreaRef,
   setIsMobileKeyboardOpen,
   keyboardDismissedWhileFocusedRef,
-  visibleMessagesCount,
-  onSelectSuggestion,
+  showStarterTools,
+  starterTools,
   onOpenStarterIdeas,
   starterIdeasOpen = false
 }) => {
   return (
-    <footer className="input-area danoa-input-area" ref={inputAreaRef}>
+    <footer className="input-area danoa-input-area chat-composer" ref={inputAreaRef}>
       <div className="input-shell danoa-input-shell">
         <ImageAttachmentList
           attachments={attachments}
@@ -145,13 +139,13 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                   disabled={isRecording}
                   onChange={(event) => onInputChange(event.target.value)}
                   onFocus={() => {
-                    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
+                    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1199px), (pointer: coarse)').matches) {
                       keyboardDismissedWhileFocusedRef.current = false;
                       setIsMobileKeyboardOpen(true);
                     }
                   }}
                   onPointerDown={() => {
-                    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
+                    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1199px), (pointer: coarse)').matches) {
                       keyboardDismissedWhileFocusedRef.current = false;
                       setIsMobileKeyboardOpen(true);
                     }
@@ -171,19 +165,20 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                       onSendMessage();
                     }
                   }}
-                  placeholder={isRecording ? 'در حال ضبط صدا...' : 'از دانوآ بپرسید...'}
+                  placeholder={isRecording ? 'در حال ضبط صدا…' : 'پیامت را بنویس…'}
                   aria-label="نوشتن پیام"
                 />
               </div>
             </div>
           </div>
 
-          {/* End (Right): Actions (Recording / Stop / Send / Mic + Coral Voice Wave) */}
+          {/* Recording confirms a transcript into the draft; sending stays explicit. */}
           <div className="composer-actions danoa-composer-actions chatgpt-composer-actions">
             {isRecording ? (
               <div className="chatgpt-recording-actions">
-                <button className="confirm-btn chatgpt-confirm-btn" type="button" onClick={onConfirmRecording} aria-label="ارسال پیام ضبط شده">
-                  تایید
+                <span className="visually-hidden" role="status">در حال ضبط صدا</span>
+                <button className="confirm-btn chatgpt-confirm-btn" type="button" onClick={onConfirmRecording} aria-label="تأیید ورودی صوتی">
+                  تأیید
                 </button>
                 <button className="cancel-btn chatgpt-cancel-btn" type="button" onClick={onCancelRecording} aria-label="لغو ضبط صدا">
                   لغو
@@ -225,44 +220,39 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                 >
                   <Icon name="mic" size={20} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="chatgpt-coral-voice-btn"
-                  onClick={onStartRecording}
-                  aria-label="مکالمه صوتی دانوآ"
-                  title="شروع مکالمه صوتی"
-                >
-                  <Icon name="voice-wave" size={20} aria-hidden="true" />
-                </button>
               </div>
             )}
           </div>
         </div>
 
-        {visibleMessagesCount === 0 ? (
-          <div id="chat-starter-ideas" className="danoa-suggestions-row danoa-suggestions-row--with-more" role="region" aria-label="پیشنهادهای گفتگو">
-            {SUGGESTION_PROMPTS.map((item) => (
+        {showStarterTools ? (
+          <nav id="chat-starter-ideas" className="chat-starter-tools" aria-label="ابزارها و ایده‌های شروع">
+            {starterTools.map((item) => (
               <button
                 key={item.label}
                 type="button"
-                className="danoa-suggestion-chip"
-                onClick={() => onSelectSuggestion(item.prompt)}
+                className="chat-starter-tools__button"
+                onClick={item.onClick}
+                title={item.title}
+                aria-label={item.title}
+                disabled={isRecording}
               >
-                <Icon name={item.icon} size={13} aria-hidden="true" />
+                <Icon name={item.icon} size={16} aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
             ))}
             <button
               type="button"
-              className="danoa-suggestion-chip"
+              className="chat-starter-tools__button chat-starter-tools__ideas"
               onClick={onOpenStarterIdeas}
               aria-haspopup="dialog"
               aria-expanded={starterIdeasOpen}
+              disabled={isRecording}
             >
-              <Icon name="lightbulb" size={13} aria-hidden="true" />
-              <span>ایده‌های بیشتر</span>
+              <Icon name="lightbulb" size={16} aria-hidden="true" />
+              <span>ایده‌های شروع</span>
             </button>
-          </div>
+          </nav>
         ) : null}
 
         <p className="danoa-disclaimer">دانوآ ممکن است اشتباه کند. نتایج را بررسی کنید.</p>

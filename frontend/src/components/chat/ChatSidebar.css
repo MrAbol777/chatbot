@@ -6,35 +6,20 @@
 }
 
 .chat-shell.view-chat {
-  --sb-surface: #f8f8f8;
-  --sb-text: #262626;
-  --sb-muted: #6b6b6b;
-  --sb-border: #e6e6e6;
-  --sb-hover: #eeeeee;
-  --sb-selected: #e3e3e6;
-  --sb-brand: var(--color-primary);
-  --sb-focus: var(--color-focus-ring);
-  --sb-avatar: #ece5f8;
-  --sb-avatar-text: #630ed4;
-  --sb-input: #ffffff;
-  --sb-shadow: -12px 0 40px rgb(0 0 0 / 12%);
+  --sb-surface: var(--chat-chrome);
+  --sb-text: var(--chat-text);
+  --sb-muted: var(--chat-muted);
+  --sb-border: var(--chat-border);
+  --sb-hover: var(--chat-hover);
+  --sb-selected: var(--chat-selected);
+  --sb-brand: var(--chat-brand);
+  --sb-focus: var(--chat-brand);
+  --sb-avatar: var(--chat-brand-soft);
+  --sb-avatar-text: var(--chat-brand);
+  --sb-input: var(--chat-surface);
+  --sb-shadow: var(--chat-overlay-shadow);
   --sb-row-height: 40px;
   --sb-control-size: 36px;
-}
-
-html[data-color-mode='dark'] .chat-shell.view-chat {
-  --sb-surface: #191919;
-  --sb-text: #e7e7e7;
-  --sb-muted: #a0a0a0;
-  --sb-border: #303030;
-  --sb-hover: #252525;
-  --sb-selected: #333335;
-  --sb-brand: #b39af5;
-  --sb-focus: #b39af5;
-  --sb-avatar: #30263e;
-  --sb-avatar-text: #d4c3ff;
-  --sb-input: #232323;
-  --sb-shadow: -12px 0 40px rgb(0 0 0 / 28%);
 }
 
 /* Only this root needs to outrank the legacy responsive/theme root rules. */

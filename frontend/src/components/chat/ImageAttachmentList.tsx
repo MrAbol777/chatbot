@@ -1,6 +1,13 @@
 import React from 'react';
 import Icon from '../Icon';
-import type { ImageAttachment } from '../../types/chat.types';
+import type { AttachmentStatus, ImageAttachment } from '../../types/chat.types';
+
+const attachmentStatusLabels: Record<AttachmentStatus, string> = {
+  pending: 'آمادهٔ ارسال',
+  uploading: 'در حال بارگذاری…',
+  uploaded: 'بارگذاری شد',
+  error: 'بارگذاری ناموفق'
+};
 
 export interface ImageAttachmentListProps {
   attachments: ImageAttachment[];
@@ -22,8 +29,8 @@ export const ImageAttachmentList: React.FC<ImageAttachmentListProps> = ({
           <div className="image-thumb-meta">
             <img className="image-thumb" src={attachment.previewUrl} alt={attachment.file.name} />
             <div className="image-thumb-copy">
-              <strong>{attachment.file.name}</strong>
-              <span>وضعیت: {attachment.status}</span>
+              <strong title={attachment.file.name}>{attachment.file.name}</strong>
+              <span>{attachmentStatusLabels[attachment.status]}</span>
               {attachment.error ? <span>{attachment.error}</span> : null}
             </div>
           </div>

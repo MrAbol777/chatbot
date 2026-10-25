@@ -3,8 +3,10 @@ import './styles.css';
 import './ChatExperience.css';
 import './PageExperience.css';
 import './theme/colorMode.css';
+import './theme/chatTheme.css';
 import './ChatShell.css';
 import './components/chat/ChatSidebar.css';
+import './ChatWorkspace.css';
 import { randomUuid } from './utils/randomId';
 import { ChatMessage, Conversation, UserProfile } from './types';
 import { PUBLIC_ASSETS } from './config/publicAssets';
@@ -634,7 +636,7 @@ function ChatApp() {
     if (typeof window === 'undefined') return '';
     return readSessionValue(getChatDraftKey(getConversationIdFromPath(window.location.pathname)));
   });
-  const [, setIsMobileKeyboardOpen] = useState(false);
+  const [isMobileKeyboardOpen, setIsMobileKeyboardOpen] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [attachments, setAttachments] = useState<ImageAttachment[]>([]);
  const [isSending, setIsSending] = useState(false);
@@ -827,11 +829,10 @@ function ChatApp() {
     writeSessionValue(getChatDraftKey(activeConversationId), inputValue);
   }, [activeConversationId, currentView, inputValue]);
 
-  // Mobile browsers resize the VisualViewport when their software keyboard is
-  // shown. This keeps the bottom switcher out of the keyboard's way while
-  // leaving desktop and tablet layouts untouched.
+  // Fit the chat to the visible touch viewport while keeping the draft mounted
+  // as the keyboard opens, closes, or leaves the textarea focused on Android.
   useEffect(() => {
-    const mobileQuery = window.matchMedia('(max-width: 767px)');
+    const mobileQuery = window.matchMedia('(max-width: 1199px), (pointer: coarse)');
     const viewport = window.visualViewport;
     lastVisualViewportHeightRef.current = viewport?.height ?? window.innerHeight;
 
@@ -843,6 +844,12 @@ function ChatApp() {
       const textareaHasFocus = document.activeElement === messageInputRef.current;
       const viewportHasExpanded = viewportHeight - lastVisualViewportHeightRef.current > 80;
       lastVisualViewportHeightRef.current = viewportHeight;
+      const shell = chatShellRef.current;
+      if (mobileQuery.matches && (!viewport || viewport.scale === 1)) {
+        shell?.style.setProperty('--chat-viewport-height', `${viewportHeight}px`);
+      } else {
+        shell?.style.removeProperty('--chat-viewport-height');
+      }
 
       if (!mobileQuery.matches || !textareaHasFocus) {
         keyboardDismissedWhileFocusedRef.current = false;
@@ -2029,7 +2036,8 @@ function ChatApp() {
       return;
     }
 
-    navigateToView('chat', 'replace');
+    // A logged-out visit to /support remembered its path; resume there once signed in.
+    navigateToView(takePostLoginPath() === '/support' ? 'support' : 'chat', 'replace');
   };
 
   const handleRegisterStepOne = async (event: FormEvent) => {
@@ -3392,7 +3400,7 @@ notify.error(message);
   const currentPathname = window.location.pathname;
 
   return (
-    <div ref={chatShellRef} className={`app-shell chat-shell view-${currentView} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+    <div ref={chatShellRef} className={`app-shell chat-shell chat-workspace view-${currentView} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${isMobileKeyboardOpen ? 'is-keyboard-open' : ''} ${shouldShowSendAction || isRecording ? 'has-draft' : ''}`}>
       <div className="bg-blob blob-pink" />
       <div className="bg-blob blob-orange" />
       <div className="bg-blob blob-yellow" />
@@ -4194,48 +4202,11 @@ notify.error(message);
               <strong>در حال بارگذاری گفتگو...</strong>
             </div>
           ) : (
-            <div className="danoa-empty-hero chatgpt-empty-hero">
-              <div className="chatgpt-hero-heading-block">
-                <h1 className="chatgpt-hero-title">
-                  {profile?.name?.trim() ? `سلام ${profile.name.trim().split(/\s+/)[0]}! امروز چی بسازیم؟` : 'سلام! امروز چی بسازیم؟'}
-                </h1>
-              </div>
-
-              <section className="danoa-shortcuts-section chatgpt-shortcuts-section" aria-label="پیشنهادهای شروع سریع">
-                <div className="danoa-shortcuts-row chatgpt-shortcuts-grid">
-                  <button type="button" className="chatgpt-shortcut-pill" onClick={openImageStudioFromStudio}>
-                    <div className="chatgpt-shortcut-icon"><Icon name="studio-image" size={18} /></div>
-                    <div className="chatgpt-shortcut-copy">
-                      <strong className="chatgpt-shortcut-title">ساخت تصویر</strong>
-                      <span className="chatgpt-shortcut-sub">خلق تصویر از ایده‌ها</span>
-                    </div>
-                  </button>
-
-                  <button type="button" className="chatgpt-shortcut-pill" onClick={openStoryMaker}>
-                    <div className="chatgpt-shortcut-icon"><Icon name="story" size={18} /></div>
-                    <div className="chatgpt-shortcut-copy">
-                      <strong className="chatgpt-shortcut-title">سناریو نویسی</strong>
-                      <span className="chatgpt-shortcut-sub">نگارش داستان و ایده</span>
-                    </div>
-                  </button>
-
-                  <button type="button" className="chatgpt-shortcut-pill" onClick={openCharacterMaker}>
-                    <div className="chatgpt-shortcut-icon"><Icon name="family" size={18} /></div>
-                    <div className="chatgpt-shortcut-copy">
-                      <strong className="chatgpt-shortcut-title">شخصیت‌سازی</strong>
-                      <span className="chatgpt-shortcut-sub">خلق کاراکتر ثابت</span>
-                    </div>
-                  </button>
-
-                  <button type="button" className="chatgpt-shortcut-pill" onClick={openVideoStudio}>
-                    <div className="chatgpt-shortcut-icon"><Icon name="studio-video" size={18} /></div>
-                    <div className="chatgpt-shortcut-copy">
-                      <strong className="chatgpt-shortcut-title">ساخت ویدیو</strong>
-                      <span className="chatgpt-shortcut-sub">متحرک‌سازی و جلوه‌ها</span>
-                    </div>
-                  </button>
-                </div>
-              </section>
+            <div className="chat-welcome">
+              <p className="chat-welcome__greeting">
+                سلام{profile?.name?.trim() ? <>، <bdi>{profile.name.trim().split(/\s+/)[0]}</bdi></> : ''}
+              </p>
+              <h2 className="chat-welcome__title">امروز چی بسازیم؟</h2>
             </div>
           )}
 
@@ -4282,13 +4253,15 @@ notify.error(message);
             inputAreaRef={inputAreaRef}
             setIsMobileKeyboardOpen={setIsMobileKeyboardOpen}
             keyboardDismissedWhileFocusedRef={keyboardDismissedWhileFocusedRef}
-            visibleMessagesCount={visibleMessages.length}
+            showStarterTools={isEmptyConversation}
+            starterTools={[
+              { label: 'تصویر', title: 'ساخت تصویر', icon: 'studio-image', onClick: openImageStudioFromStudio },
+              { label: 'ویدیو', title: 'ساخت ویدیو', icon: 'studio-video', onClick: openVideoStudio },
+              { label: 'داستان', title: 'نوشتن داستان و سناریو', icon: 'story', onClick: openStoryMaker },
+              { label: 'شخصیت', title: 'شخصیت‌سازی', icon: 'family', onClick: openCharacterMaker }
+            ]}
             onOpenStarterIdeas={openStarterIdeas}
             starterIdeasOpen={starterIdeasOpen}
-            onSelectSuggestion={(prompt) => {
-              setInputValue(prompt);
-              window.requestAnimationFrame(() => messageInputRef.current?.focus());
-            }}
           />
         ) : null}
       </div>

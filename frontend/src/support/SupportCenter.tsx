@@ -170,10 +170,11 @@ function SupportCenter({ onBackToChat }: Props) {
   }, [loadTickets]);
 
   // Prefill from the in-chat "report problem" launcher. Read in an effect so StrictMode re-runs stay harmless;
-  // the key is removed only after a successful submit or when the user dismisses the form.
+  // the key is consumed once (the text then lives on in the new-request draft until it is sent).
   useEffect(() => {
     const issue = readSession(SUPPORT_ISSUE_KEY).trim().slice(0, MAX_ISSUE_LENGTH);
     if (!issue) return;
+    writeSession(SUPPORT_ISSUE_KEY, '');
     const intro = `هنگام کار با دانوآ با این مشکل روبه‌رو شدم:\n${issue}\n\n`;
     setCategory('technical');
     setMessage((current) => current.includes(issue) ? current : `${intro}${current}`.slice(0, 10000));
@@ -322,7 +323,9 @@ function SupportCenter({ onBackToChat }: Props) {
   };
 
   const updateReply = (value: string) => { setReply(value); setReplyError(''); writeSession(supportReplyDraftKey(selectedId), value); };
-  const effectivePane = listStatus === 'ready' && tickets.length === 0 && !showNew ? 'empty' : pane;
+  // With no tickets yet there is nothing to list: one centered column with the form inline.
+  const isEmpty = listStatus === 'ready' && tickets.length === 0;
+  const formVisible = showNew || isEmpty;
 
   const replyForm = (
     <form className="support-reply" onSubmit={handleReply} noValidate>
@@ -335,21 +338,21 @@ function SupportCenter({ onBackToChat }: Props) {
   );
 
   return (
-    <main className="support-page" aria-labelledby="support-page-title" tabIndex={-1}>
+    <main className="support-page" aria-labelledby="support-page-title" data-empty={isEmpty || undefined}>
       <header className="support-page__header">
         <button type="button" className="support-back" onClick={onBackToChat} aria-label="بازگشت به گفتگو">
           <Icon name="chevron-right" size={22} aria-hidden="true" />
         </button>
         <h1 id="support-page-title">پشتیبانی دانوآ</h1>
         <p>مشکل یا سؤال خود را بنویسید و پاسخ را همین‌جا دنبال کنید. معمولاً ظرف یک روز کاری پاسخ می‌دهیم.</p>
-        <Button className="support-page__create" onClick={openNew} startIcon={<Icon name="plus" size={18} aria-hidden="true" />}>درخواست جدید</Button>
+        {isEmpty ? null : <Button className="support-page__create" onClick={openNew} startIcon={<Icon name="plus" size={18} aria-hidden="true" />}>درخواست جدید</Button>}
       </header>
 
       {connectionLost ? <div className="support-connection" role="status"><Icon name="info-circle" size={16} aria-hidden="true" /><span>اتصال قطع است. با برقراری دوباره‌ی اتصال، پیام‌ها خودکار به‌روز می‌شوند.</span></div> : null}
       <div className="support-sr-only" role="status" aria-live="polite">{announcement}</div>
 
-      <div className="support-layout" data-pane={effectivePane}>
-        <Card className="support-list-card" padding="sm">
+      <div className="support-layout" data-pane={isEmpty ? 'detail' : pane} data-empty={isEmpty || undefined}>
+        {isEmpty ? null : <Card className="support-list-card" padding="sm">
           <div className="support-list-card__header">
             <h2 id="support-list-title">درخواست‌های من</h2>
             {listStatus === 'ready' ? <span className="support-count" aria-label={`${tickets.length.toLocaleString('fa-IR')} درخواست`}>{tickets.length.toLocaleString('fa-IR')}</span> : null}
@@ -362,9 +365,6 @@ function SupportCenter({ onBackToChat }: Props) {
                 <span>{listError}</span>
                 <Button variant="secondary" size="sm" onClick={() => void loadTickets()}>تلاش دوباره</Button>
               </div>
-            ) : null}
-            {listStatus === 'ready' && tickets.length === 0 ? (
-              <div className="support-empty"><span className="support-empty__icon"><Icon name="chat-dots" size={26} aria-hidden="true" /></span><strong>هنوز درخواستی ثبت نکرده‌اید</strong><span>درخواست‌ها و پاسخ‌های پشتیبانی اینجا نگه داشته می‌شوند.</span></div>
             ) : null}
             {listStatus === 'ready' && tickets.length > 0 ? (
               <ul className="support-ticket-list" aria-labelledby="support-list-title">
@@ -386,14 +386,14 @@ function SupportCenter({ onBackToChat }: Props) {
               </ul>
             ) : null}
           </div>
-        </Card>
+        </Card>}
 
         <Card className="support-thread-card" padding="md">
-          {showNew ? (
+          {formVisible ? (
             <form className="support-form" onSubmit={handleCreate} noValidate aria-labelledby="support-form-title">
               <div className="support-thread-header">
-                <div className="support-thread-header__copy"><span className="support-eyebrow">درخواست جدید</span><h2 id="support-form-title">چه مشکلی پیش آمده؟</h2></div>
-                <button type="button" className="support-close" onClick={closeNew} aria-label="بستن فرم"><Icon name="x-close" size={20} aria-hidden="true" /></button>
+                <div className="support-thread-header__copy"><span className="support-eyebrow">{isEmpty ? 'شروع گفتگو با پشتیبانی' : 'درخواست جدید'}</span><h2 id="support-form-title">چه مشکلی پیش آمده؟</h2></div>
+                {isEmpty ? null : <button type="button" className="support-close" onClick={closeNew} aria-label="بستن فرم"><Icon name="x-close" size={20} aria-hidden="true" /></button>}
               </div>
               <fieldset className="support-form__fields" disabled={creating}>
                 <legend className="support-sr-only">اطلاعات درخواست</legend>
@@ -416,9 +416,8 @@ function SupportCenter({ onBackToChat }: Props) {
               <button type="button" className="support-list-back" onClick={() => setPane('list')}><Icon name="chevron-right" size={18} aria-hidden="true" />بازگشت به لیست</button>
               <div className="support-thread-header">
                 <div className="support-thread-header__copy">
-                  <span className="support-eyebrow">{activeTicket.code}</span>
-                  <h2 id="support-thread-title" ref={threadHeadingRef} tabIndex={-1}>{activeTicket.subject}</h2>
-                  <span className={`support-status support-status--${activeTicket.status}`}>{supportStatusLabels[activeTicket.status]}</span>
+                  <div className="support-thread-header__meta"><span className="support-eyebrow">{activeTicket.code}</span><span className={`support-status support-status--${activeTicket.status}`}>{supportStatusLabels[activeTicket.status]}</span></div>
+                  <h2 id="support-thread-title" ref={threadHeadingRef} tabIndex={-1} title={activeTicket.subject}>{activeTicket.subject}</h2>
                 </div>
               </div>
               {confirmation ? <InlineMessage className="support-confirmation" text={confirmation} variant="success" /> : null}
@@ -461,12 +460,8 @@ function SupportCenter({ onBackToChat }: Props) {
             </section>
           ) : (
             <div className="support-thread-placeholder">
-              <span className="support-thread-placeholder__icon"><Icon name="chat-dots" size={30} aria-hidden="true" /></span>
-              <span className="support-eyebrow">شروع گفتگو با پشتیبانی</span>
-              <h2>مشکلی پیش آمده؟</h2>
-              <p>{listStatus === 'loading' ? 'در حال آماده‌سازی درخواست‌های شما…' : 'یک درخواست ثبت کنید تا تیم پشتیبانی آن را بررسی کند. پاسخ‌ها را همین‌جا می‌بینید.'}</p>
-              {listStatus === 'ready' && tickets.length === 0 ? <SupportSteps /> : null}
-              <Button onClick={openNew} startIcon={<Icon name="plus" size={18} aria-hidden="true" />}>درخواست جدید</Button>
+              <span className="support-thread-placeholder__icon"><Icon name="chat-dots" size={24} aria-hidden="true" /></span>
+              <p>{listStatus === 'loading' ? 'در حال آماده‌سازی درخواست‌های شما…' : listStatus === 'error' ? 'پس از بارگذاری فهرست، گفتگوی هر درخواست اینجا نمایش داده می‌شود.' : 'یک درخواست را از فهرست انتخاب کنید.'}</p>
             </div>
           )}
         </Card>

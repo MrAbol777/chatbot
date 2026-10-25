@@ -39,7 +39,8 @@ function createRequestMetricsMiddleware({ repository, logger = console }) {
         method: req.method,
         route: normalizeRoute(req),
         statusCode: res.statusCode,
-        durationMs
+        durationMs,
+        userId: req.user?.id || null
       }).catch((error) => {
         logger?.warn?.('[monitoring] request metric write failed', {
           code: error?.code || 'MONITORING_WRITE_FAILED'

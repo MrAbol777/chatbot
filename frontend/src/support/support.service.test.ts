@@ -50,4 +50,12 @@ describe('support service authentication', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: 'متن پیام خیلی طولانی است.' }, 422)));
     await expect(listSupportTickets()).rejects.toMatchObject({ kind: 'invalid', message: 'متن پیام خیلی طولانی است.' });
   });
+
+  it('uses the server wording for rate limits but never raw codes', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: 'لطفاً یک دقیقه صبر کنید.' }, 429)));
+    await expect(listSupportTickets()).rejects.toMatchObject({ kind: 'rate_limited', message: 'لطفاً یک دقیقه صبر کنید.' });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: 'RATE_LIMIT_EXCEEDED' }, 429)));
+    await expect(listSupportTickets()).rejects.toMatchObject({ kind: 'rate_limited', message: expect.stringMatching(/چند لحظه بعد/) });
+  });
 });

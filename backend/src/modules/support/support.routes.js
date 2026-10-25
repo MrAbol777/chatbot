@@ -1,6 +1,9 @@
 const express = require('express');
-const { maskPhoneNumber } = require('../admin/common/auth');
+const { maskPhoneNumber, createRequireAdminRole } = require('../admin/common/auth');
 const { CATEGORIES, STATUSES } = require('./support.repository');
+const {
+  SupportAdminRepository, parseListFilters, normalizeTicketChanges, parseExpectedVersion
+} = require('./support.admin.repository');
 
 const categoryLabels = {
   technical: 'خطای فنی',
@@ -84,11 +87,6 @@ function createSupportBodyParser() {
   ];
 }
 
-const mapAdminItem = (item, role) => ({
-  ...item,
-  userPhone: maskPhoneNumber(item.userPhone, role)
-});
-
 function createSupportUserRouter({ principalResolver, repository, burstLimiter = createBurstLimiter() }) {
   const router = express.Router();
   const requirePrincipal = createRequireSupportPrincipal(principalResolver);
@@ -134,44 +132,169 @@ function createSupportUserRouter({ principalResolver, repository, burstLimiter =
   return router;
 }
 
-function createSupportAdminRouter({ requireAdminAuth, requireAdminRole, repository, appendAudit }) {
+// ---- Admin side ----
+const ADMIN_ERRORS = Object.freeze({
+  TICKET_NOT_FOUND: [404, 'درخواست پیدا نشد یا دیگر در دسترس نیست.'],
+  TEMPLATE_NOT_FOUND: [404, 'پاسخ آماده پیدا نشد.'],
+  TICKET_CONFLICT: [409, 'این درخواست در همین حین تغییر کرده است. صفحه را تازه کنید و دوباره تلاش کنید.'],
+  MESSAGE_REQUIRED: [400, 'متن پیام را وارد کنید.'],
+  MESSAGE_TOO_LONG: [400, 'متن پیام نباید بیشتر از ۱۰٬۰۰۰ نویسه باشد.'],
+  INVALID_STATUS: [400, 'وضعیت درخواست معتبر نیست.'],
+  INVALID_PRIORITY: [400, 'اولویت انتخاب‌شده معتبر نیست.'],
+  INVALID_CATEGORY: [400, 'دسته‌بندی انتخاب‌شده معتبر نیست.'],
+  INVALID_ASSIGNEE: [400, 'نام کاربری مسئول معتبر نیست.'],
+  ASSIGNEE_NOT_FOUND: [400, 'مدیری با این نام کاربری پیدا نشد.'],
+  NO_CHANGES: [400, 'تغییری برای ذخیره ارسال نشده است.'],
+  INVALID_VERSION: [400, 'نسخه‌ی درخواست معتبر نیست؛ صفحه را تازه کنید.'],
+  INVALID_IDS: [400, 'فهرست درخواست‌های انتخاب‌شده معتبر نیست (حداکثر ۱۰۰ مورد).'],
+  INVALID_BULK_ACTION: [400, 'عملیات گروهی معتبر نیست.'],
+  TEMPLATE_TITLE_REQUIRED: [400, 'عنوان پاسخ آماده را وارد کنید.'],
+  TEMPLATE_TITLE_TOO_LONG: [400, 'عنوان پاسخ آماده نباید بیشتر از ۱۲۰ نویسه باشد.'],
+  TEMPLATE_BODY_REQUIRED: [400, 'متن پاسخ آماده را وارد کنید.'],
+  TEMPLATE_BODY_TOO_LONG: [400, 'متن پاسخ آماده نباید بیشتر از ۱۰٬۰۰۰ نویسه باشد.'],
+  TEMPLATE_LIMIT_REACHED: [400, 'تعداد پاسخ‌های آماده به سقف مجاز رسیده است.']
+});
+
+const sendAdminError = (res, error, next) => {
+  const entry = ADMIN_ERRORS[error?.message];
+  if (!entry) return next(error);
+  return res.status(entry[0]).json({ error: error.message, message: entry[1] });
+};
+
+// List rows and detail never carry a full phone; reveal is a separate, role-gated and audited call.
+const PHONE_REVEAL_ROLES = new Set(['superadmin', 'admin']);
+const maskForList = (phone) => maskPhoneNumber(phone, 'support');
+const canRevealPhone = (role) => PHONE_REVEAL_ROLES.has(String(role || '').trim().toLowerCase());
+const toAdminItem = (item, role) => item && ({ ...item, userPhone: maskForList(item.userPhone), canRevealPhone: canRevealPhone(role) });
+
+function createSupportAdminRouter({ requireAdminAuth, requireAdminRole, repository, adminRepository, appendAudit, exportRoleGuard, sensitiveLimiter }) {
   const router = express.Router();
   const guard = [requireAdminAuth, requireAdminRole];
+  const repo = adminRepository || (repository instanceof SupportAdminRepository ? repository : new SupportAdminRepository(repository?.db));
+  const exportGuard = exportRoleGuard || createRequireAdminRole(['admin']);
+  const limitSensitive = sensitiveLimiter || ((_req, _res, next) => next());
+  const audit = async (req, action, target, details = {}) => {
+    try {
+      await appendAudit?.({ adminUsername: req.admin?.username, action, target, details });
+    } catch { /* audit failures must not undo a committed change */ }
+  };
+  const username = (req) => String(req.admin?.username || '');
 
   router.get('/support', guard, async (req, res, next) => {
     try {
-      const result = await repository.listForAdmin({ status: req.query.status, query: req.query.q, page: req.query.page, pageSize: req.query.pageSize });
-      return res.json({ ...result, items: result.items.map((item) => mapAdminItem(item, req.admin?.role)) });
+      const filters = parseListFilters(req.query, username(req));
+      const result = await repo.listTickets(filters);
+      return res.json({ ...result, items: result.items.map((item) => toAdminItem(item, req.admin?.role)) });
     } catch (error) { return next(error); }
+  });
+
+  router.get('/support/stats', guard, async (req, res, next) => {
+    try {
+      return res.json({ stats: await repo.getStats(username(req)) });
+    } catch (error) { return next(error); }
+  });
+
+  router.get('/support/admins', guard, async (req, res, next) => {
+    try {
+      return res.json({ items: await repo.listAssignableAdmins(), me: username(req) });
+    } catch (error) { return next(error); }
+  });
+
+  router.get('/support/export.csv', guard, exportGuard, limitSensitive, async (req, res, next) => {
+    try {
+      const filters = parseListFilters(req.query, username(req));
+      const items = await repo.exportTickets(filters);
+      await audit(req, 'support_tickets_exported', null, { rows: items.length });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="support-tickets.csv"');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(SupportAdminRepository.toCsv(items, maskForList));
+    } catch (error) { return next(error); }
+  });
+
+  router.post('/support/bulk', guard, async (req, res, next) => {
+    try {
+      const result = await repo.bulkUpdate(req.body?.ids, username(req), req.body?.action, req.body?.value);
+      await audit(req, 'support_tickets_bulk_updated', null, {
+        action: req.body?.action, updated: result.updated.length, failed: result.failed.length, changes: result.changes
+      });
+      return res.json({ updated: result.updated, unchanged: result.unchanged, failed: result.failed });
+    } catch (error) { return sendAdminError(res, error, next); }
+  });
+
+  router.get('/support/templates', guard, async (_req, res, next) => {
+    try {
+      return res.json({ items: await repo.listTemplates() });
+    } catch (error) { return next(error); }
+  });
+
+  router.post('/support/templates', guard, async (req, res, next) => {
+    try {
+      const item = await repo.createTemplate(req.body || {}, username(req));
+      await audit(req, 'support_template_created', item?.id);
+      return res.status(201).json({ item });
+    } catch (error) { return sendAdminError(res, error, next); }
+  });
+
+  router.patch('/support/templates/:templateId', guard, async (req, res, next) => {
+    try {
+      const item = await repo.updateTemplate(req.params.templateId, req.body || {});
+      await audit(req, 'support_template_updated', req.params.templateId);
+      return res.json({ item });
+    } catch (error) { return sendAdminError(res, error, next); }
+  });
+
+  router.delete('/support/templates/:templateId', guard, async (req, res, next) => {
+    try {
+      await repo.deleteTemplate(req.params.templateId);
+      await audit(req, 'support_template_deleted', req.params.templateId);
+      return res.json({ success: true });
+    } catch (error) { return sendAdminError(res, error, next); }
   });
 
   router.get('/support/:id', guard, async (req, res, next) => {
     try {
-      const item = await repository.getForAdmin(req.params.id);
-      return item ? res.json({ item: mapAdminItem(item, req.admin?.role) }) : res.status(404).json({ error: 'TICKET_NOT_FOUND', message: 'درخواست پیدا نشد.' });
+      const item = await repo.getTicketDetail(req.params.id);
+      return item ? res.json({ item: toAdminItem(item, req.admin?.role) }) : sendAdminError(res, new Error('TICKET_NOT_FOUND'), next);
+    } catch (error) { return next(error); }
+  });
+
+  router.get('/support/:id/phone', guard, limitSensitive, async (req, res, next) => {
+    try {
+      if (!canRevealPhone(req.admin?.role)) {
+        return res.status(403).json({ error: 'INSUFFICIENT_PERMISSIONS', message: 'سطح دسترسی شما برای مشاهده‌ی شماره‌ی کامل کافی نیست.' });
+      }
+      const result = await repo.getTicketPhone(req.params.id);
+      if (!result) return sendAdminError(res, new Error('TICKET_NOT_FOUND'), next);
+      await audit(req, 'support_user_phone_revealed', req.params.id);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ phone: result.phone });
     } catch (error) { return next(error); }
   });
 
   router.post('/support/:id/messages', guard, async (req, res, next) => {
     try {
-      const item = await repository.addAdminMessage(req.params.id, req.admin?.username, req.body?.body, req.body?.isInternal === true);
-      await appendAudit({ adminUsername: req.admin?.username, action: 'support_message_created', target: req.params.id, details: { isInternal: req.body?.isInternal === true } });
-      return res.status(201).json({ item: mapAdminItem(item, req.admin?.role) });
-    } catch (error) {
-      if (['TICKET_NOT_FOUND', 'MESSAGE_REQUIRED'].includes(error?.message)) return sendError(res, error);
-      return next(error);
-    }
+      const isInternal = req.body?.isInternal === true;
+      const item = await repo.addReply(req.params.id, username(req), {
+        body: req.body?.body,
+        isInternal,
+        nextStatus: req.body?.nextStatus,
+        expectedUpdatedAt: parseExpectedVersion(req.body?.expectedUpdatedAt)
+      });
+      await audit(req, 'support_message_created', req.params.id, { isInternal, nextStatus: isInternal ? null : (req.body?.nextStatus || 'waiting_user') });
+      return res.status(201).json({ item: toAdminItem(item, req.admin?.role) });
+    } catch (error) { return sendAdminError(res, error, next); }
   });
 
   router.patch('/support/:id', guard, async (req, res, next) => {
     try {
-      const item = await repository.updateStatus(req.params.id, req.admin?.username, req.body?.status);
-      await appendAudit({ adminUsername: req.admin?.username, action: 'support_ticket_status_updated', target: req.params.id, details: { status: req.body?.status } });
-      return res.json({ item: mapAdminItem(item, req.admin?.role) });
-    } catch (error) {
-      if (['TICKET_NOT_FOUND', 'INVALID_STATUS'].includes(error?.message)) return sendError(res, error);
-      return next(error);
-    }
+      const changes = normalizeTicketChanges(req.body || {}, username(req));
+      const result = await repo.updateTicket(req.params.id, username(req), changes, {
+        expectedUpdatedAt: parseExpectedVersion(req.body?.expectedUpdatedAt)
+      });
+      if (result.changed) await audit(req, 'support_ticket_updated', req.params.id, { changes });
+      return res.json({ item: toAdminItem(result.item, req.admin?.role), changed: result.changed });
+    } catch (error) { return sendAdminError(res, error, next); }
   });
 
   return router;

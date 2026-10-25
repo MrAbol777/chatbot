@@ -100,7 +100,7 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiRespons
   if (!response.ok) {
     const kind = kindFromStatus(response.status);
     if (kind === 'auth' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT, { detail: { source: 'support' } }));
-    const serverMessage = kind === 'invalid' || kind === 'not_found' ? payload.message : undefined;
+    const serverMessage = kind === 'invalid' || kind === 'not_found' || kind === 'rate_limited' || kind === 'forbidden' ? payload.message : undefined;
     throw new SupportError(kind, response.status, isFriendlyServerMessage(serverMessage) ? serverMessage : supportErrorMessages[kind]);
   }
   return payload;

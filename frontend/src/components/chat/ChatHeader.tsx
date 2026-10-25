@@ -112,15 +112,12 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           aria-label={noaBalance ? `کیف پول نوآ، موجودی ${exactBalance} نوآ` : 'باز کردن کیف پول نوآ'}
           title={noaBalance ? `موجودی ${exactBalance} نوآ — باز کردن کیف پول` : 'باز کردن کیف پول نوآ'}
         >
-          <span className="danoa-noa-pill__add" aria-hidden="true">
-            <Icon name="plus" size={13} aria-hidden="true" />
-          </span>
           <span className="danoa-noa-pill__label" aria-live="polite">
             <bdi className="danoa-noa-pill__amount" dir="ltr">{compactBalance}</bdi>
             <span className="danoa-noa-pill__unit">نوآ</span>
           </span>
           <span className="danoa-noa-pill__icon" aria-hidden="true">
-            <Icon name="sparkles" size={15} />
+            <Icon name="credit-card" size={18} />
           </span>
         </button>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Icon from '../Icon';
 import { ChatMessage } from '../../types';
@@ -24,15 +24,16 @@ interface ChatMessageItemProps {
   botMessageRef?: React.Ref<HTMLDivElement>;
 }
 
-const CodeBlockComponent: React.FC<{
-  inline?: boolean;
-  className?: string;
-  children?: React.ReactNode;
-}> = ({ inline, className, children, ...props }) => {
+const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ children }) => {
+  // Markdown's pre element identifies a block even when no language is given.
+  const code = React.Children.toArray(children)[0];
+  const codeProps = React.isValidElement<{ className?: string; children?: React.ReactNode }>(code) ? code.props : {};
+  const className = codeProps.className;
+  const codeContent = codeProps.children ?? children;
   const [copied, setCopied] = useState(false);
-  const match = /language-(\w+)/.exec(className || '');
+  const match = /language-([^\s]+)/.exec(className || '');
   const lang = match ? match[1] : '';
-  const codeString = String(children).replace(/\n$/, '');
+  const codeString = String(codeContent).replace(/\n$/, '');
 
   const handleCopy = useCallback(() => {
     // `navigator.clipboard` is undefined on plain-HTTP pages (e.g. phone testing on the LAN).
@@ -42,14 +43,6 @@ const CodeBlockComponent: React.FC<{
       window.setTimeout(() => setCopied(false), 2000);
     }
   }, [codeString]);
-
-  if (inline) {
-    return (
-      <code className={`chatgpt-inline-code ${className || ''}`} {...props}>
-        {children}
-      </code>
-    );
-  }
 
   return (
     <div className="chatgpt-codeblock" dir="ltr">
@@ -66,12 +59,18 @@ const CodeBlockComponent: React.FC<{
         </button>
       </div>
       <pre className="chatgpt-codeblock__pre">
-        <code className={className} {...props}>
-          {children}
+        <code className={className}>
+          {codeContent}
         </code>
       </pre>
     </div>
   );
+};
+
+const markdownComponents: Components = {
+  pre: CodeBlockComponent,
+  code: ({ className, children }) => <code className={`chatgpt-inline-code ${className || ''}`}>{children}</code>,
+  table: ({ children }) => <div className="chat-markdown-table" tabIndex={0} role="region" aria-label="جدول پاسخ"><table>{children}</table></div>
 };
 
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
@@ -143,9 +142,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           {displayContent ? (
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
-              components={{
-                code: CodeBlockComponent as any
-              }}
+              components={markdownComponents}
             >
               {displayContent}
             </ReactMarkdown>

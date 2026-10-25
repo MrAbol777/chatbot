@@ -4,7 +4,7 @@
  * One token set (--cx-*) drives both color modes, so nothing in this file may
  * hardcode a surface or text color. Layout follows the familiar modern-chat
  * pattern (round icon buttons, a calm header, a large capsule composer) while
- * the palette stays Danua: violet primary, coral voice action, Persian-first
+ * the palette stays Danoa: violet accents, neutral surfaces, Persian-first
  * RTL ordering.
  *
  * Loaded after ChatExperience.css and theme/colorMode.css. The shared prefix
@@ -14,59 +14,29 @@
 
 /* ---------- 1. Tokens ---------------------------------------------------- */
 html[data-color-mode] .chat-shell.view-chat {
-  --cx-bg: #ffffff;
-  --cx-surface: #ffffff;
-  --cx-surface-hover: #f7f4fd;
-  --cx-sunken: #f4f0fb;
-  --cx-border: #e6e0f2;
-  --cx-border-strong: #cdbfe8;
-  --cx-hairline: rgba(76, 29, 149, 0.07);
-  --cx-text: #1c1830;
-  --cx-text-2: #4b4560;
-  --cx-muted: #7a7490;
-  --cx-primary: #630ed4;
-  --cx-primary-hover: #5409b3;
-  --cx-primary-soft: #f1e9ff;
-  --cx-on-primary: #ffffff;
-  --cx-accent: #f97552;
-  --cx-accent-hover: #ee6139;
-  --cx-focus-ring: rgba(124, 58, 237, 0.22);
-  --cx-shadow-sm: 0 1px 2px rgba(31, 24, 54, 0.05);
-  --cx-shadow-composer: 0 10px 30px rgba(76, 29, 149, 0.1), 0 1px 3px rgba(76, 29, 149, 0.06);
-  --cx-code-bg: #f6f3fc;
-  --cx-code-head: #ece6f8;
-  --cx-code-text: #2a2340;
-  --cx-disabled-bg: #ece8f5;
-  --cx-disabled-fg: #a9a2bf;
-  --cx-page-mobile: #ffffff;
-}
-
-html[data-color-mode='dark'] .chat-shell.view-chat {
-  --cx-bg: #16131f;
-  --cx-surface: #1f1b2c;
-  --cx-surface-hover: #292439;
-  --cx-sunken: #2a2540;
-  --cx-border: rgba(255, 255, 255, 0.1);
-  --cx-border-strong: rgba(255, 255, 255, 0.22);
-  --cx-hairline: rgba(255, 255, 255, 0.07);
-  --cx-text: #f1eefb;
-  --cx-text-2: #cbc5dd;
-  --cx-muted: #9a93b3;
-  --cx-primary: #a78bfa;
-  --cx-primary-hover: #c4b5fd;
-  --cx-primary-soft: rgba(167, 139, 250, 0.16);
-  --cx-on-primary: #1a1030;
-  --cx-accent: #f97552;
-  --cx-accent-hover: #fa8466;
-  --cx-focus-ring: rgba(167, 139, 250, 0.3);
-  --cx-shadow-sm: none;
-  --cx-shadow-composer: 0 10px 32px rgba(0, 0, 0, 0.4);
-  --cx-code-bg: #0f0d16;
-  --cx-code-head: #1c1829;
-  --cx-code-text: #ece8f8;
-  --cx-disabled-bg: rgba(255, 255, 255, 0.1);
-  --cx-disabled-fg: rgba(255, 255, 255, 0.38);
-  --cx-page-mobile: #0f0d16;
+  --cx-bg: var(--chat-canvas);
+  --cx-surface: var(--chat-surface);
+  --cx-surface-hover: var(--chat-hover);
+  --cx-sunken: var(--chat-sunken);
+  --cx-border: var(--chat-border);
+  --cx-border-strong: var(--chat-border-strong);
+  --cx-hairline: var(--chat-border);
+  --cx-text: var(--chat-text);
+  --cx-text-2: var(--chat-text-secondary);
+  --cx-muted: var(--chat-muted);
+  --cx-primary: var(--chat-brand);
+  --cx-primary-hover: var(--chat-brand-hover);
+  --cx-primary-soft: var(--chat-brand-soft);
+  --cx-on-primary: var(--chat-on-brand);
+  --cx-focus-ring: var(--chat-focus);
+  --cx-shadow-sm: var(--chat-shadow);
+  --cx-shadow-composer: var(--chat-shadow);
+  --cx-code-bg: var(--chat-chrome);
+  --cx-code-head: var(--chat-sunken);
+  --cx-code-text: var(--chat-text-secondary);
+  --cx-disabled-bg: var(--chat-disabled);
+  --cx-disabled-fg: var(--chat-disabled-text);
+  --cx-page-mobile: var(--chat-canvas);
 }
 
 /* ---------- 2. Page surfaces --------------------------------------------- */
@@ -261,129 +231,6 @@ html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .danoa-noa-p
     margin-inline-start: auto;
     flex-direction: row-reverse;
   }
-}
-
-/* ---------- 4. Empty state ---------------------------------------------- */
-.chatgpt-empty-hero {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  margin: auto !important;
-  width: 100% !important;
-  max-width: 768px !important;
-  padding: 40px 16px 20px !important;
-  text-align: center !important;
-}
-
-.chatgpt-hero-heading-block {
-  margin-bottom: 28px !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chatgpt-hero-title {
-  font-size: clamp(1.5rem, 3.8vw, 2rem) !important;
-  font-weight: 800 !important;
-  line-height: 1.4 !important;
-  color: var(--cx-text) !important;
-  margin: 0 !important;
-  letter-spacing: 0 !important;
-}
-
-.chatgpt-shortcuts-section {
-  width: 100% !important;
-  max-width: 680px !important;
-}
-
-/* Also carries the legacy `danoa-shortcuts-row` class, whose phone rules turn it
-   into a wrapping flex row; the doubled selector keeps this a stable 2x2 grid. */
-html[data-color-mode] .chat-shell.view-chat .chat-card .danoa-shortcuts-row.chatgpt-shortcuts-grid {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 12px !important;
-  width: 100% !important;
-  padding: 0 !important;
-  margin: 0 !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chat-card .danoa-shortcuts-row.chatgpt-shortcuts-grid::before,
-html[data-color-mode] .chat-shell.view-chat .chat-card .danoa-shortcuts-row.chatgpt-shortcuts-grid::after {
-  content: none !important;
-  display: none !important;
-}
-
-@media (max-width: 540px) {
-  html[data-color-mode] .chat-shell.view-chat .chat-card .danoa-shortcuts-row.chatgpt-shortcuts-grid {
-    gap: 10px !important;
-  }
-
-  /* Icon above text so two cards fit side by side on a phone */
-  html[data-color-mode] .chat-shell.view-chat .chatgpt-shortcut-pill {
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 10px !important;
-    padding: 14px !important;
-  }
-}
-
-html[data-color-mode] .chat-shell.view-chat .chatgpt-shortcut-pill {
-  background: var(--cx-surface) !important;
-  border: 1px solid var(--cx-border) !important;
-  border-radius: 16px !important;
-  padding: 12px 14px !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 12px !important;
-  text-align: right !important;
-  direction: rtl !important;
-  cursor: pointer !important;
-  color: var(--cx-text) !important;
-  font-family: inherit !important;
-  box-shadow: var(--cx-shadow-sm) !important;
-  flex: initial !important;
-  width: auto !important;
-  min-width: 0 !important;
-  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chatgpt-shortcut-pill:hover {
-  background: var(--cx-surface-hover) !important;
-  border-color: var(--cx-border-strong) !important;
-  transform: translateY(-1px) !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chatgpt-shortcut-pill:focus-visible {
-  outline: 2px solid var(--cx-primary) !important;
-  outline-offset: 2px !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chatgpt-shortcut-icon {
-  width: 38px !important;
-  height: 38px !important;
-  border-radius: 12px !important;
-  background: var(--cx-primary-soft) !important;
-  color: var(--cx-primary) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  flex-shrink: 0 !important;
-}
-
-.chatgpt-shortcut-copy {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 2px !important;
-  min-width: 0;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chatgpt-shortcut-title {
-  font-size: 0.92rem !important;
-  font-weight: 700 !important;
-  color: var(--cx-text) !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chatgpt-shortcut-sub {
-  font-size: 0.76rem !important;
-  color: var(--cx-muted) !important;
 }
 
 /* ---------- 5. Messages -------------------------------------------------- */
@@ -853,38 +700,9 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-act
 
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-plus-circle:focus-visible,
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-action-mic-btn:focus-visible,
-html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-coral-voice-btn:focus-visible,
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle:focus-visible {
   outline: 2px solid var(--cx-primary) !important;
   outline-offset: 2px !important;
-}
-
-/* Voice: coral, the one warm accent against the violet UI */
-html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-coral-voice-btn {
-  width: 40px !important;
-  height: 40px !important;
-  min-width: 40px !important;
-  min-height: 40px !important;
-  flex: 0 0 40px !important;
-  border-radius: 50% !important;
-  background: var(--cx-accent) !important;
-  border: none !important;
-  color: #ffffff !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  cursor: pointer !important;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--cx-accent) 38%, transparent) !important;
-  transition: transform 140ms ease, background-color 140ms ease !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-coral-voice-btn:hover {
-  background: var(--cx-accent-hover) !important;
-  transform: scale(1.05) !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-coral-voice-btn:active {
-  transform: scale(0.95) !important;
 }
 
 /* Send / stop: filled violet */
@@ -1019,28 +837,6 @@ html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup small {
   color: var(--cx-muted) !important;
 }
 
-/* Starter chips under the composer */
-html[data-color-mode] .chat-shell.view-chat .danoa-suggestion-chip {
-  background: var(--cx-surface) !important;
-  border: 1px solid var(--cx-border) !important;
-  color: var(--cx-text-2) !important;
-  font-family: inherit !important;
-  font-size: 0.82rem !important;
-  min-height: 36px !important;
-  padding: 6px 14px !important;
-  box-shadow: none !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .danoa-suggestion-chip svg {
-  color: var(--cx-primary) !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .danoa-suggestion-chip:hover {
-  background: var(--cx-primary-soft) !important;
-  border-color: color-mix(in srgb, var(--cx-primary) 40%, transparent) !important;
-  color: var(--cx-primary) !important;
-}
-
 html[data-color-mode] .chat-shell.view-chat .danoa-disclaimer {
   color: var(--cx-muted) !important;
   font-size: 0.72rem !important;
@@ -1050,18 +846,6 @@ html[data-color-mode] .chat-shell.view-chat .danoa-disclaimer {
 }
 
 @media (max-width: 767px) {
-  /* The ideas entry stays beside the examples, below the mobile composer. */
-  html[data-color-mode] .chat-shell.view-chat .chat-card .danoa-input-shell > .danoa-suggestions-row--with-more {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    justify-content: center !important;
-    gap: 8px !important;
-    order: 3 !important;
-    margin: 12px 0 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-  }
-
   html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.chatgpt-composer-capsule {
     min-height: 56px !important;
     border-radius: 28px !important;
@@ -1069,7 +853,6 @@ html[data-color-mode] .chat-shell.view-chat .danoa-disclaimer {
 
   html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-plus-circle,
   html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-action-mic-btn,
-  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-coral-voice-btn,
   html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle {
     width: 42px !important;
     height: 42px !important;

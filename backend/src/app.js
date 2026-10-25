@@ -62,7 +62,8 @@ const {
 } = require('./modules/noa');
 const { createUserBroadcastMessagesRouter } = require('./modules/broadcast-messages/broadcast-messages.routes');
 const { createSupportUserRouter, createSupportAdminRouter, createSupportBodyParser } = require('./modules/support/support.routes');
-const { createRequireAdminRole } = require('./modules/admin/common/auth');
+const { createRequireAdminRole, createAdminActionLimiter } = require('./modules/admin/common/auth');
+const { SupportAdminRepository } = require('./modules/support/support.admin.repository');
 const { createUploadsReadRouter } = require('./modules/uploads/uploads.routes');
 const { createRequestMetricsMiddleware } = require('./modules/monitoring/request-metrics.middleware');
 
@@ -769,6 +770,9 @@ function createApp({ repositories, runtimeConfig }) {
     requireAdminAuth: adminModule.requireAdminAuth,
     requireAdminRole: createRequireAdminRole(['admin', 'support']),
     repository: repositories.support,
+    adminRepository: repositories.support ? new SupportAdminRepository(repositories.support.db) : undefined,
+    exportRoleGuard: createRequireAdminRole(['admin']),
+    sensitiveLimiter: createAdminActionLimiter({ windowMs: 60 * 1000, max: 30 }),
     appendAudit: adminModule.appendAudit
   }));
   app.use('/api/admin', adminModule.router);
