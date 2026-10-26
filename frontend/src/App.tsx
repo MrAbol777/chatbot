@@ -121,7 +121,7 @@ const IMAGE_PROMPT_EXAMPLES = [
   'پوستر کودکانه درباره مراقبت از زمین، رنگ‌های روشن و فضای امیدبخش'
 ];
 const IMAGE_PROMPT_MAX_LENGTH = 700;
-const BOT_AVATAR_FALLBACK_URL = PUBLIC_ASSETS.botAvatar;
+const BOT_AVATAR_FALLBACK_URL = PUBLIC_ASSETS.danoaMark;
 const CHAT_DRAFT_NEW_KEY = 'danoa:chat-draft:new';
 const LAST_STUDIO_CHAT_PATH_KEY = 'danoa:studio-return-chat-path';
 const getChatDraftKey = (conversationId: string) =>
