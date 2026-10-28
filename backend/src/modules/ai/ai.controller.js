@@ -240,6 +240,7 @@ const getImageContextForRouting = (imageIds, history) => {
 
 function createAiController({
   aiService,
+  draftBudgetService,
   errorsRepository,
   usersRepository,
   chatTurnsRepository,
@@ -259,7 +260,7 @@ function createAiController({
   jwtSecret,
   principalResolver
 }) {
-  const imageStudioHandoffService = createImageStudioHandoffService({ aiService, conversationsRepository });
+  const imageStudioHandoffService = createImageStudioHandoffService({ aiService, conversationsRepository, draftBudgetService });
   const getAuthenticatedUserId = async (req) => {
     if (principalResolver && typeof principalResolver.resolve === 'function') {
       const resolution = await principalResolver.resolve(req);

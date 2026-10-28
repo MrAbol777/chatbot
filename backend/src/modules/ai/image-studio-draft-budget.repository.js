@@ -49,7 +49,7 @@ function createImageStudioDraftBudgetRepository(db) {
         if (changed.affectedRows !== 1) throw new Error('IMAGE_DRAFT_BUDGET_INVARIANT');
       }
       await connection.query(`UPDATE app_image_draft_operations SET status=?,accounted_tokens=?,reply=?,model=?,token_usage=?,accounting_basis=?,error_code=?,lease_until=NULL,updated_at=UTC_TIMESTAMP(6)
-        WHERE operation_hash=? AND status='pending'`, [status, tokens, result?.reply || null, result?.model || null,
+        WHERE operation_hash=? AND status='pending'`, [status, tokens, result?.reply || null, result?.model || operation.model || null,
         result?.tokenUsage ? JSON.stringify(result.tokenUsage) : null, accountingBasis || (actualTokens === null ? 'conservative_unknown' : 'provider_usage'),
         errorCode, operationHash]);
       return { changed: true, status };
@@ -87,9 +87,9 @@ function createImageStudioDraftBudgetRepository(db) {
           if (Number(counter.request_count) >= requests || Number(counter.used_tokens) + Number(counter.reserved_tokens) + input.tokenCeiling > tokens) return { status };
         }
         await connection.query(`INSERT INTO app_image_draft_operations
-          (operation_hash,user_id,conversation_id,payload_hash,budget_date,status,token_ceiling,lease_until)
-          VALUES (?,?,?,?,?,'pending',?,DATE_ADD(UTC_TIMESTAMP(6),INTERVAL ? SECOND))`,
-        [input.operationHash, input.userId, input.conversationId, input.payloadHash, input.date, input.tokenCeiling, input.leaseSeconds]);
+          (operation_hash,user_id,conversation_id,payload_hash,budget_date,status,token_ceiling,model,lease_until)
+          VALUES (?,?,?,?,?,'pending',?,?,DATE_ADD(UTC_TIMESTAMP(6),INTERVAL ? SECOND))`,
+        [input.operationHash, input.userId, input.conversationId, input.payloadHash, input.date, input.tokenCeiling, input.model || null, input.leaseSeconds]);
         for (const scope of ['global', `user:${input.userId}`]) {
           await connection.query(`UPDATE app_image_draft_budget_daily SET request_count=request_count+1,reserved_tokens=reserved_tokens+?,updated_at=UTC_TIMESTAMP(6)
             WHERE budget_date=? AND scope_key=?`, [input.tokenCeiling, input.date, scope]);

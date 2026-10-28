@@ -640,6 +640,61 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-att
   gap: 8px;
 }
 
+.chatgpt-recording-pulse {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: var(--chat-recording);
+}
+
+.chatgpt-recording-pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--chat-recording);
+  animation: chatgpt-recording-pulse 1.4s ease-out infinite;
+}
+
+@keyframes chatgpt-recording-pulse {
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.6); }
+}
+
+.chatgpt-recording-actions.is-finalizing .chatgpt-recording-pulse { display: none; }
+
+.chatgpt-recording-actions.is-finalizing button {
+  opacity: 0.5;
+  cursor: progress !important;
+}
+
+.chatgpt-btn-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 6px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: chatgpt-btn-spin 0.8s linear infinite;
+}
+
+@keyframes chatgpt-btn-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .chatgpt-recording-pulse::after { animation: none; }
+  .chatgpt-btn-spinner { animation-duration: 2.4s; }
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.recording .message-field textarea {
+  cursor: default;
+  caret-color: transparent;
+}
+
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-confirm-btn,
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-cancel-btn {
   min-width: 68px !important;

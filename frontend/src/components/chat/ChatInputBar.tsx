@@ -23,6 +23,7 @@ interface ChatInputBarProps {
   onRetryUpload: (id: string) => void;
   onRemoveAttachment: (id: string) => void;
   isRecording: boolean;
+  isFinalizingRecording?: boolean;
   isSending: boolean;
   shouldShowSendAction: boolean;
   canSendMessage: boolean;
@@ -55,6 +56,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onRetryUpload,
   onRemoveAttachment,
   isRecording,
+  isFinalizingRecording = false,
   isSending,
   shouldShowSendAction,
   canSendMessage,
@@ -136,7 +138,8 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                   dir="auto"
                   rows={1}
                   value={inputValue}
-                  disabled={isRecording}
+                  readOnly={isRecording}
+                  aria-live={isRecording ? 'polite' : undefined}
                   onChange={(event) => onInputChange(event.target.value)}
                   onFocus={() => {
                     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1199px), (pointer: coarse)').matches) {
@@ -165,7 +168,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                       onSendMessage();
                     }
                   }}
-                  placeholder={isRecording ? 'در حال ضبط صدا…' : 'پیامت را بنویس…'}
+                  placeholder={isRecording ? 'در حال گوش دادن… صحبت کن' : 'پیامت را بنویس…'}
                   aria-label="نوشتن پیام"
                 />
               </div>
@@ -175,12 +178,14 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
           {/* Recording confirms a transcript into the draft; sending stays explicit. */}
           <div className="composer-actions danoa-composer-actions chatgpt-composer-actions">
             {isRecording ? (
-              <div className="chatgpt-recording-actions">
-                <span className="visually-hidden" role="status">در حال ضبط صدا</span>
-                <button className="confirm-btn chatgpt-confirm-btn" type="button" onClick={onConfirmRecording} aria-label="تأیید ورودی صوتی">
+              <div className={`chatgpt-recording-actions ${isFinalizingRecording ? 'is-finalizing' : ''}`} aria-busy={isFinalizingRecording}>
+                <span className="chatgpt-recording-pulse" aria-hidden="true" />
+                <span className="visually-hidden" role="status">{isFinalizingRecording ? 'در حال تبدیل صدا به متن' : 'در حال ضبط صدا'}</span>
+                <button className="confirm-btn chatgpt-confirm-btn" type="button" onClick={onConfirmRecording} disabled={isFinalizingRecording} aria-label="تأیید ورودی صوتی">
+                  {isFinalizingRecording ? <span className="chatgpt-btn-spinner" aria-hidden="true" /> : null}
                   تأیید
                 </button>
-                <button className="cancel-btn chatgpt-cancel-btn" type="button" onClick={onCancelRecording} aria-label="لغو ضبط صدا">
+                <button className="cancel-btn chatgpt-cancel-btn" type="button" onClick={onCancelRecording} disabled={isFinalizingRecording} aria-label="لغو ضبط صدا">
                   لغو
                 </button>
               </div>

@@ -92,10 +92,14 @@ function analyzeWalletLedger({ wallet, logs = [], reservations, reservedAmount }
   if (expectedReserved !== reserved) issues.push({ code: 'RESERVATION_BALANCE_MISMATCH', differenceNoa: amount(reserved - expectedReserved) });
   if (reservationRows) {
     const byReservation = new Map();
-    for (const item of ordinary) if (item.row.reservation_id) {
-      const key = String(item.row.reservation_id);
-      if (!byReservation.has(key)) byReservation.set(key, []);
-      byReservation.get(key).push(item);
+    for (const item of ordinary) {
+      if (item.row.reservation_id) {
+        const key = String(item.row.reservation_id);
+        if (!byReservation.has(key)) byReservation.set(key, []);
+        byReservation.get(key).push(item);
+      } else if (['reserve', 'capture', 'release'].includes(item.row.entry_type)) {
+        issues.push({ code: 'MISSING_RESERVATION_LINK', transactionId: item.id });
+      }
     }
     for (const reservation of reservationRows) {
       const id = String(reservation.reservation_id);
@@ -105,7 +109,8 @@ function analyzeWalletLedger({ wallet, logs = [], reservations, reservedAmount }
       const reserveEntries = entries.filter((item) => item.row.entry_type === 'reserve');
       const captureEntries = entries.filter((item) => item.row.entry_type === 'capture');
       const releaseEntries = entries.filter((item) => item.row.entry_type === 'release');
-      let valid = value > 0n && reserveEntries.length === 1 && entries.every((item) => item.value === value);
+      let valid = value > 0n && reserveEntries.length === 1 && entries.every((item) => item.value === value)
+        && entries.length === reserveEntries.length + captureEntries.length + releaseEntries.length;
       valid = valid && reserveEntries.every((item) => item.delta === -value && item.reservedDelta === value)
         && captureEntries.every((item) => item.delta === 0n && item.reservedDelta === -value)
         && releaseEntries.every((item) => item.delta === value && item.reservedDelta === -value);
@@ -157,7 +162,12 @@ async function auditNoaLedger(db, options = {}) {
       walletsWithIssues: results.filter((result) => !result.healthy).length,
       repairableWallets: results.filter((result) => result.repairable).length,
       wallets: results };
-  } finally { connection.release(); }
+  } finally {
+    // A failed SELECT/parse must not return a connection with an open snapshot
+    // transaction to the pool.
+    try { await connection.rollback(); } catch { /* Preserve the audit error. */ }
+    connection.release();
+  }
 }
 
 async function repairNoaLedgerWallet(db, { walletId, maxCorrectionNoa = '0.000100', actorId = 'noa-ledger-reconciliation', beforeApply } = {}) {

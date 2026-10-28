@@ -56,6 +56,7 @@ const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
         referenceImageUrls: Array.isArray(item.imageStudioHandoff.referenceImageUrls)
           ? item.imageStudioHandoff.referenceImageUrls.filter((url) => typeof url === 'string' && /^\/api\/(?:images\/(?:serve|result)|uploads\/images)\/[\w-]+$/.test(url)).slice(0, 4) : [],
         technical: item.imageStudioHandoff.technical === true,
+        ...(item.imageStudioHandoff.manual === true ? { manual: true } : {}),
         sourceConversationId: String(item.imageStudioHandoff.sourceConversationId || '').slice(0, 191),
         sourceMessageId: String(item.imageStudioHandoff.sourceMessageId || '').slice(0, 191)
       }

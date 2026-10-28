@@ -119,6 +119,11 @@ const IMAGE_PROMPT_EXAMPLES = [
   'پوستر کودکانه درباره مراقبت از زمین، رنگ‌های روشن و فضای امیدبخش'
 ];
 const IMAGE_PROMPT_MAX_LENGTH = 700;
+const joinSpeechText = (head: string, tail: string) => {
+  const left = head.trim();
+  const right = tail.trim();
+  return left && right ? `${left} ${right}` : left || right;
+};
 const BOT_AVATAR_FALLBACK_URL = PUBLIC_ASSETS.danoaMark;
 const CHAT_DRAFT_NEW_KEY = 'danoa:chat-draft:new';
 const LAST_STUDIO_CHAT_PATH_KEY = 'danoa:studio-return-chat-path';
@@ -635,6 +640,7 @@ function ChatApp() {
  const [isSending, setIsSending] = useState(false);
  const [waitingTextIndex, setWaitingTextIndex] = useState(0);
  const [isRecording, setIsRecording] = useState(false);
+ const [isFinalizingRecording, setIsFinalizingRecording] = useState(false);
  const [showImageGenModal, setShowImageGenModal] = useState(false);
  const [returnToChatAfterAuth, setReturnToChatAfterAuth] = useState(false);
  const [imageGenPrompt, setImageGenPrompt] = useState('');
@@ -783,6 +789,10 @@ function ChatApp() {
   const micStreamRef = useRef<MediaStream | null>(null);
   const recordingActionRef = useRef<RecordingAction>('idle');
   const transcriptRef = useRef('');
+  const liveTranscriptRef = useRef('');
+  const restartTimerRef = useRef<number | null>(null);
+  const recoverableErrorCountRef = useRef(0);
+  const baseDraftRef = useRef('');
   const keepRecordingRef = useRef(false);
   const sendInFlightRef = useRef(false);
   const activeStreamRef = useRef<{
@@ -886,7 +896,9 @@ function ChatApp() {
     const maxHeight = 132;
     textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
-  }, [currentView, inputValue]);
+    // While dictating, keep the newest words in view.
+    if (isRecording) textarea.scrollTop = textarea.scrollHeight;
+  }, [currentView, inputValue, isRecording]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1336,8 +1348,10 @@ function ChatApp() {
     }
 
     releaseMicStream();
+    // Only used to trigger the permission prompt. Holding the stream open
+    // competes with SpeechRecognition for the microphone on some devices.
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    micStreamRef.current = stream;
+    stream.getTracks().forEach((track) => track.stop());
     const supportedMimeType = getSupportedRecordingMimeType();
     console.info('[voice-recording] microphone permission granted', {
       supportedMimeType: supportedMimeType || 'speech-recognition-only',
@@ -1721,16 +1735,67 @@ function ChatApp() {
 
     const recognition = new SpeechRecognitionApi();
     recognition.lang = 'fa-IR';
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.continuous = true;
 
     recognition.onresult = (event: SpeechRecognitionEvent) => {
+      recoverableErrorCountRef.current = 0;
+      let interim = '';
       for (let i = (event as any).resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
+        const chunk = result[0].transcript.trim();
+        if (!chunk) continue;
         if (result.isFinal) {
-          transcriptRef.current += result[0].transcript;
+          transcriptRef.current = joinSpeechText(transcriptRef.current, chunk);
+        } else {
+          interim = joinSpeechText(interim, chunk);
         }
       }
+      // Mirror the recognised speech into the composer while the user talks.
+      // The draft that existed before recording stays in front of the live text.
+      const liveText = joinSpeechText(transcriptRef.current, interim);
+      liveTranscriptRef.current = liveText;
+      setInputValue(joinSpeechText(baseDraftRef.current, liveText));
+    };
+
+    const clearRestartTimer = () => {
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+    };
+
+    // Ends the session on an unrecoverable problem. Text that was already
+    // recognised is kept in the draft instead of being thrown away.
+    const failRecording = (message: string) => {
+      clearRestartTimer();
+      keepRecordingRef.current = false;
+      recordingActionRef.current = (liveTranscriptRef.current || transcriptRef.current).trim() ? 'confirm' : 'cancel';
+      try {
+        recognition.abort();
+      } catch {
+        // already stopped
+      }
+      notify.error(message);
+    };
+
+    // Chrome closes continuous sessions after pauses; restart quietly, giving
+    // the previous session a moment to release the engine first.
+    const scheduleRestart = (attempt = 0) => {
+      clearRestartTimer();
+      restartTimerRef.current = window.setTimeout(() => {
+        restartTimerRef.current = null;
+        if (recordingActionRef.current !== 'idle' || !keepRecordingRef.current) return;
+        try {
+          recognition.start();
+        } catch {
+          if (attempt < 5) {
+            scheduleRestart(attempt + 1);
+          } else {
+            failRecording('ضبط ادامه پیدا نکرد. متن تا اینجا حفظ شد؛ دوباره ضبط را شروع کن.');
+          }
+        }
+      }, attempt === 0 ? 200 : 300);
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
@@ -1739,57 +1804,74 @@ function ChatApp() {
         message: event.message,
         userAgent: navigator.userAgent
       });
-      if (event.error === 'aborted' && recordingActionRef.current !== 'idle') {
+      if (recordingActionRef.current !== 'idle') {
+        // User already confirmed/cancelled; onend finishes the job.
         return;
       }
-      keepRecordingRef.current = false;
-      recordingActionRef.current = 'cancel';
-      setIsRecording(false);
-      releaseMicStream();
-      notify.error(
-        event.error === 'not-allowed' || event.error === 'service-not-allowed'
-          ? 'اجازه دسترسی به میکروفن داده نشد. لطفاً دسترسی میکروفن را در مرورگر فعال کن.'
-          : 'دسترسی به میکروفن برقرار نشد. لطفاً دوباره تلاش کن.'
-      );
+      // Silence and engine hand-overs are normal while dictating: onend restarts.
+      if (event.error === 'no-speech' || event.error === 'aborted') {
+        return;
+      }
+      if (event.error === 'network') {
+        recoverableErrorCountRef.current += 1;
+        if (recoverableErrorCountRef.current <= 3) return;
+        failRecording('اتصال سرویس تشخیص گفتار برقرار نشد. اینترنتت را بررسی کن و دوباره تلاش کن.');
+        return;
+      }
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        failRecording('اجازه دسترسی به میکروفن داده نشد. لطفاً دسترسی میکروفن را در مرورگر فعال کن.');
+        return;
+      }
+      if (event.error === 'audio-capture') {
+        failRecording('میکروفن پیدا نشد یا در دسترس نیست. اتصال آن را بررسی کن.');
+        return;
+      }
+      failRecording('تشخیص گفتار با مشکل روبه‌رو شد. لطفاً دوباره تلاش کن.');
     };
 
     recognition.onend = () => {
       if (recordingActionRef.current === 'idle' && keepRecordingRef.current) {
-        try {
-          recognition.start();
-          return;
-        } catch {
-          keepRecordingRef.current = false;
-          setIsRecording(false);
-          notify.warning('ضبط برای مدت طولانی ادامه پیدا نکرد. لطفاً دوباره تلاش کن.');
-          return;
-        }
+        scheduleRestart();
+        return;
       }
+      clearRestartTimer();
 
       const action = recordingActionRef.current;
-      const transcript = transcriptRef.current.trim();
+      // Fall back to the last interim text: some browsers end the session
+      // without promoting the final words to isFinal.
+      const transcript = (liveTranscriptRef.current || transcriptRef.current).trim();
+      const baseDraft = baseDraftRef.current;
       keepRecordingRef.current = false;
       recordingActionRef.current = 'idle';
       setIsRecording(false);
+      setIsFinalizingRecording(false);
       releaseMicStream();
 
-      if (action === 'confirm' && transcript) {
-        setInputValue(transcript);
+      if (action === 'confirm') {
         // Keep the recognised text as a draft so the user can review or edit it
         // before explicitly sending it from the message composer.
-        window.requestAnimationFrame(() => messageInputRef.current?.focus());
+        setInputValue(joinSpeechText(baseDraft, transcript));
+        window.requestAnimationFrame(() => {
+          const textarea = messageInputRef.current;
+          if (!textarea) return;
+          textarea.focus();
+          textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        });
       }
 
       if (action === 'cancel') {
-        transcriptRef.current = '';
-        setInputValue('');
+        setInputValue(baseDraft);
       }
+      transcriptRef.current = '';
+      liveTranscriptRef.current = '';
+      baseDraftRef.current = '';
     };
 
     recognitionRef.current = recognition;
 
     return () => {
       keepRecordingRef.current = false;
+      clearRestartTimer();
       recognition.stop();
       releaseMicStream();
       recognitionRef.current = null;
@@ -3099,6 +3181,9 @@ function ChatApp() {
       await requestMicrophoneAccess();
       recordingActionRef.current = 'idle';
       transcriptRef.current = '';
+      liveTranscriptRef.current = '';
+      recoverableErrorCountRef.current = 0;
+      baseDraftRef.current = inputValue.trim();
       keepRecordingRef.current = true;
       setIsRecording(true);
       recognitionRef.current.start();
@@ -3122,21 +3207,38 @@ function ChatApp() {
     }
   };
 
+  // A restart may be pending, which means no session is running and onend will
+  // not fire again; finish the stop sequence by hand in that window.
+  const finishIfBetweenSessions = () => {
+    if (restartTimerRef.current === null) return;
+    window.clearTimeout(restartTimerRef.current);
+    restartTimerRef.current = null;
+    recognitionRef.current?.onend?.(new Event('end'));
+  };
+
   const handleConfirmRecording = () => {
-    if (!recognitionRef.current) {
+    if (!recognitionRef.current || isFinalizingRecording) {
       return;
     }
     recordingActionRef.current = 'confirm';
     keepRecordingRef.current = false;
+    // The recogniser may still be converting the last words; show a busy state
+    // until onend fires, with a fallback so the composer can never hang.
+    setIsFinalizingRecording(true);
+    finishIfBetweenSessions();
     recognitionRef.current.stop();
+    window.setTimeout(() => {
+      if (recordingActionRef.current === 'confirm') recognitionRef.current?.abort();
+    }, 6000);
   };
 
   const handleCancelRecording = () => {
-   if (!recognitionRef.current) {
+   if (!recognitionRef.current || isFinalizingRecording) {
      return;
    }
    recordingActionRef.current = 'cancel';
    keepRecordingRef.current = false;
+   finishIfBetweenSessions();
    recognitionRef.current.stop();
    releaseMicStream();
  };
@@ -4198,6 +4300,7 @@ function ChatApp() {
             onStartRecording={handleStartRecording}
             onConfirmRecording={handleConfirmRecording}
             onCancelRecording={handleCancelRecording}
+            isFinalizingRecording={isFinalizingRecording}
             attachmentMenuOpen={attachmentMenuOpen}
             onToggleAttachmentMenu={handleAttachmentMenuToggle}
             onPickImage={handlePickImageClick}

@@ -28,6 +28,16 @@ beforeEach(() => {
 });
 
 describe('chat to Image Studio draft', () => {
+  it('opens manual fallback without an invented subject and waits for the user to write a request', async () => {
+    stageImageStudioDraft({ ...draft, prompt: '', manual: true });
+    render(<ImageStudio onBack={vi.fn()} />);
+    expect(screen.getByText('درخواست تصویرت را کامل بنویس')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /چی توی ذهنت داری/ })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'ساخت تصویر' })).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: /چی توی ذهنت داری/ }), { target: { value: 'تصویر یک قلعهٔ برفی' } });
+    expect(screen.getByRole('button', { name: 'ساخت تصویر' })).toBeEnabled();
+    expect(api.start).not.toHaveBeenCalled();
+  });
   it('opens an editable draft without any generation; submits only after the explicit action', async () => {
     stageImageStudioDraft(draft);
     const user = userEvent.setup();

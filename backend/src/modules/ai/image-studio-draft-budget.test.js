@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createImageStudioDraftBudgetService } = require('./image-studio-draft-budget.service');
+const { createAiService } = require('./ai.service');
 
 // Atomic in-memory port: exercises budget orchestration without modifying a
 // live wallet/database or making a real provider request.
@@ -153,4 +154,43 @@ test('token caps, missing persistent storage, and oversized context fail closed 
   const service = createImageStudioDraftBudgetService({ repository: store(), env: {} });
   await assert.rejects(service.run({ ...input('op', 'owner', 'a'.repeat(50000)), call }), (error) => error.reason === 'input_limit');
   assert.equal(calls, 0);
+});
+
+test('a bounded draft call never falls back to a second provider request after an ambiguous SDK timeout', async () => {
+  let sdkCalls = 0;
+  let fallbackCalls = 0;
+  const service = createAiService({ apiKey: 'test', baseUrl: 'https://example.test/v1',
+    promptService: { getRuntimeConfig: async () => ({ model: 'test-model', timeoutMs: 20000 }) },
+    logger: { log() {} },
+    openaiClient: { chat: { completions: { create: async (payload, options) => {
+      sdkCalls += 1;
+      assert.equal(payload.max_tokens, 1536);
+      assert.equal(options.timeout, 20000);
+      assert.equal(options.maxRetries, 0);
+      throw Object.assign(new Error('ambiguous timeout'), { code: 'UPSTREAM_TIMEOUT' });
+    } } } },
+    httpClient: { post: async () => { fallbackCalls += 1; throw new Error('must not retry'); } }
+  });
+  await assert.rejects(service.callOpenAI(input().messages, { allowFallback: false, maxOutputTokens: 1536, timeoutMs: 20000 }), { code: 'UPSTREAM_TIMEOUT' });
+  assert.equal(sdkCalls, 1);
+  assert.equal(fallbackCalls, 0);
+});
+
+test('Gemini draft calls carry the output limit and preserve the provider usage snapshot', async () => {
+  let calls = 0;
+  const service = createAiService({ apiKey: 'test', baseUrl: 'https://example.test/v1',
+    promptService: { getRuntimeConfig: async () => ({ model: 'gemini-test', timeoutMs: 20000 }) },
+    logger: { log() {} }, openaiClient: {},
+    httpClient: { post: async (_url, payload, options) => {
+      calls += 1;
+      assert.equal(payload.generationConfig.maxOutputTokens, 1536);
+      assert.equal(payload.generationConfig.responseMimeType, 'application/json');
+      assert.equal(options.timeout, 20000);
+      return { data: { candidates: [{ content: { parts: [{ text: '{"prompt":"robot"}' }] } }], usageMetadata: { totalTokenCount: 40 } } };
+    } }
+  });
+  const result = await service.callOpenAI(input().messages, { allowFallback: false, maxOutputTokens: 1536, timeoutMs: 20000, responseFormat: 'json_object' });
+  assert.equal(result.tokenUsage.totalTokenCount, 40);
+  assert.equal(calls, 1);
+  assert.deepEqual(await service.getChatModelSnapshot(), { model: 'gemini-test', temperature: 0.6, engine: 'metis-gemini' });
 });

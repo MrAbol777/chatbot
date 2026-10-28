@@ -19,6 +19,7 @@ export interface ImageStudioHandoff {
   mode: 'generate' | 'edit';
   referenceImageUrls: string[];
   technical: boolean;
+  manual?: boolean;
   sourceConversationId: string;
   sourceMessageId: string;
 }

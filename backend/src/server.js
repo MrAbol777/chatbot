@@ -28,6 +28,8 @@ const { createDirectSceneVideoMontage } = require('./modules/direct-scene-video/
 const { createAnimationVideoPipeline } = require('./modules/animation-maker/animation-video-pipeline');
 const { createAnimationVideoRuntime } = require('./modules/animation-maker/animation-video.runtime');
 const { reconcileExpiredNoaOperations } = require('./modules/noa');
+const { ensureImageStudioDraftBudgetSchema } = require('./modules/ai/image-studio-draft-budget.schema');
+const { createImageStudioDraftBudgetRepository } = require('./modules/ai/image-studio-draft-budget.repository');
 
 const runtimeConfig = loadRuntimeConfig(process.env);
 const repositories = createRepositories();
@@ -64,6 +66,7 @@ async function startServer({ installSignalHandlers = true } = {}) {
 
   try {
     await repositories.db.init();
+    await ensureImageStudioDraftBudgetSchema(repositories.db);
     await conversationMemoryService.ensureMetadataTables();
     await conversationMemoryService.ensureStorageRoot();
     console.log('[BOOT] Database initialized');
@@ -110,7 +113,8 @@ async function startServer({ installSignalHandlers = true } = {}) {
     const sweepExpiredNoaReservations = async () => {
       const released = await noaBillingService.releaseExpiredReservations({ limit: 250 });
       const reconciled = await reconcileExpiredNoaOperations(repositories.db);
-      return { released, reconciled };
+      const imageDraftsRecovered = await createImageStudioDraftBudgetRepository(repositories.db).recoverExpired(100);
+      return { released, reconciled, imageDraftsRecovered };
     };
 
     await sweepExpiredNoaReservations().catch((error) => {

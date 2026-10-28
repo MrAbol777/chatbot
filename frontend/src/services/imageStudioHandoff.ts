@@ -5,7 +5,7 @@ export const IMAGE_STUDIO_SESSION_KEY = 'danoa:image-studio-state';
 export function normalizeImageStudioHandoff(value: unknown): ImageStudioHandoff | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const draft = value as Partial<ImageStudioHandoff>;
-  if (draft.version !== 1 || typeof draft.prompt !== 'string' || !draft.prompt.trim() || draft.prompt.length > 4000) return undefined;
+  if (draft.version !== 1 || typeof draft.prompt !== 'string' || (!draft.prompt.trim() && draft.manual !== true) || draft.prompt.length > 4000) return undefined;
   return {
     version: 1,
     prompt: draft.prompt,
@@ -13,6 +13,7 @@ export function normalizeImageStudioHandoff(value: unknown): ImageStudioHandoff 
     sourceConversationId: typeof draft.sourceConversationId === 'string' ? draft.sourceConversationId : '',
     sourceMessageId: typeof draft.sourceMessageId === 'string' ? draft.sourceMessageId : '',
     technical: draft.technical === true,
+    ...(draft.manual === true ? { manual: true } : {}),
     referenceImageUrls: Array.isArray(draft.referenceImageUrls)
       ? draft.referenceImageUrls.filter((url) => typeof url === 'string' && /^\/api\/(?:images\/(?:serve|result)|uploads\/images)\/[\w-]+$/.test(url)).slice(0, 4) : []
   };

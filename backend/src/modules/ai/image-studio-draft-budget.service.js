@@ -31,6 +31,7 @@ function createImageStudioDraftBudgetService({ repository, env = process.env, no
     const tokenCeiling = inputBytes + config.maxOutputTokens + 1024;
     await repository.recoverExpired?.();
     const claim = await repository.claim({ operationHash, payloadHash, userId, conversationId, date, tokenCeiling,
+      model: typeof modelSnapshot?.model === 'string' ? modelSnapshot.model.slice(0, 191) : null,
       limits: config, cacheSeconds: config.cacheSeconds, leaseSeconds: 90 });
     if (claim.status === 'cached') return { ...claim.result, cached: true };
     if (claim.status !== 'admitted') throw budgetError(claim.status);

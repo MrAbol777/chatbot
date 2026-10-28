@@ -42,7 +42,7 @@ function createImageIdempotencyKey(): string {
 
 export type ImageTaskStatus = 'QUEUE' | 'RUNNING' | 'WAITING' | 'COMPLETED' | 'ERROR';
 
-interface GenerateImageResponse { success: boolean; taskId: string; error?: string; message?: string; status?: ImageTaskStatus; reused?: boolean; imageUrl?: string | null; }
+interface GenerateImageResponse { success: boolean; taskId: string; error?: string; message?: string; status?: ImageTaskStatus; reused?: boolean; replay?: boolean; imageUrl?: string | null; }
 interface ImageStatusResponse {
   success: boolean; taskId: string; status: ImageTaskStatus;
   imageUrl?: string | null; error?: string | null;
@@ -78,10 +78,10 @@ function createImageRequestError(payload: unknown, status: number, fallback: str
 
 export type ImageGenerationAcknowledgement = { taskId: string; status?: ImageTaskStatus; reused?: boolean; imageUrl?: string | null; error?: string | null };
 
-const acknowledgement = (data: { taskId: string; status?: ImageTaskStatus; reused?: boolean; imageUrl?: string | null; error?: string | null }): ImageGenerationAcknowledgement => ({
+const acknowledgement = (data: { taskId: string; status?: ImageTaskStatus; reused?: boolean; replay?: boolean; imageUrl?: string | null; error?: string | null }): ImageGenerationAcknowledgement => ({
   taskId: String(data.taskId),
   status: ['QUEUE', 'WAITING', 'RUNNING', 'COMPLETED', 'ERROR'].includes(data.status || '') ? data.status : undefined,
-  reused: data.reused === true,
+  reused: data.reused === true || data.replay === true,
   imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : null,
   error: typeof data.error === 'string' ? data.error : null
 });

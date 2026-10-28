@@ -882,23 +882,6 @@ function createImageGenerationController({
       };
       throw error;
     }
-    const [existing] = await db.query(
-      `SELECT id, task_id, status, noa_reservation_id FROM image_generations
-       WHERE user_id = ? AND idempotency_key = ? AND deleted_at IS NULL LIMIT 1`,
-      [userId, idempotencyKey]
-    );
-    if (existing[0]) {
-      return {
-        userId,
-        taskId: String(existing[0].id),
-        providerTaskId: existing[0].task_id,
-        status: existing[0].status,
-        imageUrl: null,
-        noaReservationId: existing[0].noa_reservation_id || null,
-        reused: true
-      };
-    }
-
     const providerTaskId = `image-${uuidv4()}`;
     const operation = hasImageInput ? 'edit' : 'generate';
     const payloadHash = hashPayload({
@@ -912,6 +895,30 @@ function createImageGenerationController({
       imageInputs: normalizedImageInput.map((item) => hashPayload(String(item)))
     });
 
+    // The reservation is the immutable request snapshot, including for jobs
+    // created before retry recovery was introduced. Deleted jobs retain their key.
+    const findReplay = async (queryable = db, forUpdate = false) => {
+      const [rows] = await queryable.query(
+        `SELECT id, task_id, status, noa_reservation_id, deleted_at, error,
+          (SELECT payload_hash FROM app_noa_reservations
+           WHERE reservation_id = image_generations.noa_reservation_id) AS request_payload_hash
+         FROM image_generations WHERE user_id = ? AND idempotency_key = ? LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
+        [userId, idempotencyKey]
+      );
+      const row = rows[0];
+      if (!row) return null;
+      if (row.deleted_at || row.request_payload_hash !== payloadHash) {
+        const code = row.deleted_at ? 'IMAGE_REQUEST_DELETED' : 'IMAGE_IDEMPOTENCY_CONFLICT';
+        throw Object.assign(new Error(code), { code, statusCode: 409,
+          publicPayload: { success: false, error: code, message: 'این کلید متعلق به درخواست قبلی است. برای درخواست تازه، عملیات جدیدی شروع کن.' } });
+      }
+      return { userId, taskId: String(row.id), providerTaskId: row.task_id,
+        status: row.status, imageUrl: null, error: row.error ? 'IMAGE_GENERATION_FAILED' : null,
+        noaReservationId: row.noa_reservation_id || null, reused: true };
+    };
+    const existing = await findReplay();
+    if (existing) return existing;
+
     let persisted;
     try {
       persisted = await withTransaction(async (queryable, connection) => {
@@ -922,11 +929,22 @@ function createImageGenerationController({
           idempotencyKey: `image_generation:${idempotencyKey}`,
           payloadHash,
           referenceType: 'image_generation',
-          referenceId: providerTaskId,
+          referenceId: `image-request:${hashPayload({ userId, idempotencyKey })}`,
           expiresAt: new Date(Date.now() + (30 * 60 * 1000)),
           actorType: 'user',
           metadata: { operation, conversationId: conversationId || null }
         }, connection ? { connection } : undefined);
+
+        // reserve locks the wallet, serializing concurrent submissions with the
+        // same key. A losing request must reuse the committed job, never enqueue.
+        if (reservation.replayed) {
+          const replay = await findReplay(queryable, true);
+          if (replay) return { replay };
+          throw Object.assign(new Error('IMAGE_REQUEST_RECOVERY_REQUIRED'), {
+            code: 'IMAGE_REQUEST_RECOVERY_REQUIRED', statusCode: 409,
+            publicPayload: { success: false, error: 'IMAGE_REQUEST_RECOVERY_REQUIRED', message: 'درخواست قبلی نیاز به بررسی دارد؛ دوباره هزینه‌ای ثبت نشد.' }
+          });
+        }
 
         if (reservation.status === 'captured' || reservation.status === 'released') {
           const error = new Error('NOA_RESERVATION_NOT_EXECUTABLE');
@@ -958,26 +976,13 @@ function createImageGenerationController({
       });
     } catch (error) {
       if (error?.code === 'ER_DUP_ENTRY') {
-        const [replayed] = await db.query(
-          `SELECT id, task_id, status, noa_reservation_id FROM image_generations
-           WHERE user_id = ? AND idempotency_key = ? AND deleted_at IS NULL LIMIT 1`,
-          [userId, idempotencyKey]
-        );
-        if (replayed[0]) {
-          return {
-            userId,
-            taskId: String(replayed[0].id),
-            providerTaskId: replayed[0].task_id,
-            status: replayed[0].status,
-            imageUrl: null,
-            noaReservationId: replayed[0].noa_reservation_id || null,
-            reused: true
-          };
-        }
+        const replay = await findReplay();
+        if (replay) return replay;
       }
       throw error;
     }
 
+    if (persisted.replay) return persisted.replay;
     const { dbRecordId, reservation } = persisted;
     const taskId = String(dbRecordId);
     let appliedOptimizerResult = optimizerResult;
@@ -1208,6 +1213,10 @@ function createImageGenerationController({
         costNoa: task.costNoa,
         unitPriceNoa: task.unitPriceNoa,
         replay: Boolean(task.reused),
+        reused: Boolean(task.reused),
+        status: task.status,
+        imageUrl: task.imageUrl,
+        error: task.error || null,
         message: 'Image generation started.'
       });
     } catch (error) {
@@ -1293,7 +1302,10 @@ function createImageGenerationController({
         noaReservationId: task.noaReservationId,
         costNoa: task.costNoa,
         unitPriceNoa: task.unitPriceNoa,
-        replay: Boolean(task.reused)
+        replay: Boolean(task.reused),
+        reused: Boolean(task.reused),
+        imageUrl: task.imageUrl,
+        error: task.error || null
       });
     } catch (error) {
       return res.status(error?.statusCode || 500).json(publicImageRequestError(
