@@ -10,6 +10,7 @@ import { getInsufficientBalanceDetails, isInsufficientBalanceError, type Insuffi
 import { Button } from './design-system/components';
 import { IMAGE_STUDIO_SESSION_KEY, normalizeImageStudioHandoff } from './services/imageStudioHandoff';
 import type { ImageStudioHandoff } from './types';
+import { acknowledgeImageStudioOperation, fingerprintImageStudioOperation, prepareImageStudioOperation, readPendingImageStudioOperations, type PendingImageStudioOperation } from './services/imageStudioOperation';
 import './ImageStudio.css';
 
 const ratios = [
@@ -130,11 +131,28 @@ export default function ImageStudio({
   const [imageSettingsOpen, setImageSettingsOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [sortOpen, setSortOpen] = useState(false);
+  const [pendingOperations, setPendingOperations] = useState<PendingImageStudioOperation[]>(() => {
+    try { return readPendingImageStudioOperations(); } catch { return []; }
+  });
+  const [currentOperationFingerprint, setCurrentOperationFingerprint] = useState('');
   const inFlight = useRef(false);
   const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
   const referenceInputRef = useRef<HTMLInputElement | null>(null);
   const referenceUrlsRef = useRef<string[]>([]);
   const editSourceToRestoreRef = useRef(savedSession.editSourceId);
+
+  const pendingCurrentOperation = pendingOperations.some((operation) => operation.fingerprint === currentOperationFingerprint);
+  useEffect(() => {
+    let active = true;
+    setCurrentOperationFingerprint('');
+    void fingerprintImageStudioOperation({
+      prompt, aspectRatio: ratio,
+      operation: referenceImages.length ? 'image-to-image' : editSource ? 'edit' : 'generate',
+      sourceImageId: editSource?.id, conversationId: handoff?.sourceConversationId,
+      files: referenceImages.map((image) => image.file)
+    }).then((fingerprint) => { if (active) setCurrentOperationFingerprint(fingerprint); }).catch(() => {});
+    return () => { active = false; };
+  }, [prompt, ratio, editSource?.id, handoff?.sourceConversationId, referenceImages]);
 
   useEffect(() => {
     if (editSourceToRestoreRef.current && !editSource) return;
@@ -277,18 +295,36 @@ export default function ImageStudio({
     if (value.length < 8 || inFlight.current) { if (value.length < 8) setError('توضیحت را کمی کامل‌تر بنویس.'); return; }
     inFlight.current = true; setBusy(true); setError('');
     try {
-      const key = requestKey();
+      const operation = await prepareImageStudioOperation({
+        prompt: value, aspectRatio: ratio,
+        operation: referenceImages.length ? 'image-to-image' : editSource ? 'edit' : 'generate',
+        sourceImageId: editSource?.id, conversationId: handoff?.sourceConversationId,
+        files: referenceImages.map((image) => image.file)
+      });
+      const key = operation.key;
+      setCurrentOperationFingerprint(operation.fingerprint);
+      setPendingOperations(readPendingImageStudioOperations());
       const submitted = referenceImages.length > 0
         ? asGalleryImage(await startImageToImage({ prompt: value, aspectRatio: ratio, files: referenceImages.map((item) => item.file), idempotencyKey: key }))
         : null;
-      const { taskId } = submitted ? { taskId: submitted.id } : editSource ? await startImageEdit(editSource.id, value, ratio, key) : await startImageGeneration(value, { aspectRatio: ratio, idempotencyKey: key, conversationId: handoff?.sourceConversationId });
+      const accepted = submitted ? { taskId: submitted.id, status: submitted.status, imageUrl: submitted.imageUrl, error: submitted.error } : editSource ? await startImageEdit(editSource.id, value, ratio, key) : await startImageGeneration(value, { aspectRatio: ratio, idempotencyKey: key, conversationId: handoff?.sourceConversationId });
+      const { taskId } = accepted;
+      if (!taskId || typeof taskId !== 'string') throw new Error('شناسهٔ درخواست دریافت نشد. با همان درخواست دوباره بررسی کن.');
+      try {
+        acknowledgeImageStudioOperation(key);
+        setPendingOperations(readPendingImageStudioOperations());
+      } catch {
+        // Keep the durable key if confirmation cannot be saved; replaying it is safe.
+        setError('درخواست ثبت شد، اما تأیید آن در مرورگر ذخیره نشد. وضعیت را در تصاویر من بررسی کن.');
+      }
       window.dispatchEvent(new Event('noa:wallet-changed'));
-      const optimistic: GalleryImage = submitted || { id: taskId, taskId, originalPrompt: value, refinedPrompt: value, aspectRatio: ratio, operation: editSource ? 'edit' : 'generate', parentImageId: editSource?.id, status: 'QUEUE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), source: 'image-generation' };
+      const optimistic: GalleryImage = submitted || { id: taskId, taskId, originalPrompt: value, refinedPrompt: value, aspectRatio: ratio, operation: editSource ? 'edit' : 'generate', parentImageId: editSource?.id, status: accepted.status || 'QUEUE', imageUrl: accepted.imageUrl, error: accepted.error, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), source: 'image-generation' };
       setItems((old) => [optimistic, ...old.filter((item) => item.id !== taskId || item.source !== optimistic.source)]);
       setProgressItemKey({ id: optimistic.id, source: optimistic.source });
       referenceUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)); referenceUrlsRef.current = [];
       setReferenceImages([]); setReferencePickerOpen(false); setTab('gallery'); setEditSource(null);
       setHandoff(undefined);
+      if (optimistic.status === 'COMPLETED') void load();
     } catch (e) {
       if (isInsufficientBalanceError(e) && onInsufficientBalance) {
         onInsufficientBalance(getInsufficientBalanceDetails(e));
@@ -396,9 +432,18 @@ export default function ImageStudio({
     <div className="studio-tabs" role="tablist" aria-label="بخش‌های استودیوی تصویر"><span className={`studio-tab-indicator ${tab === 'gallery' ? 'gallery' : ''}`} aria-hidden="true" /><button type="button" role="tab" aria-selected={tab === 'create'} className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>ساخت تصویر</button><button type="button" role="tab" aria-selected={tab === 'gallery'} className={tab === 'gallery' ? 'active' : ''} onClick={() => setTab('gallery')}>تصاویر من</button></div>
 {(error || (tab === 'gallery' && galleryError)) && <div className="studio-error" role="alert"><span className="studio-error-icon" aria-hidden="true"><Icon name="alert-triangle" size={18} /></span><span>{error || galleryError}</span><button type="button" onClick={() => { setError(''); setGalleryError(''); }} aria-label="بستن پیام"><Icon name="x-close" size="1em" /></button></div>}
     {tab === 'create' ? <form className="studio-create" onSubmit={submit}>
+      {pendingOperations.length > 0 && <section className="studio-chat-draft" role="status" aria-label="پیگیری درخواست قبلی">
+        <Icon name="alert-triangle" size={20} aria-hidden="true" />
+        <div><strong>نتیجهٔ یک ارسال قبلی هنوز مشخص نیست</strong>
+          <p>{pendingCurrentOperation
+            ? 'با ادامهٔ همین درخواست، ارسال قبلی بررسی می‌شود؛ شناسهٔ آن تغییر نمی‌کند.'
+            : 'برای پیگیری، متن و تنظیمات قبلی را نگه دار. ساخت با متن یا تصاویر متفاوت، یک عملیات جداگانه است.'}</p>
+          <button type="button" onClick={() => { setTab('gallery'); void load(); }}>بررسی تصاویر من</button>
+        </div>
+      </section>}
       {handoff && <section className="studio-chat-draft" aria-label="درخواست منتقل‌شده از گفتگو">
         <Icon name="chat-bubble" size={20} aria-hidden="true" />
-        <div><strong>ادامهٔ ایده‌ات از گفتگو</strong><p>متن از گفتگو آمده؛ ویرایش کن و «ساخت تصویر» را بزن.</p>
+        <div><strong>{handoff.manual ? 'درخواست تصویرت را کامل بنویس' : 'ادامهٔ ایده‌ات از گفتگو'}</strong><p>{handoff.manual ? 'آماده‌سازی خودکار در دسترس نیست؛ متن کامل تصویر را اینجا بنویس و تنظیمات را بررسی کن.' : 'متن از گفتگو آمده؛ ویرایش کن و «ساخت تصویر» را بزن.'}</p>
           {handoff.technical && <p>طرح مفهومی است؛ اتصالات مدار تأیید نشده‌اند.</p>}
           {referencesLoading && <p role="status">در حال دریافت تصویر مرجع…</p>}
           {!referencesLoading && handoff.referenceImageUrls.length > 0 && referenceImages.length === 0 && <button type="button" onClick={() => setReferenceRetry((value) => value + 1)}>تلاش دوباره برای دریافت مرجع</button>}
@@ -441,7 +486,7 @@ export default function ImageStudio({
             </div>
           </div>
           <div className="studio-submit-dock">
-<button className="studio-submit" disabled={busy || referencesLoading || prompt.trim().length < 8 || Boolean(handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length)}><Icon name="sparkle" size={18} className="studio-submit-icon" aria-hidden="true" /><span>{busy ? 'در حال ارسال درخواست...' : imageToImageActive || editSource ? 'ویرایش با تصویر' : 'ساخت تصویر'}</span>{busy && <Icon name="spinner" size={17} className="studio-submit-spinner" aria-hidden="true" />}</button>
+<button className="studio-submit" disabled={busy || referencesLoading || prompt.trim().length < 8 || Boolean(handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length)}><Icon name="sparkle" size={18} className="studio-submit-icon" aria-hidden="true" /><span>{busy ? 'در حال ارسال درخواست...' : pendingCurrentOperation ? 'بررسی و ادامهٔ همین درخواست' : imageToImageActive || editSource ? 'ویرایش با تصویر' : 'ساخت تصویر'}</span>{busy && <Icon name="spinner" size={17} className="studio-submit-spinner" aria-hidden="true" />}</button>
             <small>{activePriceNoa ? `هزینه این عملیات ${formatDecimalFa(activePriceNoa)} نوآ است؛ قیمت از تنظیم زنده سامانه خوانده می‌شود.` : imageToImageActive ? 'قیمت ویرایش تصویر پیش از ثبت در سرور بررسی می‌شود.' : editSource ? 'تصویر اصلی شما بدون تغییر باقی می‌ماند.' : 'قیمت زنده پیش از ثبت در سرور بررسی می‌شود.'}</small>
           </div>
         </section>

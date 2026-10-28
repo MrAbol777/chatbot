@@ -13,7 +13,8 @@ function fixture(history = [], reply = JSON.stringify({ prompt: 'تصویر شم
     saveConversationMessages: async (owner, id, messages) => { assert.equal(owner, 'owner'); assert.equal(id, 'conversation'); saved = messages; }
   };
   const aiService = { callOpenAI: async (messages) => { providerCalls.push(messages); if (reply instanceof Error) throw reply; return { reply }; } };
-  return { repositories, aiService, providerCalls, saved: () => saved, service: createImageStudioHandoffService({ aiService, conversationsRepository: repositories }) };
+  const draftBudgetService = { run: async ({ call, validate }) => { const result = await call({ allowFallback: false }); validate(result); return result; } };
+  return { repositories, aiService, draftBudgetService, providerCalls, saved: () => saved, service: createImageStudioHandoffService({ aiService, conversationsRepository: repositories, draftBudgetService }) };
 }
 const request = { userId: 'owner', conversationId: 'conversation', message: 'عکسشو بساز', clientMessageId: 'client-1', mode: 'generate' };
 
@@ -39,14 +40,19 @@ test('same pronoun in another conversation uses that conversation, not a cached 
   assert.doesNotMatch(result.imageStudioHandoff.prompt, /مدار|ربات/);
 });
 
-test('missing subject and provider failure ask a question and expose no generation CTA', async () => {
-  for (const f of [fixture(), fixture([message('user', 'ربات')], new Error('API_KEY_MISSING'))]) {
-    const result = await f.service.prepare(request);
-    assert.equal(result.imageStudioRedirect, false);
-    assert.equal(result.imageStudioHandoff, undefined);
-    assert.match(result.reply, /موضوع|کدام/);
-    assert.equal(f.saved().at(-1).imageStudioClarification.request, 'عکسشو بساز');
-  }
+test('missing subject asks a question; provider failure opens manual input without an unresolved prompt', async () => {
+  const missing = fixture();
+  const result = await missing.service.prepare(request);
+  assert.equal(result.imageStudioRedirect, false);
+  assert.equal(result.imageStudioHandoff, undefined);
+  assert.match(result.reply, /موضوع|کدام/);
+  assert.equal(missing.saved().at(-1).imageStudioClarification.request, 'عکسشو بساز');
+  const unavailable = fixture([message('user', 'ربات')], new Error('API_KEY_MISSING'));
+  const manual = await unavailable.service.prepare(request);
+  assert.equal(manual.imageStudioRedirect, true);
+  assert.equal(manual.imageStudioHandoff.manual, true);
+  assert.equal(manual.imageStudioHandoff.prompt, '');
+  assert.match(manual.reply, /متن کامل درخواست/);
 });
 
 test('a clarification answer resumes the image request; a topic change stays in chat', async () => {
@@ -69,7 +75,7 @@ test('chat controller cannot invoke generation or billing, including streaming r
     const f = fixture([message('user', 'مدار سنسور خط')]);
     const forbidden = () => { throw new Error('image execution/billing must never run in chat'); };
     const controller = createAiController({
-      aiService: f.aiService, conversationsRepository: f.repositories,
+      aiService: f.aiService, draftBudgetService: f.draftBudgetService, conversationsRepository: f.repositories,
       errorsRepository: { logError: forbidden }, imageGenerationController: { createImageTask: forbidden },
       noaBillingService: { reserve: forbidden, capture: forbidden, release: forbidden },
       jwt: { verify: () => ({ sub: 'owner' }) }, jwtSecret: 'test'

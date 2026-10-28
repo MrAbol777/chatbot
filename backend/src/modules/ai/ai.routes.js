@@ -3,12 +3,17 @@ const { createAiController } = require('./ai.controller');
 const { createAiService } = require('./ai.service');
 const { createAuthMiddleware } = require('../image-generation/auth.middleware');
 const { createFollowupSuggestionsService } = require('./followup-suggestions.service');
+const { createImageStudioDraftBudgetService } = require('./image-studio-draft-budget.service');
+const { createImageStudioDraftBudgetRepository } = require('./image-studio-draft-budget.repository');
 
 function createAiRouter(deps) {
   const router = express.Router();
   const aiService = deps.aiService || createAiService(deps);
+  const draftBudgetService = deps.draftBudgetService || (deps.db
+    ? createImageStudioDraftBudgetService({ repository: createImageStudioDraftBudgetRepository(deps.db) }) : null);
   const controller = createAiController({
     aiService,
+    draftBudgetService,
     errorsRepository: deps.errorsRepository,
     usersRepository: deps.usersRepository,
     chatTurnsRepository: deps.chatTurnsRepository,

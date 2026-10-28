@@ -42,7 +42,7 @@ function createImageIdempotencyKey(): string {
 
 export type ImageTaskStatus = 'QUEUE' | 'RUNNING' | 'WAITING' | 'COMPLETED' | 'ERROR';
 
-interface GenerateImageResponse { success: boolean; taskId: string; error?: string; message?: string; }
+interface GenerateImageResponse { success: boolean; taskId: string; error?: string; message?: string; status?: ImageTaskStatus; reused?: boolean; imageUrl?: string | null; }
 interface ImageStatusResponse {
   success: boolean; taskId: string; status: ImageTaskStatus;
   imageUrl?: string | null; error?: string | null;
@@ -76,7 +76,17 @@ function createImageRequestError(payload: unknown, status: number, fallback: str
   return error;
 }
 
-export async function startImageGeneration(prompt: string, options: { aspectRatio?: string; idempotencyKey?: string; conversationId?: string } = {}): Promise<{ taskId: string }> {
+export type ImageGenerationAcknowledgement = { taskId: string; status?: ImageTaskStatus; reused?: boolean; imageUrl?: string | null; error?: string | null };
+
+const acknowledgement = (data: { taskId: string; status?: ImageTaskStatus; reused?: boolean; imageUrl?: string | null; error?: string | null }): ImageGenerationAcknowledgement => ({
+  taskId: String(data.taskId),
+  status: ['QUEUE', 'WAITING', 'RUNNING', 'COMPLETED', 'ERROR'].includes(data.status || '') ? data.status : undefined,
+  reused: data.reused === true,
+  imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : null,
+  error: typeof data.error === 'string' ? data.error : null
+});
+
+export async function startImageGeneration(prompt: string, options: { aspectRatio?: string; idempotencyKey?: string; conversationId?: string } = {}): Promise<ImageGenerationAcknowledgement> {
   const idempotencyKey = options.idempotencyKey || createImageIdempotencyKey();
   const res = await safeFetch(apiUrl('/api/images/generate'), {
     method: 'POST', headers: { ...authHeaders(), 'Idempotency-Key': idempotencyKey },
@@ -88,7 +98,7 @@ export async function startImageGeneration(prompt: string, options: { aspectRati
   }
   const d = await res.json() as GenerateImageResponse;
   if (!d.success || !d.taskId) throw new Error(d.error || 'شناسه تسک دریافت نشد.');
-  return { taskId: d.taskId };
+  return acknowledgement(d);
 }
 
 export type GalleryImage = {
@@ -110,11 +120,11 @@ export async function deleteGalleryImage(id: string) {
   if (!res.ok) throw new Error('حذف تصویر انجام نشد.');
 }
 
-export async function startImageEdit(sourceImageId: string, prompt: string, aspectRatio: string, idempotencyKey: string) {
+export async function startImageEdit(sourceImageId: string, prompt: string, aspectRatio: string, idempotencyKey: string): Promise<ImageGenerationAcknowledgement> {
   const res = await safeFetch('/api/images/edit', { method: 'POST', headers: { ...authHeaders(), 'Idempotency-Key': idempotencyKey }, credentials: 'include', body: JSON.stringify({ sourceImageId, prompt, aspectRatio }) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.taskId) throw createImageRequestError(data, res.status, 'ویرایش تصویر انجام نشد.');
-  return { taskId: String(data.taskId) };
+  return acknowledgement(data);
 }
 
 export async function getImageGenerationStatus(taskId: string): Promise<{

@@ -443,7 +443,7 @@ function createAiService({
       ...(maxOutputTokens ? { max_tokens: maxOutputTokens } : {}),
       ...(wantsJsonObject ? { response_format: { type: 'json_object' } } : {})
     };
-    const sdkTimeoutMs = Math.min(8000, totalTimeoutMs);
+    const sdkTimeoutMs = context.allowFallback === false ? totalTimeoutMs : Math.min(8000, totalTimeoutMs);
     const fallbackTimeoutMs = Math.max(5000, totalTimeoutMs - sdkTimeoutMs);
     const requestId = context.requestId || 'unknown';
 
@@ -482,7 +482,7 @@ function createAiService({
           message: sdkError instanceof Error ? sdkError.message : String(sdkError || '')
         });
         const shouldFallback =
-          sdkError &&
+          context.allowFallback !== false && sdkError &&
           typeof sdkError === 'object' &&
           (sdkError.code === 'UPSTREAM_TIMEOUT' ||
             sdkError.name === 'APIConnectionError' ||
@@ -1329,6 +1329,10 @@ function createAiService({
     sendChatMessage,
     streamChatMessage,
     callOpenAI,
+    getChatModelSnapshot: async () => {
+      const runtime = await getChatSettings();
+      return { model: runtime.model, temperature: runtime.temperature, engine: isGeminiModel(runtime.model) ? 'metis-gemini' : baseUrl };
+    },
     callOpenAIStream,
     classifyIntent,
     enhanceImagePrompt,
