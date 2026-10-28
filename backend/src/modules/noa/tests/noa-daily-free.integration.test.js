@@ -164,6 +164,34 @@ test('the daily free allowance is spent exactly and two racing reservations cann
   assert.equal((await billing.getDailyFreeStatus(userId)).usedNoa, '0.720000');
 });
 
+test('many simultaneous reservations by one user neither deadlock nor overspend', async (t) => {
+  if (!dbAvailable) return t.skip('Database unavailable');
+  await setFreeConfig('0', '600');
+  const paidUser = await createUser();
+  await fund(paidUser, '10');
+  const paid = await Promise.allSettled(
+    Array.from({ length: 8 }, (_unused, index) => reserveChat(paidUser, `paid-${index}`))
+  );
+  assert.deepEqual(
+    paid.filter((item) => item.status === 'rejected').map((item) => item.reason.code || item.reason.message),
+    [],
+    'every paid reservation succeeds'
+  );
+  assert.equal((await billing.getBalance(paidUser)).reservedNoa, '0.960000');
+
+  await setFreeConfig('0.6', '600');
+  const freeUser = await createUser();
+  await billing.getBalance(freeUser);
+  const free = await Promise.allSettled(
+    Array.from({ length: 8 }, (_unused, index) => reserveChat(freeUser, `free-${index}`))
+  );
+  const fulfilled = free.filter((item) => item.status === 'fulfilled');
+  const rejected = free.filter((item) => item.status === 'rejected');
+  assert.equal(fulfilled.length, 5, 'exactly five messages fit in 0.6 Noa');
+  assert.ok(rejected.every((item) => item.reason.code === 'NOA_INSUFFICIENT_FUNDS'));
+  assert.equal((await billing.getDailyFreeStatus(freeUser)).usedNoa, '0.600000');
+});
+
 test('releasing a free reservation refunds the allowance and a mixed one splits the price', async (t) => {
   if (!dbAvailable) return t.skip('Database unavailable');
   await setFreeConfig('0.2', '600');

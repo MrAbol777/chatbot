@@ -252,6 +252,21 @@ function createNoaBillingService({ repository }) {
     return row;
   }
 
+  // Locks the user's wallet row. The row is read with FOR UPDATE first and only
+  // created when it is missing: running INSERT IGNORE first takes a shared lock
+  // on the existing row, and several simultaneous requests from one user then
+  // deadlock when each upgrades that shared lock to an exclusive one.
+  async function lockUserWallet(userId, connection) {
+    const lock = { connection, forUpdate: true };
+    let wallet = await repository.getWalletByUser(userId, lock);
+    if (!wallet) {
+      await repository.ensureWallet(userId, connection);
+      wallet = await repository.getWalletByUser(userId, lock);
+    }
+    if (!wallet) throw noaError('NOA_WALLET_UNAVAILABLE', 'کیف پول پیدا نشد.', 500);
+    return wallet;
+  }
+
   async function readFreeLimits(connection) {
     const [dailyRow, capRow] = await Promise.all([
       repository.getSetting(NOA_SETTING_KEYS.DAILY_FREE_NOA, { connection }),
@@ -318,12 +333,7 @@ function createNoaBillingService({ repository }) {
     const baseMetadata = normalizeMetadata(input?.metadata);
 
     return repository.inTransaction(options.connection, async (connection) => {
-      await repository.ensureWallet(userId, connection);
-      const wallet = await repository.getWalletByUser(userId, {
-        connection,
-        forUpdate: true
-      });
-      if (!wallet) throw noaError('NOA_WALLET_UNAVAILABLE', 'کیف پول پیدا نشد.', 500);
+      const wallet = await lockUserWallet(userId, connection);
 
       const existing = await repository.findReservationByIdempotency(
         wallet.wallet_id,
@@ -875,12 +885,7 @@ function createNoaBillingService({ repository }) {
     const metadata = normalizeMetadata(input?.metadata);
 
     return repository.inTransaction(options.connection || input?.connection, async (connection) => {
-      await repository.ensureWallet(userId, connection);
-      const wallet = await repository.getWalletByUser(userId, {
-        connection,
-        forUpdate: true
-      });
-      if (!wallet) throw noaError('NOA_WALLET_UNAVAILABLE', 'کیف پول پیدا نشد.', 500);
+      const wallet = await lockUserWallet(userId, connection);
       const existing = await repository.findLogByIdempotency(
         wallet.wallet_id,
         idempotencyHash,
@@ -994,9 +999,7 @@ function createNoaBillingService({ repository }) {
     });
 
     return repository.inTransaction(options.connection || input?.connection, async (connection) => {
-      await repository.ensureWallet(userId, connection);
-      const wallet = await repository.getWalletByUser(userId, { connection, forUpdate: true });
-      if (!wallet) throw noaError('NOA_WALLET_UNAVAILABLE', 'کیف پول پیدا نشد.', 500);
+      const wallet = await lockUserWallet(userId, connection);
       const existing = await repository.findLogByIdempotency(
         wallet.wallet_id,
         idempotencyHash,
