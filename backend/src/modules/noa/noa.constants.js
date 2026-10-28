@@ -11,8 +11,21 @@ const NOA_ACTIONS = Object.freeze({
 const NOA_ACTION_KEYS = Object.freeze(Object.values(NOA_ACTIONS));
 
 const NOA_SETTING_KEYS = Object.freeze({
-  TOMAN_PER_NOA: 'toman_per_noa'
+  TOMAN_PER_NOA: 'toman_per_noa',
+  DAILY_FREE_NOA: 'daily_free_noa',
+  DAILY_FREE_GLOBAL_CAP_NOA: 'daily_free_global_cap_noa'
 });
+
+// Only the cheap text/vision actions can draw on the daily free allowance.
+// Image and video generation are always paid from the wallet.
+const NOA_FREE_ELIGIBLE_ACTIONS = Object.freeze([
+  NOA_ACTIONS.TEXT_CHAT,
+  NOA_ACTIONS.IMAGE_UNDERSTANDING
+]);
+
+// The free allowance resets at midnight Tehran time (no DST since 2022).
+const NOA_FREE_TIMEZONE = 'Asia/Tehran';
+const DAILY_FREE_MAX_NOA = '100000';
 
 const NOA_CURRENCY = 'NOA';
 const NOA_FIAT_CURRENCY = 'TOMAN';
@@ -22,7 +35,10 @@ const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
 const FINANCIAL_ADMIN_ROLES = Object.freeze(new Set(['finance', 'superadmin']));
 
 module.exports = {
+  DAILY_FREE_MAX_NOA,
   FINANCIAL_ADMIN_ROLES,
+  NOA_FREE_ELIGIBLE_ACTIONS,
+  NOA_FREE_TIMEZONE,
   NOA_ACTIONS,
   NOA_ACTION_KEYS,
   NOA_CURRENCY,

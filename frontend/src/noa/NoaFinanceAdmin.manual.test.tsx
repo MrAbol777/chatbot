@@ -9,12 +9,29 @@ const response = (body: unknown, status = 200) => new Response(JSON.stringify(bo
   headers: { 'Content-Type': 'application/json' }
 });
 
+const dailyFreeConfig = (overrides: Record<string, unknown> = {}) => ({
+  dailyFree: { value: '0.600000', version: 1, updatedAt: null, updatedByAdminId: null },
+  globalCap: { value: '600.000000', version: 1, updatedAt: null, updatedByAdminId: null },
+  globalUsedTodayNoa: '12.000000',
+  maxNoa: '100000.000000',
+  resetsAt: null,
+  ...overrides
+});
+
 describe('NoaFinanceAdmin user wallet management', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/admin/noa/pricing') return response({ items: [] });
       if (url === '/api/admin/noa/config') return response({ tomanPerNoa: '10000', version: '1' });
+      if (url === '/api/admin/noa/daily-free') {
+        if (init?.method === 'PATCH') {
+          return response(dailyFreeConfig({
+            dailyFree: { value: '1.200000', version: 2, updatedAt: null, updatedByAdminId: 'admin' }
+          }));
+        }
+        return response(dailyFreeConfig());
+      }
       if (url === '/api/admin/noa/bank-account') {
         if (init?.method === 'PATCH') {
           return response({
@@ -70,6 +87,37 @@ describe('NoaFinanceAdmin user wallet management', () => {
     expect(screen.getByText(/با موفقیت کسر شد/)).toBeInTheDocument();
   });
 
+  it('saves the daily free allowance with optimistic-lock versions and accepts zero', async () => {
+    const user = userEvent.setup();
+    render(<ToastProvider><NoaFinanceAdmin /></ToastProvider>);
+
+    await screen.findByRole('heading', { name: 'سهمیه رایگان روزانه' });
+    const daily = screen.getByLabelText(/سهمیه رایگان هر کاربر در روز/);
+    const cap = screen.getByLabelText(/سقف کل مصرف رایگان/);
+    expect(daily).toHaveValue('0.600000');
+    expect(cap).toHaveValue('600.000000');
+
+    await user.clear(daily);
+    await user.type(daily, '۱٫۲');
+    await user.clear(cap);
+    await user.type(cap, '0');
+    await user.click(screen.getByRole('button', { name: 'ذخیره سهمیه' }));
+
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url, init]) => (
+      String(url) === '/api/admin/noa/daily-free' && init?.method === 'PATCH'
+    ))).toBe(true));
+    const call = vi.mocked(fetch).mock.calls.find(([url, init]) => (
+      String(url) === '/api/admin/noa/daily-free' && init?.method === 'PATCH'
+    ));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      dailyFreeNoa: '1.2',
+      globalCapNoa: '0',
+      expectedVersion: '1',
+      expectedGlobalCapVersion: '1'
+    });
+    expect(await screen.findByText(/سهمیه رایگان روزانه ذخیره شد/)).toBeInTheDocument();
+  });
+
   it('saves the destination card and owner name through the admin API', async () => {
     const user = userEvent.setup();
     render(<ToastProvider><NoaFinanceAdmin /></ToastProvider>);
@@ -99,6 +147,7 @@ describe('NoaFinanceAdmin user wallet management', () => {
       const url = String(input);
       if (url === '/api/admin/noa/pricing') return response({ items: [{ actionKey: 'image_to_image', unit: 'image', unitPrice: '2.500000', isActive: true, version: '4', updatedAt: null }] });
       if (url === '/api/admin/noa/config') return response({ tomanPerNoa: '10000', version: '1' });
+      if (url === '/api/admin/noa/daily-free') return response(dailyFreeConfig());
       if (url === '/api/admin/noa/bank-account') return response({ bankTransferAccount: null });
       if (url.startsWith('/api/admin/noa/receipts?')) return response({ items: [] });
       if (url === '/api/admin/noa/pricing/image_to_image' && init?.method === 'PATCH') return response({ actionKey: 'image_to_image', unit: 'image', unitPrice: '3.250000', isActive: true, version: '5', updatedAt: null });

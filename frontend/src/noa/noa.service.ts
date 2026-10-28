@@ -1,9 +1,12 @@
 import type {
   AdminIdentity,
+  AdminNoaDailyFreeConfig,
+  AdminNoaDailyFreeSetting,
   AdminNoaUserWallet,
   AdminNoaWalletAdjustment,
   AdminNoaUser,
   NoaBankTransferAccount,
+  NoaDailyFree,
   NoaExchangeRate,
   NoaPricingConfig,
   NoaPublicConfig,
@@ -123,6 +126,21 @@ function normalizeBankTransferAccount(payload: unknown): NoaBankTransferAccount 
   };
 }
 
+function normalizeDailyFree(payload: unknown): NoaDailyFree | null {
+  const source = asRecord(payload);
+  const dailyNoa = asString(pick(source, 'dailyNoa')).trim();
+  const remainingNoa = asString(pick(source, 'remainingNoa')).trim();
+  if (!dailyNoa || !remainingNoa) return null;
+  return {
+    enabled: asBoolean(pick(source, 'enabled')),
+    dailyNoa,
+    usedNoa: asString(pick(source, 'usedNoa'), '0').trim(),
+    remainingNoa,
+    globalCapReached: asBoolean(pick(source, 'globalCapReached')),
+    resetsAt: asNullableString(pick(source, 'resetsAt'))
+  };
+}
+
 export function normalizeWallet(payload: unknown): NoaWallet {
   const root = asRecord(payload);
   const source = asRecord(pick(root, 'wallet', 'data') || root);
@@ -152,7 +170,8 @@ export function normalizeWallet(payload: unknown): NoaWallet {
     exchangeRate: normalizeExchangeRate(pick(source, 'exchangeRate', 'exchange_rate') || pick(root, 'exchangeRate', 'exchange_rate')),
     bankTransferAccount: normalizeBankTransferAccount(
       pick(source, 'bankTransferAccount', 'bank_transfer_account') || pick(root, 'bankTransferAccount', 'bank_transfer_account')
-    )
+    ),
+    dailyFree: normalizeDailyFree(pick(source, 'dailyFree') || pick(root, 'dailyFree'))
   };
 }
 
@@ -428,6 +447,49 @@ export async function updateAdminNoaConfig(input: {
   });
   const payload = asRecord(await assertOk(response, 'ذخیره نرخ تبدیل نوآ انجام نشد.'));
   return normalizeExchangeRate(pick(payload, 'config', 'data') || payload);
+}
+
+function normalizeDailyFreeSetting(payload: unknown): AdminNoaDailyFreeSetting {
+  const source = asRecord(payload);
+  const value = asString(pick(source, 'value')).trim();
+  if (!value) throw new NoaApiError('تنظیم سهمیه رایگان از سرور دریافت نشد.', 502, 'NOA_INVALID_DAILY_FREE_RESPONSE');
+  return {
+    value,
+    version: asString(pick(source, 'version'), '0'),
+    updatedAt: asNullableString(pick(source, 'updatedAt', 'updated_at')),
+    updatedByAdminId: asNullableString(pick(source, 'updatedByAdminId', 'updated_by_admin_id'))
+  };
+}
+
+function normalizeDailyFreeConfig(payload: unknown): AdminNoaDailyFreeConfig {
+  const source = asRecord(payload);
+  return {
+    dailyFree: normalizeDailyFreeSetting(pick(source, 'dailyFree')),
+    globalCap: normalizeDailyFreeSetting(pick(source, 'globalCap')),
+    globalUsedTodayNoa: asString(pick(source, 'globalUsedTodayNoa'), '0').trim(),
+    maxNoa: asString(pick(source, 'maxNoa'), '100000').trim(),
+    resetsAt: asNullableString(pick(source, 'resetsAt'))
+  };
+}
+
+export async function fetchAdminNoaDailyFree(): Promise<AdminNoaDailyFreeConfig> {
+  const response = await fetch('/api/admin/noa/daily-free', { credentials: 'include' });
+  return normalizeDailyFreeConfig(await assertOk(response, 'دریافت تنظیمات سهمیه رایگان انجام نشد.'));
+}
+
+export async function updateAdminNoaDailyFree(input: {
+  dailyFreeNoa: string;
+  globalCapNoa: string;
+  expectedVersion: string;
+  expectedGlobalCapVersion: string;
+}): Promise<AdminNoaDailyFreeConfig> {
+  const response = await fetch('/api/admin/noa/daily-free', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input)
+  });
+  return normalizeDailyFreeConfig(await assertOk(response, 'ذخیره سهمیه رایگان انجام نشد.'));
 }
 
 export async function fetchAdminNoaBankTransferAccount(): Promise<NoaBankTransferAccount | null> {

@@ -2,10 +2,13 @@
 
 const { randomUUID } = require('crypto');
 const {
+  DAILY_FREE_MAX_NOA,
   NOA_ACTION_KEYS,
   NOA_ACTIONS,
   NOA_CURRENCY,
   NOA_FIAT_CURRENCY,
+  NOA_FREE_ELIGIBLE_ACTIONS,
+  NOA_FREE_TIMEZONE,
   NOA_SCALE,
   NOA_SETTING_KEYS
 } = require('./noa.constants');
@@ -39,6 +42,34 @@ const decimal = (value, field, options = {}) =>
 function booleanFromDb(value) {
   return value === true || value === 1 || value === '1';
 }
+
+const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: NOA_FREE_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+// YYYY-MM-DD of the current day in the free-allowance timezone.
+function freeUsageDate(now = new Date()) {
+  return dayFormatter.format(now);
+}
+
+// ISO instant of the next midnight in the free-allowance timezone (UTC+03:30).
+function nextFreeResetAt(now = new Date()) {
+  const [year, month, day] = freeUsageDate(now).split('-').map(Number);
+  const tehranOffsetMs = (3 * 60 + 30) * 60 * 1000;
+  return new Date(Date.UTC(year, month - 1, day + 1) - tehranOffsetMs).toISOString();
+}
+
+const isFreeEligible = (actionKey) => NOA_FREE_ELIGIBLE_ACTIONS.includes(actionKey);
+
+// A missing or deactivated setting means "no free allowance" (fail closed).
+const settingUnits = (row) => (
+  row && booleanFromDb(row.is_active)
+    ? decimal(String(row.decimal_value), 'dailyFreeSetting').units
+    : 0n
+);
 
 function normalizeActionKey(value) {
   const actionKey = requireText(value, 'actionKey', 64);
@@ -166,6 +197,10 @@ function normalizeCardNumber(value) {
 }
 
 function reservationDto(row, extras = {}) {
+  // `amount` is the wallet-charged part; `free_amount` was covered by the
+  // daily free allowance. Together they equal quantity * unit price.
+  const wallet = decimal(String(row.amount), 'amountNoa', { allowZero: true });
+  const free = decimal(String(row.free_amount ?? '0'), 'freeNoa', { allowZero: true });
   return {
     reservationId: String(row.reservation_id),
     userId: String(row.user_id),
@@ -176,7 +211,9 @@ function reservationDto(row, extras = {}) {
       allowZero: false
     }).value,
     pricingVersion: Number(row.pricing_version),
-    amountNoa: decimal(String(row.amount), 'amountNoa', { allowZero: false }).value,
+    amountNoa: wallet.value,
+    freeNoa: free.value,
+    totalNoa: addFixed(wallet, free).value,
     status: RESERVATION_STATUSES.has(row.status) ? row.status : String(row.status),
     referenceType: String(row.reference_type),
     referenceId: String(row.reference_id),
@@ -215,6 +252,34 @@ function createNoaBillingService({ repository }) {
     return row;
   }
 
+  async function readFreeLimits(connection) {
+    const [dailyRow, capRow] = await Promise.all([
+      repository.getSetting(NOA_SETTING_KEYS.DAILY_FREE_NOA, { connection }),
+      repository.getSetting(NOA_SETTING_KEYS.DAILY_FREE_GLOBAL_CAP_NOA, { connection })
+    ]);
+    return { dailyRow, capRow, dailyUnits: settingUnits(dailyRow), capUnits: settingUnits(capRow) };
+  }
+
+  // Decides how much of `totalUnits` the user's daily free allowance covers.
+  // Must run inside the reserve transaction after the wallet row is locked.
+  // It only locks and reads; the caller writes usage once funds are confirmed.
+  async function planDailyFree({ connection, userId, actionKey, totalUnits }) {
+    const none = { units: 0n, date: null };
+    if (!isFreeEligible(actionKey)) return none;
+    const { dailyUnits, capUnits } = await readFreeLimits(connection);
+    if (dailyUnits <= 0n || capUnits <= 0n) return none;
+
+    const date = freeUsageDate();
+    const userUsed = decimal(await repository.lockDailyFreeUsed(userId, date, connection), 'userUsed').units;
+    const globalUsed = decimal(await repository.lockDailyFreeGlobalUsed(date, connection), 'globalUsed').units;
+    const userRemaining = dailyUnits > userUsed ? dailyUnits - userUsed : 0n;
+    const globalRemaining = capUnits > globalUsed ? capUnits - globalUsed : 0n;
+    let units = totalUnits;
+    if (userRemaining < units) units = userRemaining;
+    if (globalRemaining < units) units = globalRemaining;
+    return { units, date };
+  }
+
   async function quote(input, options = {}) {
     const actionKey = normalizeActionKey(input?.actionKey);
     const quantity = normalizeQuantity(actionKey, input?.quantity);
@@ -250,7 +315,7 @@ function createNoaBillingService({ repository }) {
     const actorId = input?.actorId
       ? requireText(String(input.actorId), 'actorId')
       : (actorType === 'user' ? userId : null);
-    const metadata = normalizeMetadata(input?.metadata);
+    const baseMetadata = normalizeMetadata(input?.metadata);
 
     return repository.inTransaction(options.connection, async (connection) => {
       await repository.ensureWallet(userId, connection);
@@ -298,32 +363,50 @@ function createNoaBillingService({ repository }) {
         String(wallet.reserved_balance),
         'reservedBalance'
       );
-      if (availableBefore.units < amount.units) {
+
+      // Part of the price may be covered by the daily free allowance; only the
+      // remainder is held in the wallet.
+      const freePlan = await planDailyFree({
+        connection,
+        userId,
+        actionKey,
+        totalUnits: amount.units
+      });
+      const walletUnits = amount.units - freePlan.units;
+      const walletAmount = formatFixed(walletUnits, NOA_SCALE);
+      const freeAmount = formatFixed(freePlan.units, NOA_SCALE);
+
+      if (availableBefore.units < walletUnits) {
         throw noaError(
           'NOA_INSUFFICIENT_FUNDS',
           'موجودی Noa برای انجام این عملیات کافی نیست.',
           402,
           {
             balanceNoa: availableBefore.value,
-            requiredNoa: amount.value,
-            shortfallNoa: formatFixed(amount.units - availableBefore.units, NOA_SCALE)
+            requiredNoa: walletAmount,
+            shortfallNoa: formatFixed(walletUnits - availableBefore.units, NOA_SCALE)
           }
         );
       }
 
       const reservationId = randomUUID();
-      const didReserve = await repository.reserveWallet(
-        wallet.wallet_id,
-        amount.value,
-        connection
-      );
-      if (!didReserve) {
-        throw noaError(
-          'NOA_INSUFFICIENT_FUNDS',
-          'موجودی Noa برای انجام این عملیات کافی نیست.',
-          402,
-          { balanceNoa: availableBefore.value, requiredNoa: amount.value }
+      if (walletUnits > 0n) {
+        const didReserve = await repository.reserveWallet(
+          wallet.wallet_id,
+          walletAmount,
+          connection
         );
+        if (!didReserve) {
+          throw noaError(
+            'NOA_INSUFFICIENT_FUNDS',
+            'موجودی Noa برای انجام این عملیات کافی نیست.',
+            402,
+            { balanceNoa: availableBefore.value, requiredNoa: walletAmount }
+          );
+        }
+      }
+      if (freePlan.units > 0n) {
+        await repository.addDailyFreeUsed(userId, freePlan.date, freeAmount, connection);
       }
 
       await repository.insertReservation({
@@ -335,7 +418,9 @@ function createNoaBillingService({ repository }) {
         quantity: quantity.value,
         unitPrice: unitPrice.value,
         pricingVersion: Number(pricing.version),
-        amount: amount.value,
+        amount: walletAmount,
+        freeAmount,
+        freeUsageDate: freePlan.units > 0n ? freePlan.date : null,
         idempotencyHash,
         payloadHash,
         referenceType,
@@ -344,21 +429,28 @@ function createNoaBillingService({ repository }) {
       }, connection);
 
       const availableAfter = formatFixed(
-        availableBefore.units - amount.units,
+        availableBefore.units - walletUnits,
         NOA_SCALE
       );
       const reservedAfter = formatFixed(
-        reservedBefore.units + amount.units,
+        reservedBefore.units + walletUnits,
         NOA_SCALE
       );
+      const metadata = freePlan.units > 0n
+        ? normalizeMetadata({
+          ...(baseMetadata ? JSON.parse(baseMetadata) : {}),
+          dailyFreeNoa: freeAmount,
+          totalNoa: amount.value
+        })
+        : baseMetadata;
       await repository.insertLog({
         transactionId: randomUUID(),
         walletId: wallet.wallet_id,
         reservationId,
         entryType: 'reserve',
-        amount: amount.value,
-        availableDelta: formatFixed(-amount.units, NOA_SCALE),
-        reservedDelta: amount.value,
+        amount: walletAmount,
+        availableDelta: formatFixed(-walletUnits, NOA_SCALE),
+        reservedDelta: walletAmount,
         availableBefore: availableBefore.value,
         availableAfter,
         reservedBefore: reservedBefore.value,
@@ -381,7 +473,9 @@ function createNoaBillingService({ repository }) {
         quantity: quantity.value,
         unitPriceNoa: unitPrice.value,
         pricingVersion: Number(pricing.version),
-        amountNoa: amount.value,
+        amountNoa: walletAmount,
+        freeNoa: freeAmount,
+        totalNoa: amount.value,
         status: 'reserved',
         referenceType,
         referenceId,
@@ -467,8 +561,12 @@ function createNoaBillingService({ repository }) {
         );
       }
 
+      // Zero when the reservation was fully covered by the daily free allowance.
       const amount = decimal(String(reservation.amount), 'amountNoa', {
-        allowZero: false
+        allowZero: true
+      });
+      const freeAmount = decimal(String(reservation.free_amount ?? '0'), 'freeNoa', {
+        allowZero: true
       });
       const availableBefore = decimal(
         String(wallet.available_balance),
@@ -486,9 +584,11 @@ function createNoaBillingService({ repository }) {
         );
       }
 
-      const walletUpdated = targetStatus === 'captured'
-        ? await repository.captureWallet(wallet.wallet_id, amount.value, connection)
-        : await repository.releaseWallet(wallet.wallet_id, amount.value, connection);
+      const walletUpdated = amount.units === 0n
+        ? true
+        : targetStatus === 'captured'
+          ? await repository.captureWallet(wallet.wallet_id, amount.value, connection)
+          : await repository.releaseWallet(wallet.wallet_id, amount.value, connection);
       if (!walletUpdated) {
         throw noaError(
           'NOA_LEDGER_INVARIANT_VIOLATION',
@@ -506,6 +606,17 @@ function createNoaBillingService({ repository }) {
       );
       if (!transitioned) {
         throw noaError('NOA_RESERVATION_RACE', 'وضعیت رزرو همزمان تغییر کرده است.', 409);
+      }
+
+      // A failed or expired operation gives its free allowance back to the day
+      // it was taken from. Captured operations keep it spent.
+      if (targetStatus === 'released' && freeAmount.units > 0n && reservation.free_usage_date) {
+        await repository.refundDailyFreeUsed(
+          String(reservation.user_id),
+          String(reservation.free_usage_date),
+          freeAmount.value,
+          connection
+        );
       }
 
       const availableAfterUnits = targetStatus === 'released'
@@ -955,6 +1066,113 @@ function createNoaBillingService({ repository }) {
     });
   }
 
+  const freeSettingDto = (row) => (row ? {
+    value: decimal(String(row.decimal_value), 'dailyFreeSetting').value,
+    isActive: booleanFromDb(row.is_active),
+    version: Number(row.version),
+    updatedByAdminId: row.updated_by_admin_id || null,
+    updatedAt: row.updated_at || null
+  } : null);
+
+  // The signed-in user's view of today's free allowance.
+  async function getDailyFreeStatus(userIdInput, options = {}) {
+    const userId = requireText(
+      typeof userIdInput === 'object' ? userIdInput?.userId : userIdInput,
+      'userId'
+    );
+    const { dailyUnits, capUnits } = await readFreeLimits(options.connection);
+    const date = freeUsageDate();
+    const used = await repository.readDailyFreeUsed(userId, date, { connection: options.connection });
+    const userUsed = decimal(used.userUsed, 'userUsed').units;
+    const globalUsed = decimal(used.globalUsed, 'globalUsed').units;
+    const enabled = dailyUnits > 0n && capUnits > 0n;
+    const userRemaining = dailyUnits > userUsed ? dailyUnits - userUsed : 0n;
+    const globalRemaining = capUnits > globalUsed ? capUnits - globalUsed : 0n;
+    const remaining = !enabled ? 0n : (userRemaining < globalRemaining ? userRemaining : globalRemaining);
+    return {
+      enabled,
+      date,
+      dailyNoa: formatFixed(dailyUnits, NOA_SCALE),
+      usedNoa: formatFixed(userUsed > dailyUnits ? dailyUnits : userUsed, NOA_SCALE),
+      remainingNoa: formatFixed(remaining, NOA_SCALE),
+      globalCapReached: enabled && globalRemaining === 0n,
+      eligibleActions: [...NOA_FREE_ELIGIBLE_ACTIONS],
+      resetsAt: nextFreeResetAt()
+    };
+  }
+
+  // The admin view: both editable settings plus today's global consumption.
+  async function getDailyFreeConfig(options = {}) {
+    const { dailyRow, capRow } = await readFreeLimits(options.connection);
+    const date = freeUsageDate();
+    const used = await repository.readDailyFreeUsed('', date, { connection: options.connection });
+    return {
+      date,
+      resetsAt: nextFreeResetAt(),
+      timezone: NOA_FREE_TIMEZONE,
+      eligibleActions: [...NOA_FREE_ELIGIBLE_ACTIONS],
+      maxNoa: decimal(DAILY_FREE_MAX_NOA, 'maxNoa').value,
+      dailyFree: freeSettingDto(dailyRow),
+      globalCap: freeSettingDto(capRow),
+      globalUsedTodayNoa: decimal(used.globalUsed, 'globalUsed').value
+    };
+  }
+
+  async function updateDailyFreeConfig(input) {
+    const adminId = requireText(input?.adminId, 'adminId');
+    const max = decimal(DAILY_FREE_MAX_NOA, 'maxNoa');
+    const changes = [];
+    if (input?.dailyFreeNoa !== undefined) {
+      changes.push({
+        key: NOA_SETTING_KEYS.DAILY_FREE_NOA,
+        value: decimal(input.dailyFreeNoa, 'dailyFreeNoa'),
+        expectedVersion: parseExpectedVersion(input.expectedVersion)
+      });
+    }
+    if (input?.globalCapNoa !== undefined) {
+      changes.push({
+        key: NOA_SETTING_KEYS.DAILY_FREE_GLOBAL_CAP_NOA,
+        value: decimal(input.globalCapNoa, 'globalCapNoa'),
+        expectedVersion: parseExpectedVersion(input.expectedGlobalCapVersion)
+      });
+    }
+    if (changes.length === 0) {
+      throw noaError('NOA_DAILY_FREE_NOTHING_TO_UPDATE', 'مقداری برای ذخیره ارسال نشده است.', 400);
+    }
+    for (const change of changes) {
+      if (change.value.units > max.units) {
+        throw noaError('NOA_DAILY_FREE_OUT_OF_RANGE', `مقدار نباید بیشتر از ${max.value} باشد.`, 400);
+      }
+    }
+
+    return repository.inTransaction(input?.connection, async (connection) => {
+      for (const change of changes) {
+        const current = await repository.getSetting(change.key, { connection, forUpdate: true });
+        if (!current || !booleanFromDb(current.is_active)) {
+          throw noaError('NOA_DAILY_FREE_SETTING_UNAVAILABLE', 'تنظیم سهمیه رایگان فعال پیدا نشد.', 503);
+        }
+        if (change.expectedVersion !== null && Number(current.version) !== change.expectedVersion) {
+          throw noaError(
+            'NOA_VERSION_CONFLICT',
+            'تنظیم توسط مدیر دیگری تغییر کرده است؛ صفحه را تازه کنید.',
+            409,
+            { currentVersion: Number(current.version) }
+          );
+        }
+        const updated = await repository.updateSetting({
+          settingKey: change.key,
+          decimalValue: change.value.value,
+          adminId,
+          currentVersion: Number(current.version)
+        }, connection);
+        if (!updated) {
+          throw noaError('NOA_VERSION_CONFLICT', 'تنظیم همزمان تغییر کرده است.', 409);
+        }
+      }
+      return getDailyFreeConfig({ connection });
+    });
+  }
+
   async function takeUserNotifications(userIdInput, options = {}) {
     const userId = requireText(userIdInput, 'userId');
     return repository.inTransaction(options.connection, async (connection) => {
@@ -1031,12 +1249,15 @@ function createNoaBillingService({ repository }) {
     credit,
     getBalance,
     getConfig,
+    getDailyFreeConfig,
+    getDailyFreeStatus,
     listTransactions,
     quote,
     release,
     releaseExpiredReservations,
     reserve,
     takeUserNotifications,
+    updateDailyFreeConfig,
     updatePricing,
     updateTomanRate,
     updateBankTransferAccount
@@ -1045,6 +1266,8 @@ function createNoaBillingService({ repository }) {
 
 module.exports = {
   createNoaBillingService,
+  freeUsageDate,
+  nextFreeResetAt,
   normalizeQuantity,
   pricingDto,
   reservationDto,

@@ -109,7 +109,8 @@ function analyzeWalletLedger({ wallet, logs = [], reservations, reservedAmount }
       const reserveEntries = entries.filter((item) => item.row.entry_type === 'reserve');
       const captureEntries = entries.filter((item) => item.row.entry_type === 'capture');
       const releaseEntries = entries.filter((item) => item.row.entry_type === 'release');
-      let valid = value > 0n && reserveEntries.length === 1 && entries.every((item) => item.value === value)
+      // A reservation fully covered by the daily free allowance has amount 0.
+      let valid = value >= 0n && reserveEntries.length === 1 && entries.every((item) => item.value === value)
         && entries.length === reserveEntries.length + captureEntries.length + releaseEntries.length;
       valid = valid && reserveEntries.every((item) => item.delta === -value && item.reservedDelta === value)
         && captureEntries.every((item) => item.delta === 0n && item.reservedDelta === -value)

@@ -20,7 +20,8 @@ const wallet: NoaWallet = {
     fiatCurrency: 'TOMAN',
     tomanPerNoa: '10000.000000',
     version: '1'
-  }
+  },
+  dailyFree: null
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -49,6 +50,36 @@ describe('NoaWalletPanel', () => {
     );
 
     expect(screen.getByText('اعتبار رزروشده')).toBeInTheDocument();
+  });
+
+  it('shows the remaining daily free allowance only while the free tier is enabled', () => {
+    vi.mocked(fetch).mockResolvedValue(json({ items: [] }));
+    const props = {
+      walletLoading: false,
+      walletError: '',
+      onRefreshWallet: async () => wallet
+    };
+    const dailyFree = {
+      enabled: true,
+      dailyNoa: '0.600000',
+      usedNoa: '0.240000',
+      remainingNoa: '0.360000',
+      globalCapReached: false,
+      resetsAt: null
+    };
+    const { rerender } = render(<NoaWalletPanel {...props} wallet={wallet} />);
+    expect(screen.queryByText(/سهمیه رایگان امروز/)).not.toBeInTheDocument();
+
+    rerender(<NoaWalletPanel {...props} wallet={{ ...wallet, dailyFree }} />);
+    expect(screen.getByText(/سهمیه رایگان امروز/)).toBeInTheDocument();
+
+    rerender(
+      <NoaWalletPanel {...props} wallet={{ ...wallet, dailyFree: { ...dailyFree, globalCapReached: true, remainingNoa: '0.000000' } }} />
+    );
+    expect(screen.getByText(/برای همه کاربران تمام شده/)).toBeInTheDocument();
+
+    rerender(<NoaWalletPanel {...props} wallet={{ ...wallet, dailyFree: { ...dailyFree, enabled: false } }} />);
+    expect(screen.queryByText(/سهمیه رایگان امروز/)).not.toBeInTheDocument();
   });
 
   it('submits a manual receipt with only its image and never sends a transaction identifier', async () => {

@@ -20,6 +20,16 @@ export function normalizePositiveDecimal(value: string, fractionDigits = 6): str
   return canonical;
 }
 
+// Like normalizePositiveDecimal, but 0 is a valid value (e.g. "free tier off").
+export function normalizeNonNegativeDecimal(value: string, fractionDigits = 6): string | null {
+  const normalized = toAsciiDigits(value).trim();
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null;
+  const [wholeRaw, fractionRaw = ''] = normalized.split('.');
+  const whole = wholeRaw.replace(/^0+(?=\d)/, '') || '0';
+  const fraction = fractionRaw.slice(0, fractionDigits).replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}` : whole;
+}
+
 type DecimalParts = {
   integer: bigint;
   scale: number;

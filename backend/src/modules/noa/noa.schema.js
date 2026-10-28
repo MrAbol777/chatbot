@@ -186,6 +186,24 @@ const NOA_CORE_DDL = Object.freeze([
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `,
   `
+    CREATE TABLE IF NOT EXISTS app_noa_daily_free_usage (
+      user_id VARCHAR(191) NOT NULL,
+      usage_date DATE NOT NULL,
+      used_noa DECIMAL(24,6) NOT NULL DEFAULT 0,
+      updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+      PRIMARY KEY (user_id, usage_date),
+      CONSTRAINT chk_noa_daily_free_usage CHECK (used_noa >= 0)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `,
+  `
+    CREATE TABLE IF NOT EXISTS app_noa_daily_free_global (
+      usage_date DATE PRIMARY KEY,
+      used_noa DECIMAL(24,6) NOT NULL DEFAULT 0,
+      updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+      CONSTRAINT chk_noa_daily_free_global CHECK (used_noa >= 0)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `,
+  `
     CREATE TABLE IF NOT EXISTS app_noa_legacy_subscriptions_archive (
       archive_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
       source_hash BINARY(32) NOT NULL,
@@ -234,6 +252,21 @@ const NOA_SEED_DML = Object.freeze([
     INSERT IGNORE INTO app_noa_settings
       (setting_key, decimal_value, fiat_currency, is_active, version, created_at, updated_at)
     VALUES ('toman_per_noa', '10000.000000', 'TOMAN', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+  `
+]);
+
+// Seeded after ensureDailyFreeSchema relaxes the "> 0" setting constraint, so
+// an admin can later set either value to 0 to switch the free tier off.
+const NOA_DAILY_FREE_SEED_DML = Object.freeze([
+  `
+    INSERT IGNORE INTO app_noa_settings
+      (setting_key, decimal_value, fiat_currency, is_active, version, created_at, updated_at)
+    VALUES ('daily_free_noa', '0.600000', 'NOA', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+  `,
+  `
+    INSERT IGNORE INTO app_noa_settings
+      (setting_key, decimal_value, fiat_currency, is_active, version, created_at, updated_at)
+    VALUES ('daily_free_global_cap_noa', '600.000000', 'NOA', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
   `
 ]);
 
@@ -344,6 +377,39 @@ async function ensureNoticeLogAmount(db) {
   );
 }
 
+// Reservation `amount` is the wallet-charged part. The daily free part lives in
+// `free_amount`, so the wallet ledger invariants keep working unchanged and a
+// fully free reservation simply has amount = 0.
+async function ensureDailyFreeSchema(db) {
+  if (!(await columnInfo(db, 'app_noa_reservations', 'free_amount'))) {
+    await db.query(
+      'ALTER TABLE app_noa_reservations ADD COLUMN free_amount DECIMAL(24,6) NOT NULL DEFAULT 0'
+    );
+  }
+  if (!(await columnInfo(db, 'app_noa_reservations', 'free_usage_date'))) {
+    await db.query('ALTER TABLE app_noa_reservations ADD COLUMN free_usage_date DATE NULL');
+  }
+  if (await constraintExists(db, 'app_noa_reservations', 'chk_noa_reservation_amount')) {
+    await db.query('ALTER TABLE app_noa_reservations DROP CONSTRAINT chk_noa_reservation_amount');
+  }
+  if (!(await constraintExists(db, 'app_noa_reservations', 'chk_noa_reservation_amount_nonneg'))) {
+    await db.query(
+      'ALTER TABLE app_noa_reservations ADD CONSTRAINT chk_noa_reservation_amount_nonneg CHECK (amount >= 0 AND free_amount >= 0)'
+    );
+  }
+  if (await constraintExists(db, 'app_noa_settings', 'chk_noa_setting_value')) {
+    await db.query('ALTER TABLE app_noa_settings DROP CONSTRAINT chk_noa_setting_value');
+  }
+  if (!(await constraintExists(db, 'app_noa_settings', 'chk_noa_setting_value_nonneg'))) {
+    await db.query(
+      'ALTER TABLE app_noa_settings ADD CONSTRAINT chk_noa_setting_value_nonneg CHECK (decimal_value >= 0)'
+    );
+  }
+  for (const statement of NOA_DAILY_FREE_SEED_DML) {
+    await db.query(statement);
+  }
+}
+
 const LEGACY_RUNTIME_TABLES = Object.freeze([
   'app_plans',
   'app_plan_daily_usage',
@@ -370,6 +436,7 @@ async function ensureNoaSchema(db) {
   await ensureImageOnlyReceiptSubmission(db);
   await ensureNegativeAdminBalances(db);
   await ensureNoticeLogAmount(db);
+  await ensureDailyFreeSchema(db);
 
   await ensureIntegrationColumn(db, 'app_chat_turns');
   await ensureIntegrationColumn(db, 'image_generations');
@@ -380,7 +447,9 @@ module.exports = {
   LEGACY_RUNTIME_TABLES,
   NOA_CORE_DDL,
   NOA_SEED_DML,
+  NOA_DAILY_FREE_SEED_DML,
   archiveLegacyRuntimeTables,
+  ensureDailyFreeSchema,
   ensureImageOnlyReceiptSubmission,
   ensureNegativeAdminBalances,
   ensureNoaSchema

@@ -56,29 +56,27 @@ function createNoaUserRouter({
   if (authMiddleware) router.use(authMiddleware);
   router.use(requireAuthenticatedUser);
 
-  router.get('/wallet', async (req, res) => {
+  async function sendWallet(req, res) {
     try {
-      const [wallet, config] = await Promise.all([
+      const [wallet, config, dailyFree] = await Promise.all([
         billingService.getBalance(req.user.id),
-        billingService.getConfig()
+        billingService.getConfig(),
+        typeof billingService.getDailyFreeStatus === 'function'
+          ? billingService.getDailyFreeStatus(req.user.id)
+          : null
       ]);
-      return res.json({ ...wallet, exchangeRate: config.exchangeRate, bankTransferAccount: config.bankTransferAccount });
+      return res.json({
+        ...wallet,
+        exchangeRate: config.exchangeRate,
+        bankTransferAccount: config.bankTransferAccount,
+        ...(dailyFree ? { dailyFree } : {})
+      });
     } catch (error) {
       return sendNoaError(res, error);
     }
-  });
-
-  router.get('/balance', async (req, res) => {
-    try {
-      const [wallet, config] = await Promise.all([
-        billingService.getBalance(req.user.id),
-        billingService.getConfig()
-      ]);
-      return res.json({ ...wallet, exchangeRate: config.exchangeRate, bankTransferAccount: config.bankTransferAccount });
-    } catch (error) {
-      return sendNoaError(res, error);
-    }
-  });
+  }
+  router.get('/wallet', sendWallet);
+  router.get('/balance', sendWallet);
 
   router.get('/transactions', async (req, res) => {
     try {

@@ -343,13 +343,13 @@ function createAiController({
     expiresAt: new Date(Date.now() + (30 * 60 * 1000))
   });
 
-  const captureChatNoa = (reservationId, metadata = {}) =>
+  const captureChatNoaUnchecked = (reservationId, metadata = {}) =>
     requireNoaBillingService().capture(reservationId, {
       actorType: 'user',
       metadata
     });
 
-  const releaseChatNoa = (reservationId, reason, metadata = {}) =>
+  const releaseChatNoaUnchecked = (reservationId, reason, metadata = {}) =>
     requireNoaBillingService().release(reservationId, {
       reason,
       actorType: 'system',
@@ -368,6 +368,33 @@ function createAiController({
     let streamPreflightTurnId = '';
     let streamPreflightAttemptId = '';
     let streamPreflightSettled = false;
+    let executionLeaseOwner = '';
+    let executionLeaseTurnId = '';
+    let executionHeartbeat = null;
+    let executionLeaseLost = false;
+    let executionAbort = null;
+    const leaseError = () => Object.assign(new Error('CHAT_EXECUTION_LEASE_LOST'), {
+      code: 'CHAT_EXECUTION_LEASE_LOST', statusCode: 409
+    });
+    const assertExecutionLease = async () => {
+      if (!executionLeaseOwner) return;
+      if (executionLeaseLost) throw leaseError();
+      const valid = await chatTurnsRepository.heartbeatExecutionLease(executionLeaseTurnId, executionLeaseOwner);
+      if (!valid) {
+        executionLeaseLost = true;
+        executionAbort?.abort();
+        throw leaseError();
+      }
+    };
+    const markChatTurn = async (input) => {
+      const result = await chatTurnsRepository.markTurn({ ...input, leaseOwner: executionLeaseOwner || undefined });
+      if (input.status !== 'streaming' && executionHeartbeat) clearInterval(executionHeartbeat);
+      return result;
+    };
+    const finishChatAttempt = (input) => chatTurnsRepository.finishAttempt({ ...input,
+      turnId: executionLeaseTurnId || input.turnId, leaseOwner: executionLeaseOwner || undefined });
+    const captureChatNoa = async (...args) => { await assertExecutionLease(); return captureChatNoaUnchecked(...args); };
+    const releaseChatNoa = async (...args) => { await assertExecutionLease(); return releaseChatNoaUnchecked(...args); };
 
     try {
       const { message, profile, history, conversationId, imageIds, clientMessageId, turnId, attemptId } = req.body || {};
@@ -533,6 +560,10 @@ function createAiController({
             replay: true
           });
         }
+        if (existingTurn?.status === 'needs_review') {
+          return res.status(409).json({ error: 'CHAT_RECOVERY_REVIEW_REQUIRED',
+            message: 'این درخواست پرداخت شده و نیاز به بررسی دارد؛ برای آن هزینهٔ تازه‌ای ثبت نمی‌شود.' });
+        }
         if (existingTurn?.status === 'streaming') {
           return res.status(409).json({
             error: 'TURN_IN_PROGRESS',
@@ -571,8 +602,26 @@ function createAiController({
           }
         }
 
+        if (typeof chatTurnsRepository.acquireExecutionLease === 'function') {
+          const owner = crypto.randomUUID();
+          if (!await chatTurnsRepository.acquireExecutionLease(operationTurnId, owner)) {
+            return res.status(409).json({ error: 'TURN_IN_PROGRESS', message: 'این پاسخ هنوز در حال بررسی یا تولید است.' });
+          }
+          executionLeaseOwner = owner;
+          executionLeaseTurnId = operationTurnId;
+          let heartbeatBusy = false;
+          executionHeartbeat = setInterval(() => {
+            if (heartbeatBusy) return;
+            heartbeatBusy = true;
+            assertExecutionLease().catch(() => {
+              executionLeaseLost = true;
+              executionAbort?.abort();
+            }).finally(() => { heartbeatBusy = false; });
+          }, 20_000);
+          executionHeartbeat.unref?.();
+        }
         if (wantsStream) {
-          await chatTurnsRepository.beginAttempt({ attemptId, turnId: operationTurnId });
+          await chatTurnsRepository.beginAttempt({ attemptId, turnId: operationTurnId, leaseOwner: executionLeaseOwner || undefined });
         }
 
         const billingOperationId = isTerminalRetry
@@ -597,17 +646,17 @@ function createAiController({
             throw error;
           }
           if (typeof chatTurnsRepository.setNoaReservation === 'function') {
-            await chatTurnsRepository.setNoaReservation(operationTurnId, reservation.reservationId);
+            await chatTurnsRepository.setNoaReservation(operationTurnId, reservation.reservationId, { leaseOwner: executionLeaseOwner || undefined });
           }
         } catch (billingError) {
           if (wantsStream) {
-            await chatTurnsRepository.finishAttempt({
+            await finishChatAttempt({
               attemptId,
               status: 'failed',
               errorCode: String(billingError?.code || 'NOA_RESERVE_FAILED')
             }).catch(() => undefined);
           }
-          await chatTurnsRepository.markTurn({
+          await markChatTurn({
             turnId: operationTurnId,
             status: 'failed',
             errorCode: String(billingError?.code || 'NOA_RESERVE_FAILED')
@@ -670,7 +719,7 @@ function createAiController({
         });
         if (wantsStream) {
           streamPreflightSettled = captured.status === 'captured';
-          await chatTurnsRepository.finishAttempt({
+          await finishChatAttempt({
             attemptId: preparedChatOperation.attemptId,
             status: 'completed'
           });
@@ -678,7 +727,7 @@ function createAiController({
           nonStreamOutputProduced = true;
           nonStreamCaptured = captured.status === 'captured';
         }
-        await chatTurnsRepository.markTurn({
+        await markChatTurn({
           turnId: preparedChatOperation.turnId,
           status: 'completed',
           reply: clarificationText,
@@ -761,7 +810,7 @@ function createAiController({
         chatTurnsRepository &&
         typeof chatTurnsRepository.setIntent === 'function'
       ) {
-        await chatTurnsRepository.setIntent(preparedChatOperation.turnId, intentResult.intent);
+        await chatTurnsRepository.setIntent(preparedChatOperation.turnId, intentResult.intent, { leaseOwner: executionLeaseOwner || undefined });
       }
 
       if (intentResult.intent === 'image_generation' || intentResult.intent === 'image_edit') {
@@ -787,14 +836,14 @@ function createAiController({
             { turnId: preparedChatOperation.turnId }
           ).catch(() => undefined);
           if (wantsStream && preparedChatOperation.attemptId) {
-            await chatTurnsRepository.finishAttempt({
+            await finishChatAttempt({
               attemptId: preparedChatOperation.attemptId,
               status: 'cancelled',
               errorCode: 'VIDEO_FINAL_ACTION_ROUTE_REQUIRED'
             }).catch(() => undefined);
             streamPreflightSettled = true;
           }
-          await chatTurnsRepository.markTurn({
+          await markChatTurn({
             turnId: preparedChatOperation.turnId,
             status: 'cancelled',
             errorCode: 'VIDEO_FINAL_ACTION_ROUTE_REQUIRED'
@@ -859,6 +908,8 @@ function createAiController({
           streamPreflightSettled = streamCaptured;
         };
         const providerAbort = new AbortController();
+        executionAbort = providerAbort;
+        if (executionLeaseLost) throw leaseError();
         const abortOnDisconnect = () => {
           if (!res.writableEnded) providerAbort.abort();
         };
@@ -970,14 +1021,14 @@ function createAiController({
             emptyError.code = 'EMPTY_UPSTREAM_REPLY';
             throw emptyError;
           }
-          await chatTurnsRepository.markTurn({
+          await markChatTurn({
             turnId,
             status: 'completed',
             reply: streamResult.reply,
             model: streamResult.model,
             tokenUsage: streamResult.tokenUsage
           });
-          await chatTurnsRepository.finishAttempt({ attemptId, status: 'completed' });
+          await finishChatAttempt({ attemptId, status: 'completed' });
           writeStreamEvent(res, {
             type: 'done',
             status: 'completed',
@@ -990,6 +1041,14 @@ function createAiController({
           });
           return res.end();
         } catch (streamError) {
+          if (executionLeaseLost || streamError?.code === 'CHAT_EXECUTION_LEASE_LOST') {
+            if (!res.destroyed && !res.writableEnded) {
+              writeStreamEvent(res, { type: 'error', turnId, attemptId, error: 'CHAT_EXECUTION_LEASE_LOST',
+                message: 'وضعیت این درخواست در حال بازیابی است؛ صفحه را تازه‌سازی کن.', retryable: false });
+              res.end();
+            }
+            return;
+          }
           const cancelled = providerAbort.signal.aborted || streamError?.name === 'AbortError' || streamError?.code === 'PROVIDER_REQUEST_ABORTED';
           const status = cancelled ? 'cancelled' : 'failed';
           const errorCode = cancelled ? 'CANCELLED' : String(streamError?.code || 'STREAM_FAILED');
@@ -1040,8 +1099,8 @@ function createAiController({
               })
             ).catch(() => undefined);
           }
-          await chatTurnsRepository.finishAttempt({ attemptId, status, errorCode }).catch(() => undefined);
-          await chatTurnsRepository.markTurn({ turnId, status, errorCode }).catch(() => undefined);
+          await finishChatAttempt({ attemptId, status, errorCode }).catch(() => undefined);
+          await markChatTurn({ turnId, status, errorCode }).catch(() => undefined);
           if (!res.destroyed && !res.writableEnded) {
             writeStreamEvent(res, {
               type: status === 'cancelled' ? 'cancelled' : 'error',
@@ -1127,7 +1186,7 @@ function createAiController({
             }
           });
 
-          await chatTurnsRepository.markTurn({
+          await markChatTurn({
             turnId: nonStreamTurnId,
             status: 'completed',
             reply: finalAssistantText,
@@ -1173,7 +1232,7 @@ function createAiController({
               errorCode: visionError?.code || 'VISION_ANALYZE_FAILED'
             }).catch(() => undefined);
           }
-          await chatTurnsRepository.markTurn({
+          await markChatTurn({
             turnId: nonStreamTurnId,
             status: 'failed',
             errorCode: visionError?.code || 'VISION_ANALYZE_FAILED'
@@ -1212,7 +1271,7 @@ function createAiController({
         intent: 'chat'
       });
       nonStreamCaptured = captured.status === 'captured';
-      await chatTurnsRepository.markTurn({
+      await markChatTurn({
         turnId: nonStreamTurnId,
         status: 'completed',
         reply: result?.reply || '',
@@ -1226,6 +1285,13 @@ function createAiController({
         intentRouter: intentResult.metadata || null
       });
     } catch (error) {
+      if (executionLeaseLost || error?.code === 'CHAT_EXECUTION_LEASE_LOST') {
+        if (!res.destroyed && !res.writableEnded) {
+          return res.status(409).json({ error: 'CHAT_EXECUTION_LEASE_LOST',
+            message: 'وضعیت این درخواست در حال بازیابی است؛ صفحه را تازه‌سازی کن.' });
+        }
+        return;
+      }
       if (streamPreflightReservation && !streamPreflightSettled) {
         await releaseChatNoa(streamPreflightReservation.reservationId, 'chat_preflight_failed', {
           turnId: streamPreflightTurnId,
@@ -1242,12 +1308,12 @@ function createAiController({
           ).catch(() => undefined);
         });
         if (chatTurnsRepository) {
-          await chatTurnsRepository.finishAttempt({
+          await finishChatAttempt({
             attemptId: streamPreflightAttemptId,
             status: 'failed',
             errorCode: String(error?.code || 'CHAT_PREFLIGHT_FAILED')
           }).catch(() => undefined);
-          await chatTurnsRepository.markTurn({
+          await markChatTurn({
             turnId: streamPreflightTurnId,
             status: 'failed',
             errorCode: String(error?.code || 'CHAT_PREFLIGHT_FAILED')
@@ -1284,7 +1350,7 @@ function createAiController({
           });
         }
         if (nonStreamTurnId && chatTurnsRepository) {
-          await chatTurnsRepository.markTurn({
+          await markChatTurn({
             turnId: nonStreamTurnId,
             status: 'failed',
             errorCode: String(error?.code || 'CHAT_FAILED')
@@ -1349,6 +1415,10 @@ function createAiController({
         details: error instanceof Error ? error.message : 'unknown_error'
       });
     } finally {
+      if (executionHeartbeat) clearInterval(executionHeartbeat);
+      if (executionLeaseOwner) {
+        await chatTurnsRepository.releaseExecutionLease(executionLeaseTurnId, executionLeaseOwner).catch(() => undefined);
+      }
       if (typeof releaseTurnLock === 'function') {
         releaseTurnLock();
       }

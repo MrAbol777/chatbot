@@ -30,6 +30,7 @@ const { createAnimationVideoRuntime } = require('./modules/animation-maker/anima
 const { reconcileExpiredNoaOperations } = require('./modules/noa');
 const { ensureImageStudioDraftBudgetSchema } = require('./modules/ai/image-studio-draft-budget.schema');
 const { createImageStudioDraftBudgetRepository } = require('./modules/ai/image-studio-draft-budget.repository');
+const { ensureChatExecutionRecoverySchema } = require('./modules/noa/chat-execution-recovery.schema');
 
 const runtimeConfig = loadRuntimeConfig(process.env);
 const repositories = createRepositories();
@@ -66,6 +67,7 @@ async function startServer({ installSignalHandlers = true } = {}) {
 
   try {
     await repositories.db.init();
+    await ensureChatExecutionRecoverySchema(repositories.db);
     await ensureImageStudioDraftBudgetSchema(repositories.db);
     await conversationMemoryService.ensureMetadataTables();
     await conversationMemoryService.ensureStorageRoot();

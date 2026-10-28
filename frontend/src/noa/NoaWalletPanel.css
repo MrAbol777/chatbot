@@ -165,6 +165,17 @@
   margin: 0;
 }
 
+.noa-wallet__daily-free {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 9px 13px;
+  border: 1px solid color-mix(in srgb, var(--color-primary-fixed) 25%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-on-primary-fixed) 22%, transparent);
+  font-size: var(--font-size-sm);
+  font-weight: 650;
+}
+
 .noa-wallet__balance-meta.noa-wallet__balance-meta--single {
   grid-template-columns: minmax(132px, 1fr);
 }

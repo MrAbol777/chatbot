@@ -16,6 +16,15 @@ export type NoaBankTransferAccount = {
   updatedAt: string | null;
 };
 
+export type NoaDailyFree = {
+  enabled: boolean;
+  dailyNoa: string;
+  usedNoa: string;
+  remainingNoa: string;
+  globalCapReached: boolean;
+  resetsAt: string | null;
+};
+
 export type NoaWallet = {
   currency: 'NOA';
   availableBalance: string;
@@ -24,6 +33,22 @@ export type NoaWallet = {
   updatedAt: string | null;
   exchangeRate: NoaExchangeRate;
   bankTransferAccount: NoaBankTransferAccount | null;
+  dailyFree: NoaDailyFree | null;
+};
+
+export type AdminNoaDailyFreeSetting = {
+  value: string;
+  version: string;
+  updatedAt: string | null;
+  updatedByAdminId: string | null;
+};
+
+export type AdminNoaDailyFreeConfig = {
+  dailyFree: AdminNoaDailyFreeSetting;
+  globalCap: AdminNoaDailyFreeSetting;
+  globalUsedTodayNoa: string;
+  maxNoa: string;
+  resetsAt: string | null;
 };
 
 export type NoaReceipt = {

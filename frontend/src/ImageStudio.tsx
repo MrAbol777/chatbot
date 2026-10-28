@@ -122,6 +122,8 @@ export default function ImageStudio({
   const [selected, setSelected] = useState<GalleryImage | null>(null);
   const [progressItemKey, setProgressItemKey] = useState<{ id: string; source?: GalleryImage['source'] } | null>(null);
   const [editSource, setEditSource] = useState<GalleryImage | null>(null);
+  const [editSourceLoading, setEditSourceLoading] = useState(Boolean(savedSession.editSourceId));
+  const [editSourceRestoreFailed, setEditSourceRestoreFailed] = useState(false);
   const [error, setError] = useState('');
   const [galleryError, setGalleryError] = useState('');
   const [imagePriceNoa, setImagePriceNoa] = useState('');
@@ -243,8 +245,12 @@ export default function ImageStudio({
     if (matchingItem) {
       setEditSource(matchingItem);
       editSourceToRestoreRef.current = null;
+      setEditSourceLoading(false);
+      setEditSourceRestoreFailed(false);
     } else if (!loading) {
-      editSourceToRestoreRef.current = null;
+      setEditSourceLoading(false);
+      setEditSourceRestoreFailed(true);
+      setError('تصویر مبدا ویرایش پیدا نشد. یک تصویر مرجع انتخاب کن یا درخواست تازه‌ای شروع کن.');
     }
   }, [items, loading]);
   const generationPendingIds = useMemo(() => items.filter((x) => x.source !== 'image-to-image' && ['QUEUE', 'WAITING', 'RUNNING'].includes(x.status)).map((x) => x.id), [items]);
@@ -288,6 +294,10 @@ export default function ImageStudio({
   }, [selected]);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); const value = prompt.trim();
+    if (editSourceLoading || editSourceRestoreFailed) {
+      setError(editSourceLoading ? 'تصویر مبدا ویرایش هنوز در حال بارگذاری است.' : 'پیش از ویرایش، تصویر مرجع را دوباره انتخاب کن.');
+      return;
+    }
     if (referencesLoading || (handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length)) {
       setError('پیش از ساخت، تصویر مرجع را انتخاب کن.');
       return;
@@ -334,7 +344,23 @@ export default function ImageStudio({
     }
     finally { inFlight.current = false; setBusy(false); }
   };
-  const reuse = (item: GalleryImage, edit = false) => { setPrompt(edit ? '' : getUserFacingPrompt(item.originalPrompt)); setRatio(item.aspectRatio === '9:16' || item.aspectRatio === '16:9' ? item.aspectRatio : '1:1'); setEditSource(edit ? item : null); setSelected(null); setError(''); setTab('create'); };
+  const reuse = (item: GalleryImage, edit = false) => {
+    const failedEdit = item.status === 'ERROR' && item.operation === 'edit';
+    editSourceToRestoreRef.current = null;
+    setEditSourceLoading(false);
+    setEditSourceRestoreFailed(false);
+    setPrompt(edit && !failedEdit ? '' : getUserFacingPrompt(item.originalPrompt));
+    setRatio(item.aspectRatio === '9:16' || item.aspectRatio === '16:9' ? item.aspectRatio : '1:1');
+    // A failed edit's output is not a valid source for another paid edit.
+    setEditSource(edit && !failedEdit ? item : null);
+    setHandoff(failedEdit ? {
+      version: 1, prompt: getUserFacingPrompt(item.originalPrompt), mode: 'edit', referenceImageUrls: [], technical: false,
+      sourceConversationId: item.conversationId || '', sourceMessageId: ''
+    } : undefined);
+    setSelected(null);
+    setError(failedEdit ? 'برای درخواست تازهٔ ویرایش، تصویر مرجع را دوباره انتخاب کن.' : '');
+    setTab('create');
+  };
   const remove = async (item: GalleryImage) => { if (item.source === 'image-to-image') return; if (!confirm('این تصویر از گالری حذف شود؟')) return; try { await deleteGalleryImage(item.id); setItems((old) => old.filter((x) => x.id !== item.id)); setSelected(null); } catch (e) { setError(e instanceof Error ? e.message : 'حذف انجام نشد.'); } };
   const download = async (item: GalleryImage) => { if (!item.imageUrl) return; const url = await fetchProtectedImageBlobUrl(item.imageUrl); const a = document.createElement('a'); a.href = url; a.download = `danoa-${item.id}.jpg`; a.click(); if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 0); };
 

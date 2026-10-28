@@ -226,6 +226,13 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
             ) : null}
           </dl>
         ) : null}
+        {wallet?.dailyFree?.enabled ? (
+          <p className="noa-wallet__daily-free" aria-live="polite">
+            {wallet.dailyFree.globalCapReached
+              ? 'سهمیه رایگان امروز برای همه کاربران تمام شده است؛ فردا دوباره فعال می‌شود.'
+              : `سهمیه رایگان امروز: ${formatDecimalFa(wallet.dailyFree.remainingNoa)} از ${formatDecimalFa(wallet.dailyFree.dailyNoa)} نوآ باقی مانده است (برای گفتگو و تحلیل تصویر).`}
+          </p>
+        ) : null}
       </div>
 
       {feedback?.kind === 'success' && typeof document !== 'undefined' ? createPortal(

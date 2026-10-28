@@ -153,6 +153,38 @@ function createNoaAdminRouter({
   router.put('/settings/toman-per-noa', updateRate);
   router.patch('/settings/toman-per-noa', updateRate);
 
+  router.get('/daily-free', async (_req, res) => {
+    try {
+      return res.json(await billingService.getDailyFreeConfig());
+    } catch (error) {
+      return sendNoaError(res, error);
+    }
+  });
+
+  async function updateDailyFree(req, res) {
+    try {
+      const body = req.body || {};
+      const result = await billingService.updateDailyFreeConfig({
+        dailyFreeNoa: body.dailyFreeNoa === undefined ? undefined : decimalInput(body.dailyFreeNoa),
+        globalCapNoa: body.globalCapNoa === undefined ? undefined : decimalInput(body.globalCapNoa),
+        expectedVersion: body.expectedVersion,
+        expectedGlobalCapVersion: body.expectedGlobalCapVersion,
+        adminId: adminIdentity(req)
+      });
+      await audit(req, 'noa_daily_free_updated', 'daily_free', {
+        dailyFreeNoa: result.dailyFree?.value,
+        globalCapNoa: result.globalCap?.value,
+        dailyFreeVersion: result.dailyFree?.version,
+        globalCapVersion: result.globalCap?.version
+      });
+      return res.json(result);
+    } catch (error) {
+      return sendNoaError(res, error);
+    }
+  }
+  router.put('/daily-free', updateDailyFree);
+  router.patch('/daily-free', updateDailyFree);
+
   router.get('/bank-account', async (_req, res) => {
     try {
       const config = await billingService.getConfig();

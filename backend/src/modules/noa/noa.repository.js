@@ -163,7 +163,8 @@ function createNoaRepository(db) {
       `SELECT reservation_id, wallet_id, user_id, action_key, unit, quantity,
               unit_price_snapshot, pricing_version, amount, idempotency_key_hash,
               payload_hash, reference_type, reference_id, status, expires_at,
-              captured_at, released_at, release_reason, created_at, updated_at
+              captured_at, released_at, release_reason, created_at, updated_at,
+              free_amount, DATE_FORMAT(free_usage_date, '%Y-%m-%d') AS free_usage_date
          FROM app_noa_reservations
         WHERE wallet_id = ? AND idempotency_key_hash = ?
         LIMIT 1
@@ -189,7 +190,8 @@ function createNoaRepository(db) {
       `SELECT reservation_id, wallet_id, user_id, action_key, unit, quantity,
               unit_price_snapshot, pricing_version, amount, idempotency_key_hash,
               payload_hash, reference_type, reference_id, status, expires_at,
-              captured_at, released_at, release_reason, created_at, updated_at
+              captured_at, released_at, release_reason, created_at, updated_at,
+              free_amount, DATE_FORMAT(free_usage_date, '%Y-%m-%d') AS free_usage_date
          FROM app_noa_reservations
         WHERE reservation_id = ?
         LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
@@ -204,8 +206,8 @@ function createNoaRepository(db) {
         (reservation_id, wallet_id, user_id, action_key, unit, quantity,
          unit_price_snapshot, pricing_version, amount, idempotency_key_hash,
          payload_hash, reference_type, reference_id, status, expires_at,
-         created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?,
+         free_amount, free_usage_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?, ?,
                CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))`,
       [
         record.reservationId,
@@ -221,9 +223,83 @@ function createNoaRepository(db) {
         record.payloadHash,
         record.referenceType,
         record.referenceId,
-        record.expiresAt
+        record.expiresAt,
+        record.freeAmount || '0.000000',
+        record.freeUsageDate || null
       ]
     );
+  }
+
+  // Daily free allowance. Callers hold the wallet row lock first, then lock the
+  // user's row, then the global row, so lock order is identical for everyone.
+  async function lockDailyFreeUsed(userId, usageDate, connection) {
+    await connection.query(
+      'INSERT IGNORE INTO app_noa_daily_free_usage (user_id, usage_date, used_noa) VALUES (?, ?, 0)',
+      [userId, usageDate]
+    );
+    const [rows] = await connection.query(
+      'SELECT used_noa FROM app_noa_daily_free_usage WHERE user_id = ? AND usage_date = ? FOR UPDATE',
+      [userId, usageDate]
+    );
+    return rows[0] ? String(rows[0].used_noa) : '0.000000';
+  }
+
+  async function lockDailyFreeGlobalUsed(usageDate, connection) {
+    await connection.query(
+      'INSERT IGNORE INTO app_noa_daily_free_global (usage_date, used_noa) VALUES (?, 0)',
+      [usageDate]
+    );
+    const [rows] = await connection.query(
+      'SELECT used_noa FROM app_noa_daily_free_global WHERE usage_date = ? FOR UPDATE',
+      [usageDate]
+    );
+    return rows[0] ? String(rows[0].used_noa) : '0.000000';
+  }
+
+  async function addDailyFreeUsed(userId, usageDate, amount, connection) {
+    await connection.query(
+      `UPDATE app_noa_daily_free_usage
+          SET used_noa = used_noa + ?, updated_at = CURRENT_TIMESTAMP(6)
+        WHERE user_id = ? AND usage_date = ?`,
+      [amount, userId, usageDate]
+    );
+    await connection.query(
+      `UPDATE app_noa_daily_free_global
+          SET used_noa = used_noa + ?, updated_at = CURRENT_TIMESTAMP(6)
+        WHERE usage_date = ?`,
+      [amount, usageDate]
+    );
+  }
+
+  async function refundDailyFreeUsed(userId, usageDate, amount, connection) {
+    await connection.query(
+      `UPDATE app_noa_daily_free_usage
+          SET used_noa = GREATEST(used_noa - ?, 0), updated_at = CURRENT_TIMESTAMP(6)
+        WHERE user_id = ? AND usage_date = ?`,
+      [amount, userId, usageDate]
+    );
+    await connection.query(
+      `UPDATE app_noa_daily_free_global
+          SET used_noa = GREATEST(used_noa - ?, 0), updated_at = CURRENT_TIMESTAMP(6)
+        WHERE usage_date = ?`,
+      [amount, usageDate]
+    );
+  }
+
+  async function readDailyFreeUsed(userId, usageDate, { connection } = {}) {
+    const target = queryTarget(connection, db);
+    const [userRows] = await target.query(
+      'SELECT used_noa FROM app_noa_daily_free_usage WHERE user_id = ? AND usage_date = ?',
+      [userId, usageDate]
+    );
+    const [globalRows] = await target.query(
+      'SELECT used_noa FROM app_noa_daily_free_global WHERE usage_date = ?',
+      [usageDate]
+    );
+    return {
+      userUsed: userRows[0] ? String(userRows[0].used_noa) : '0.000000',
+      globalUsed: globalRows[0] ? String(globalRows[0].used_noa) : '0.000000'
+    };
   }
 
   async function reserveWallet(walletId, amount, connection) {
@@ -558,8 +634,13 @@ function createNoaRepository(db) {
     captureWallet,
     adjustAvailableWallet,
     claimUnreadUserNotifications,
+    addDailyFreeUsed,
     creditWallet,
     ensureWallet,
+    lockDailyFreeGlobalUsed,
+    lockDailyFreeUsed,
+    readDailyFreeUsed,
+    refundDailyFreeUsed,
     findLogByIdempotency,
     findReceiptBySubmitIdempotency,
     findReservationById,

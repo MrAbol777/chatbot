@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 
 const { createAiController } = require('../../ai/ai.controller');
 const { createImageGenerationController } = require('../../image-generation/image-generation.controller');
@@ -82,6 +83,66 @@ const createImageRuntimeSettingsResolver = () => ({
   }
 });
 
+const replayImageFixture = ({ rowOverrides = {}, appearAfterReserve = false } = {}) => {
+  const prompt = 'یک گربه فضانورد';
+  const payloadHash = crypto.createHash('sha256').update(JSON.stringify({
+    actionKey: 'image_generation', userId: 'user-1', operation: 'generate', prompt,
+    aspectRatio: '1:1', conversationId: null, parentImageId: null, imageInputs: []
+  })).digest('hex');
+  let reserved = false;
+  const calls = [];
+  const row = { id: 17, task_id: 'image-existing', status: 'COMPLETED', noa_reservation_id: 'reservation-existing',
+    deleted_at: null, request_payload_hash: payloadHash, ...rowOverrides };
+  const controller = createImageGenerationController({
+    imageGenerationService: {}, imageRuntimeSettingsResolver: createImageRuntimeSettingsResolver(),
+    db: { query: async (sql) => {
+      calls.push('lookup');
+      assert.match(sql, /SELECT id, task_id, status, noa_reservation_id/);
+      return [[...(!appearAfterReserve || reserved ? [row] : [])]];
+    } },
+    noaBillingService: { capture: async () => {}, release: async () => {}, reserve: async () => {
+      calls.push('reserve'); reserved = true;
+      return { replayed: true, status: 'captured', reservationId: 'reservation-existing' };
+    } },
+    taskScheduler: () => { throw new Error('Replay must never enqueue a provider operation'); },
+    inputOptimizerService: { optimizeInput: async () => { throw new Error('Replay must not invoke optimizer'); } }
+  });
+  return { calls, run: () => controller.createImageTask(
+    { user: { id: 'user-1' }, headers: {}, body: { aspectRatio: '1:1' } }, createJsonResponse(),
+    { prompt, idempotencyKey: 'image-operation-replay' }
+  ) };
+};
+
+test('completed image retry returns its original job without reserving or scheduling again', async () => {
+  const fixture = replayImageFixture();
+  const result = await fixture.run();
+  assert.equal(result.taskId, '17');
+  assert.equal(result.status, 'COMPLETED');
+  assert.equal(result.reused, true);
+  assert.deepEqual(fixture.calls, ['lookup']);
+});
+
+test('same image key with changed content is rejected before financial or provider work', async () => {
+  const fixture = replayImageFixture({ rowOverrides: { request_payload_hash: 'different' } });
+  await assert.rejects(fixture.run, { code: 'IMAGE_IDEMPOTENCY_CONFLICT', statusCode: 409 });
+  assert.deepEqual(fixture.calls, ['lookup']);
+});
+
+test('deleted and unverifiable legacy image keys are never silently reused', async () => {
+  const deleted = replayImageFixture({ rowOverrides: { deleted_at: new Date() } });
+  await assert.rejects(deleted.run, { code: 'IMAGE_REQUEST_DELETED' });
+  const legacy = replayImageFixture({ rowOverrides: { request_payload_hash: null } });
+  await assert.rejects(legacy.run, { code: 'IMAGE_IDEMPOTENCY_CONFLICT' });
+});
+
+test('concurrent loser rechecks the job after the reservation lock and never schedules a second image', async () => {
+  const fixture = replayImageFixture({ appearAfterReserve: true });
+  const result = await fixture.run();
+  assert.equal(result.taskId, '17');
+  assert.equal(result.reused, true);
+  assert.deepEqual(fixture.calls, ['lookup', 'reserve', 'lookup']);
+});
+
 test('chat rejects insufficient Noa before calling optimizer or intent router', async () => {
   const calls = [];
   const insufficient = Object.assign(new Error('NOA_INSUFFICIENT_FUNDS'), {
@@ -133,6 +194,47 @@ test('chat rejects insufficient Noa before calling optimizer or intent router', 
   assert.equal(res.statusCode, 402);
   assert.equal(res.payload.error, 'NOA_INSUFFICIENT_FUNDS');
   assert.deepEqual(calls, ['reserve']);
+});
+
+test('a paid chat awaiting review cannot start a new charge or provider attempt', async () => {
+  const calls = [];
+  const repository = createChatTurnRepository();
+  repository.getTurn = async () => ({ turn_id: 'turn-review-123', user_id: 'user-1',
+    user_message: 'سلام', conversation_id: 'conversation-1', status: 'needs_review' });
+  const controller = createAiController({
+    aiService: {}, errorsRepository: { logError: async () => {} },
+    usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
+    chatTurnsRepository: repository, conversationsRepository: {},
+    noaBillingService: { reserve: async () => calls.push('reserve'), capture: async () => {}, release: async () => {} },
+    jwt: { verify: () => ({ sub: 'user-1' }) }, jwtSecret: 'test-secret'
+  });
+  const response = createJsonResponse();
+  await controller.postChat({ headers: { authorization: 'Bearer valid' }, body: {
+    message: 'سلام', turnId: 'turn-review-123', attemptId: 'new-attempt-123', conversationId: 'conversation-1'
+  } }, response);
+  assert.equal(response.statusCode, 409);
+  assert.equal(response.payload.error, 'CHAT_RECOVERY_REVIEW_REQUIRED');
+  assert.deepEqual(calls, []);
+});
+
+test('a lost execution claim cannot reserve chat funds', async () => {
+  const calls = [];
+  const repository = createChatTurnRepository();
+  repository.acquireExecutionLease = async () => false;
+  const controller = createAiController({
+    aiService: {}, errorsRepository: { logError: async () => {} },
+    usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
+    chatTurnsRepository: repository, conversationsRepository: {},
+    noaBillingService: { reserve: async () => calls.push('reserve'), capture: async () => {}, release: async () => {} },
+    jwt: { verify: () => ({ sub: 'user-1' }) }, jwtSecret: 'test-secret'
+  });
+  const response = createJsonResponse();
+  await controller.postChat({ headers: { authorization: 'Bearer valid' }, body: {
+    message: 'سلام', turnId: 'turn-claim-123', conversationId: 'conversation-1'
+  } }, response);
+  assert.equal(response.statusCode, 409);
+  assert.equal(response.payload.error, 'TURN_IN_PROGRESS');
+  assert.deepEqual(calls, []);
 });
 
 test('unauthenticated chat is rejected before billing or any AI service is called', async () => {

@@ -10,16 +10,18 @@ import {
   fetchAdminNoaUserWallet,
   fetchAdminNoaBankTransferAccount,
   fetchAdminNoaConfig,
+  fetchAdminNoaDailyFree,
   fetchAdminNoaPricing,
   listAdminNoaReceipts,
   rejectAdminNoaReceipt,
   searchAdminNoaUsers,
   updateAdminNoaConfig,
   updateAdminNoaBankTransferAccount,
+  updateAdminNoaDailyFree,
   updateAdminNoaPricing
 } from '../../noa/noa.service';
-import { divideDecimal, formatDecimalFa, formatTomanFa, normalizePositiveDecimal, toAsciiDigits } from '../../noa/decimal';
-import type { AdminNoaUser, AdminNoaUserWallet, NoaBankTransferAccount, NoaExchangeRate, NoaPricingConfig, NoaReceipt, NoaReceiptStatus } from '../../noa/noa.types';
+import { divideDecimal, formatDecimalFa, formatTomanFa, normalizeNonNegativeDecimal, normalizePositiveDecimal, toAsciiDigits } from '../../noa/decimal';
+import type { AdminNoaDailyFreeConfig, AdminNoaUser, AdminNoaUserWallet, NoaBankTransferAccount, NoaExchangeRate, NoaPricingConfig, NoaReceipt, NoaReceiptStatus } from '../../noa/noa.types';
 import './NoaFinanceAdmin.css';
 
 type Feedback = { kind: 'success' | 'error'; text: string } | null;
@@ -91,6 +93,9 @@ function NoaFinanceAdmin() {
   const [pricing, setPricing] = useState<NoaPricingConfig[]>([]);
   const [rate, setRate] = useState<NoaExchangeRate | null>(null);
   const [rateInput, setRateInput] = useState('');
+  const [dailyFree, setDailyFree] = useState<AdminNoaDailyFreeConfig | null>(null);
+  const [dailyFreeInput, setDailyFreeInput] = useState('');
+  const [globalCapInput, setGlobalCapInput] = useState('');
   const [bankTransferAccount, setBankTransferAccount] = useState<NoaBankTransferAccount | null>(null);
   const [cardNumberInput, setCardNumberInput] = useState('');
   const [cardHolderNameInput, setCardHolderNameInput] = useState('');
@@ -117,15 +122,19 @@ function NoaFinanceAdmin() {
     setLoading(true);
     setFeedback(null);
     try {
-      const [nextPricing, nextRate, nextBankTransferAccount, nextReceipts] = await Promise.all([
+      const [nextPricing, nextRate, nextBankTransferAccount, nextReceipts, nextDailyFree] = await Promise.all([
         fetchAdminNoaPricing(),
         fetchAdminNoaConfig(),
         fetchAdminNoaBankTransferAccount(),
-        listAdminNoaReceipts(filter)
+        listAdminNoaReceipts(filter),
+        fetchAdminNoaDailyFree()
       ]);
       setPricing(nextPricing);
       setRate(nextRate);
       setRateInput(nextRate.tomanPerNoa);
+      setDailyFree(nextDailyFree);
+      setDailyFreeInput(nextDailyFree.dailyFree.value);
+      setGlobalCapInput(nextDailyFree.globalCap.value);
       setBankTransferAccount(nextBankTransferAccount);
       setCardNumberInput(nextBankTransferAccount?.cardNumber || '');
       setCardHolderNameInput(nextBankTransferAccount?.cardHolderName || '');
@@ -246,6 +255,35 @@ function NoaFinanceAdmin() {
       setFeedback({ kind: 'success', text: 'نرخ تبدیل تومان به نوآ ذخیره شد.' });
     } catch (cause) {
       setFeedback({ kind: 'error', text: cause instanceof Error ? cause.message : 'ذخیره نرخ تبدیل انجام نشد.' });
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const saveDailyFree = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!dailyFree) return;
+    const dailyFreeNoa = normalizeNonNegativeDecimal(dailyFreeInput, 6);
+    const globalCapNoa = normalizeNonNegativeDecimal(globalCapInput, 6);
+    if (dailyFreeNoa === null || globalCapNoa === null) {
+      setFeedback({ kind: 'error', text: 'سهمیه روزانه و سقف کل باید عددی معتبر (صفر یا بیشتر) باشند.' });
+      return;
+    }
+    setSavingKey('daily-free');
+    setFeedback(null);
+    try {
+      const saved = await updateAdminNoaDailyFree({
+        dailyFreeNoa,
+        globalCapNoa,
+        expectedVersion: dailyFree.dailyFree.version,
+        expectedGlobalCapVersion: dailyFree.globalCap.version
+      });
+      setDailyFree(saved);
+      setDailyFreeInput(saved.dailyFree.value);
+      setGlobalCapInput(saved.globalCap.value);
+      setFeedback({ kind: 'success', text: 'سهمیه رایگان روزانه ذخیره شد و از همین لحظه اعمال می‌شود.' });
+    } catch (cause) {
+      setFeedback({ kind: 'error', text: cause instanceof Error ? cause.message : 'ذخیره سهمیه رایگان انجام نشد.' });
     } finally {
       setSavingKey('');
     }
@@ -551,6 +589,53 @@ function NoaFinanceAdmin() {
           </label>
           <Button type="submit" loading={savingKey === 'wallet-adjustment'} disabled={savingKey === 'wallet-adjustment' || !selectedWallet}>
             ثبت تغییر موجودی
+          </Button>
+        </form>
+      </section>
+
+      <section className="noa-finance__section" aria-labelledby="noa-daily-free-title">
+        <div className="noa-finance__section-heading">
+          <div>
+            <h4 id="noa-daily-free-title">سهمیه رایگان روزانه</h4>
+            <p>
+              هر کاربر هر روز (از نیمه‌شب به وقت تهران) این مقدار نوآ را برای گفتگوی متنی و تحلیل تصویر رایگان دارد؛
+              باقی‌مانده به فردا منتقل نمی‌شود. مقدار صفر یعنی غیرفعال.
+            </p>
+          </div>
+        </div>
+        <form className="noa-bank-account-form" onSubmit={saveDailyFree}>
+          <label htmlFor="noa-daily-free">
+            <span>سهمیه رایگان هر کاربر در روز (نوآ)</span>
+            <input
+              id="noa-daily-free"
+              type="text"
+              inputMode="decimal"
+              value={dailyFreeInput}
+              onChange={(event) => setDailyFreeInput(toAsciiDigits(event.target.value).replace(/[^\d.]/g, ''))}
+              disabled={!dailyFree || savingKey === 'daily-free'}
+              aria-describedby="noa-daily-free-help"
+            />
+            <small id="noa-daily-free-help">
+              مثلاً با قیمت ۰٫۱۲ برای هر پیام، مقدار ۰٫۶ یعنی ۵ پیام رایگان در روز.
+            </small>
+          </label>
+          <label htmlFor="noa-daily-free-cap">
+            <span>سقف کل مصرف رایگان همه کاربران در روز (نوآ)</span>
+            <input
+              id="noa-daily-free-cap"
+              type="text"
+              inputMode="decimal"
+              value={globalCapInput}
+              onChange={(event) => setGlobalCapInput(toAsciiDigits(event.target.value).replace(/[^\d.]/g, ''))}
+              disabled={!dailyFree || savingKey === 'daily-free'}
+              aria-describedby="noa-daily-free-cap-help"
+            />
+            <small id="noa-daily-free-cap-help">
+              امروز مصرف شده: {formatDecimalFa(dailyFree?.globalUsedTodayNoa)} نوآ. با رسیدن به این سقف، سهمیه رایگان تا فردا برای همه بسته می‌شود.
+            </small>
+          </label>
+          <Button type="submit" disabled={!dailyFree || savingKey === 'daily-free'}>
+            {savingKey === 'daily-free' ? 'در حال ذخیره…' : 'ذخیره سهمیه'}
           </Button>
         </form>
       </section>
