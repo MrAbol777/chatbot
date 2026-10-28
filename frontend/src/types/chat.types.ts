@@ -1,4 +1,4 @@
-import { ChatMessage, UserProfile } from '../types';
+import { ChatMessage, UserProfile, ImageStudioHandoff } from '../types';
 import type { IconName } from '../components/Icon';
 
 export type RecordingAction = 'idle' | 'confirm' | 'cancel';
@@ -85,6 +85,7 @@ export type ChatImageIntentResponse = {
   reply?: string;
   conversationId?: string;
   imageStudioRedirect?: boolean;
+  imageStudioHandoff?: ImageStudioHandoff;
 };
 
 export type ChatStreamEvent = {

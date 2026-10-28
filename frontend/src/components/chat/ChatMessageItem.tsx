@@ -2,7 +2,7 @@ import React, { useState, useCallback } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Icon from '../Icon';
-import { ChatMessage } from '../../types';
+import { ChatMessage, ImageStudioHandoff } from '../../types';
 import { ImagePreviewState } from '../../types/chat.types';
 import { formatMessageTime, getDisplayContent } from '../../utils/chatMessages';
 import MessageImage from './MessageImage';
@@ -16,7 +16,7 @@ interface ChatMessageItemProps {
   renderBotAvatar: () => React.ReactNode;
   onRetryStreamMessage: (message: ChatMessage) => void;
   onFeedback: (message: ChatMessage, rating: 'up' | 'down' | null) => void;
-  onOpenStudio: () => void;
+  onOpenStudio: (handoff?: ImageStudioHandoff) => void;
   onOpenNoaWallet: () => void;
   onSendMessage: (text?: string) => void;
   onOpenImagePreview: (image: ImagePreviewState) => void;
@@ -182,9 +182,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             <button
               type="button"
               className="image-studio-redirect-btn"
-              onClick={onOpenStudio}
+              onClick={() => onOpenStudio(message.imageStudioHandoff)}
             >
-              رفتن به استودیوی تصویر
+              <Icon name="studio-image" size={18} aria-hidden="true" />
+              <span>باز کردن در استودیو تصویر</span>
+              <Icon name="chevron-left" size={16} aria-hidden="true" />
             </button>
           ) : null}
           {message.billingError?.kind === 'insufficient_balance' ? (

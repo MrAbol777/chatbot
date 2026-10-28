@@ -8,6 +8,7 @@ const {
 } = require('./intent.service');
 const { publicVisionErrorMessage } = require('../image-understanding/image-understanding.controller');
 const { NOA_ACTIONS } = require('../noa/noa.constants');
+const { createImageStudioHandoffService } = require('./image-studio-handoff.service');
 
 const STREAM_CONTENT_TYPE = 'application/x-ndjson';
 const STREAM_ID_PATTERN = /^[0-9a-zA-Z][0-9a-zA-Z._:-]{7,63}$/;
@@ -33,7 +34,8 @@ const isImageStudioRequest = (message, imageContext = {}) => {
     imageContext.hasPreviousUploadedImage ||
     imageContext.hasPreviousGeneratedImage
   );
-  return looksLikeImageCreateRequest(text) || looksLikeImageEditRequest(text, { hasImageContext, hasAttachedImage });
+  return looksLikeImageCreateRequest(text) || looksLikeImageEditRequest(text, { hasImageContext, hasAttachedImage }) ||
+    /(?:شماتیک|دیاگرام|نقشه\s*(?:مدار|سیم)).*(?:بساز|بکش|رسم|طراحی)/i.test(text);
 };
 const MAX_IMAGE_EDIT_INPUTS = 4;
 
@@ -257,6 +259,7 @@ function createAiController({
   jwtSecret,
   principalResolver
 }) {
+  const imageStudioHandoffService = createImageStudioHandoffService({ aiService, conversationsRepository });
   const getAuthenticatedUserId = async (req) => {
     if (principalResolver && typeof principalResolver.resolve === 'function') {
       const resolution = await principalResolver.resolve(req);
@@ -395,7 +398,9 @@ function createAiController({
         releaseTurnLock = await conversationMemoryWriterService.acquireTurnLock(String(conversationId).trim());
       }
 
-      const routeContext = getImageContextForRouting(imageIds, history);
+      const ownedMessages = conversationsRepository?.getConversationMessages
+        ? await conversationsRepository.getConversationMessages(authenticatedUserId, String(conversationId || '').trim() || 'default') : [];
+      const routeContext = getImageContextForRouting(imageIds, ownedMessages.length ? ownedMessages : history);
       if (
         authenticatedUserId &&
         conversationMemoryService &&
@@ -431,10 +436,26 @@ function createAiController({
         classify: null
       });
       const preliminaryIntent = normalizeIntentForChat(preliminaryIntentResult.intent);
+      const pendingStudioRequest = ownedMessages.at(-1)?.imageStudioClarification;
       const shouldRedirectToImageStudio =
         isImageStudioRequest(rawMessage, routeContext) ||
         preliminaryIntent === 'image_generation' ||
         preliminaryIntent === 'image_edit';
+      if (shouldRedirectToImageStudio || pendingStudioRequest) {
+        if (isUnsafeImagePrompt(rawMessage)) {
+          return res.json({ intent: 'chat', reply: getSafeAlternativeMessage(), conversationId, imageStudioRedirect: false });
+        }
+        const result = await imageStudioHandoffService.prepare({
+          userId: authenticatedUserId, conversationId, message: rawMessage,
+          clientMessageId: clientMessageId || turnId,
+          mode: pendingStudioRequest?.mode || (looksLikeImageEditRequest(rawMessage, {
+            hasImageContext: routeContext.hasCurrentImageAttachment || routeContext.hasPreviousUploadedImage || routeContext.hasPreviousGeneratedImage,
+            hasAttachedImage: routeContext.hasCurrentImageAttachment
+          }) ? 'edit' : 'generate'),
+          imageIds, requestId: res.locals.requestId, pendingRequest: pendingStudioRequest
+        });
+        if (!result.continueChat) return res.json(result);
+      }
       if (!shouldRedirectToImageStudio) {
         if (!chatTurnsRepository) {
           return res.status(500).json({
@@ -743,164 +764,18 @@ function createAiController({
       }
 
       if (intentResult.intent === 'image_generation' || intentResult.intent === 'image_edit') {
-        const trimmedMessage = typeof message === 'string' ? message.trim() : '';
-        const prompt = optimizedMessage.replace(/^\/imagine\s+/i, '').trim();
-        const isEdit = intentResult.intent === 'image_edit';
-        const finalActionOperationId = normalizeOperationId(turnId || clientMessageId);
-        if (!finalActionOperationId) {
-          return res.status(400).json({
-            error: 'IDEMPOTENCY_KEY_REQUIRED',
-            message: 'برای درخواست تصویر turnId یا clientMessageId لازم است.'
-          });
+        // Defense in depth: no router/fallback may execute an image job from chat.
+        if (preparedChatOperation?.reservation) {
+          await releaseChatNoa(preparedChatOperation.reservation.reservationId, 'routed_to_image_studio');
+          streamPreflightSettled = true;
+          nonStreamReservation = null;
         }
-        const requestedImageCount = new Set(
-          (Array.isArray(imageIds) ? imageIds : [])
-            .map((item) => (typeof item === 'string' ? item.trim() : ''))
-            .filter(Boolean)
-        ).size;
-        const persistFailure = async ({ userId, assistantText, errorCode }) => {
-          if (!userId || !aiService || typeof aiService.persistImageChatTurn !== 'function') return [];
-          return aiService.persistImageChatTurn({
-            userId,
-            conversationId,
-            userMessage: trimmedMessage || 'درخواست تصویر',
-            assistantText,
-            intent: intentResult.intent,
-            errorCode,
-            requestId: res.locals.requestId,
-            clientMessageId
-          });
-        };
-
-        if (isEdit && !(imageGenerationService && typeof imageGenerationService.supportsImageEdit === 'function' && imageGenerationService.supportsImageEdit())) {
-          const { userId } = await imageGenerationController.resolveUserContext(req, res);
-          const assistantText = 'ویرایش تصویر در این provider فعلاً پشتیبانی نمی‌شود؛ ساخت تصویر جدید فعال است.';
-          const messages = await persistFailure({ userId, assistantText, errorCode: 'IMAGE_EDIT_UNSUPPORTED' });
-          return res.json({
-            intent: 'image_edit',
-            status: 'ERROR',
-            unsupported: true,
-            assistantText,
-            messages,
-            intentRouter: intentResult.metadata || null
-          });
-        }
-
-        if (isEdit && requestedImageCount > MAX_IMAGE_EDIT_INPUTS) {
-          const { userId } = await imageGenerationController.resolveUserContext(req, res);
-          const assistantText = `برای هر ویرایش حداکثر ${MAX_IMAGE_EDIT_INPUTS} تصویر مرجع بفرست. تصویر اول، سوژه اصلی محسوب می‌شود.`;
-          const messages = await persistFailure({ userId, assistantText, errorCode: 'IMAGE_EDIT_TOO_MANY_INPUTS' });
-          return res.status(400).json({
-            intent: 'image_edit',
-            status: 'ERROR',
-            error: 'IMAGE_EDIT_TOO_MANY_INPUTS',
-            maxImages: MAX_IMAGE_EDIT_INPUTS,
-            assistantText,
-            messages,
-            intentRouter: intentResult.metadata || null
-          });
-        }
-
-        if (isUnsafeImagePrompt(prompt)) {
-          const { userId } = await imageGenerationController.resolveUserContext(req, res);
-          const assistantText = getSafeAlternativeMessage();
-          const messages = await persistFailure({ userId, assistantText, errorCode: 'UNSAFE_IMAGE_PROMPT' });
-          return res.json({
-            intent: intentResult.intent,
-            status: 'ERROR',
-            blocked: true,
-            assistantText,
-            messages,
-            intentRouter: intentResult.metadata || null
-          });
-        }
-
-        try {
-          const imageInput = isEdit
-            ? await getImageInputUrls(req, res, imageIds, history, imageGenerationController, uploadedImagesRepository)
-            : { urls: [], hasPrivateImage: false };
-          if (isEdit && imageInput.urls.length === 0) {
-            const { userId } = await imageGenerationController.resolveUserContext(req, res);
-            const assistantText = 'برای ویرایش، اول یک تصویر بفرست یا یک تصویر بساز تا روی همان تغییر بدهم.';
-            const messages = await persistFailure({
-              userId,
-              assistantText,
-              errorCode: imageInput.hasPrivateImage ? 'IMAGE_EDIT_REQUIRES_PUBLIC_URL' : 'IMAGE_EDIT_REQUIRES_IMAGE'
-            });
-            return res.json({
-              intent: intentResult.intent,
-              status: 'ERROR',
-              assistantText,
-              messages,
-              intentRouter: intentResult.metadata || null
-            });
-          }
-          const task = await imageGenerationController.createImageTask(req, res, {
-            prompt,
-            originalPrompt: trimmedMessage || rawMessage,
-            optimizerResult: optimizedInput,
-            enhancedPrompt: '',
-            imageInput: imageInput.urls,
-            conversationId,
-            idempotencyKey: `chat-image:${finalActionOperationId}`
-          });
-          const assistantText = 'باشه، دارم تصویرت رو می‌سازم...';
-          const messages = await aiService.persistImageChatTurn({
-            userId: task.userId,
-            conversationId,
-            userMessage: trimmedMessage || prompt,
-            assistantText,
-            taskId: task.taskId,
-            status: task.status,
-            intent: intentResult.intent,
-            requestId: res.locals.requestId,
-            clientMessageId
-          });
-
-          return res.status(202).json({
-            intent: intentResult.intent,
-            status: task.status,
-            assistantText,
-            taskId: task.taskId,
-            messages,
-            intentRouter: intentResult.metadata || null
-          });
-        } catch (imageError) {
-          const payload = imageError?.publicPayload || {};
-          const assistantText =
-            payload.message ||
-            (imageError?.code === 'NOA_INSUFFICIENT_FUNDS'
-              ? 'موجودی نوآ برای ساخت تصویر کافی نیست.'
-              : 'ساخت تصویر انجام نشد. مشکل از سرویس تصویر بود، نه درخواست تو. دوباره امتحان کن.');
-          const userId =
-            imageError?.userId ||
-            (await imageGenerationController.resolveUserContext(req, res).catch(() => ({ userId: '' }))).userId;
-          const messages = await persistFailure({
-            userId,
-            assistantText,
-            errorCode: payload.error || 'IMAGE_TASK_FAILED'
-          });
-
-          const billingDetails = String(payload.error || imageError?.code || '').startsWith('NOA_')
-            ? {
-                actionKey: payload.actionKey,
-                balanceNoa: payload.balanceNoa,
-                requiredNoa: payload.requiredNoa,
-                shortfallNoa: payload.shortfallNoa
-              }
-            : {};
-
-          return res.status(Number(imageError?.statusCode) || 500).json({
-            intent: intentResult.intent,
-            status: 'ERROR',
-            assistantText,
-            error: payload.error || imageError?.code || 'IMAGE_TASK_FAILED',
-            reason: payload.reason || null,
-            ...billingDetails,
-            messages,
-            intentRouter: intentResult.metadata || null
-          });
-        }
+        return res.json(await imageStudioHandoffService.prepare({
+          userId: authenticatedUserId, conversationId, message: rawMessage,
+          clientMessageId: clientMessageId || turnId,
+          mode: intentResult.intent === 'image_edit' ? 'edit' : 'generate',
+          imageIds, requestId: res.locals.requestId
+        }));
       }
 
       if (intentResult.intent === 'video_generation') {

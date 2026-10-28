@@ -5502,12 +5502,15 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
   margin-top: 10px;
   padding: 8px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.66);
+  border: 1px solid var(--chat-border);
   border-radius: 10px;
-  background: #ffffff;
-  color: #4f0cae;
+  background: var(--chat-surface);
+  color: var(--chat-text);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -5515,7 +5518,12 @@ select:focus-visible {
 
 .image-studio-redirect-btn:hover,
 .image-studio-redirect-btn:focus-visible {
-  background: #f3eaff;
+  background: var(--chat-hover);
+}
+
+.image-studio-redirect-btn:focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 3px;
 }
 
 /* End-to-end chat streaming */

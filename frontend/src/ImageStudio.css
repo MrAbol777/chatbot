@@ -1316,3 +1316,21 @@ body.studio-viewer-open .chat-studio-switcher {
 .studio-ideas { gap: 8px; }
 .studio-idea-chip, .studio-settings-accordion, .studio-reference-picker { box-shadow: none; }
 .studio-submit-dock { border-top: 1px solid var(--surface-border, var(--color-border)); background: transparent; }
+
+.studio-chat-draft {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  margin-block-end: 16px;
+  border: 1px solid var(--chat-border, var(--surface-border));
+  border-radius: 14px;
+  background: var(--chat-surface, var(--surface));
+  color: var(--chat-text, var(--text-primary));
+  overflow-wrap: anywhere;
+}
+.studio-chat-draft > svg { flex-shrink: 0; margin-top: 3px; }
+.studio-chat-draft strong { font-size: .9375rem; line-height: 1.6; }
+.studio-chat-draft p { margin: 6px 0 0; color: var(--chat-text-secondary, var(--text-secondary)); font-size: .875rem; font-weight: 400; line-height: 1.7; }
+.studio-chat-draft button { margin-top: 10px; min-height: 44px; border: 1px solid var(--chat-border); border-radius: 8px; padding: 8px 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.studio-chat-draft button:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 3px; }

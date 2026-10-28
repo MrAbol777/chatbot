@@ -13,6 +13,16 @@ export interface UserProfile {
   };
 }
 
+export interface ImageStudioHandoff {
+  version: 1;
+  prompt: string;
+  mode: 'generate' | 'edit';
+  referenceImageUrls: string[];
+  technical: boolean;
+  sourceConversationId: string;
+  sourceMessageId: string;
+}
+
 export interface ChatMessage {
   id?: string;
   role: 'user' | 'assistant';
@@ -30,6 +40,7 @@ export interface ChatMessage {
   feedback?: 'up' | 'down' | null;
   followups?: string[];
   imageStudioRedirect?: boolean;
+  imageStudioHandoff?: ImageStudioHandoff;
   billingError?: {
     kind: 'insufficient_balance';
     actionKey?: string;

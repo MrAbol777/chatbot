@@ -693,7 +693,7 @@ function createAiService({
       });
     }
 
-    const systemPrompt = await promptService.getSystemPrompt();
+    const systemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.`;
     const previousDocument =
       conversationMemoryService && typeof conversationMemoryService.readForConversation === 'function'
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
@@ -808,7 +808,7 @@ function createAiService({
 
     const executeTurn = async () => {
       const dbHistory = await conversationsRepository.getConversationMessages(userId, normalizedConversationId);
-      const systemPrompt = await promptService.getSystemPrompt();
+      const systemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.`;
       const previousDocument = conversationMemoryService?.readForConversation
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;

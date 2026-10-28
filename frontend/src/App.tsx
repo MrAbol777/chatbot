@@ -8,12 +8,10 @@ import './ChatShell.css';
 import './components/chat/ChatSidebar.css';
 import './ChatWorkspace.css';
 import { randomUuid } from './utils/randomId';
-import { ChatMessage, Conversation, UserProfile } from './types';
+import { ChatMessage, Conversation, UserProfile, ImageStudioHandoff } from './types';
+import { stageImageStudioDraft, clearImageStudioHandoff } from './services/imageStudioHandoff';
 import { PUBLIC_ASSETS } from './config/publicAssets';
-import {
-  getImageGenerationStatusForConversation,
-  startImageGeneration
-} from './services/imageGeneration';
+import { getImageGenerationStatusForConversation } from './services/imageGeneration';
 import { Button, Dialog, useNotification } from './design-system/components';
 import Icon from './components/Icon';
 import InsufficientBalanceDialog from './components/InsufficientBalanceDialog';
@@ -640,7 +638,7 @@ function ChatApp() {
  const [showImageGenModal, setShowImageGenModal] = useState(false);
  const [returnToChatAfterAuth, setReturnToChatAfterAuth] = useState(false);
  const [imageGenPrompt, setImageGenPrompt] = useState('');
- const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+ const isGeneratingImage = false;
  const [imageGenStatus, setImageGenStatus] = useState<string>('');
  const [imageGenError, setImageGenError] = useState<string>('');
  const [supportIssue, setSupportIssue] = useState<string | null>(null);
@@ -1143,6 +1141,25 @@ function ChatApp() {
 
   const openImageStudioFromStudio = () => {
     window.history.pushState({}, '', '/studio/image');
+    startTransition(() => {
+      setCurrentView('images');
+      setSidebarOpen(false);
+    });
+  };
+
+  const openImageStudioFromChat = (handoff?: ImageStudioHandoff) => {
+    try {
+      if (handoff) stageImageStudioDraft(handoff);
+      else clearImageStudioHandoff();
+    } catch {
+      notify.warning('انتقال درخواست انجام نشد. ذخیره‌سازی این مرورگر را بررسی کن و دوباره تلاش کن.');
+      return;
+    }
+    const routeId = getConversationIdFromPath(window.location.pathname) || activeConversationId;
+    const chatPath = routeId ? `/c/${encodeURIComponent(routeId)}` : '/chat';
+    writeSessionValue(getChatDraftKey(routeId), inputValue);
+    writeSessionValue(LAST_STUDIO_CHAT_PATH_KEY, chatPath);
+    window.history.pushState({ danaoStudioReturnPath: chatPath }, '', '/studio/image');
     startTransition(() => {
       setCurrentView('images');
       setSidebarOpen(false);
@@ -2675,6 +2692,7 @@ function ChatApp() {
         type: 'text',
         content: replyText,
         imageStudioRedirect: Boolean(data.imageStudioRedirect),
+        imageStudioHandoff: data.imageStudioHandoff,
         timestamp: new Date().toISOString()
       };
 
@@ -3131,74 +3149,15 @@ function ChatApp() {
 
  const handleGenerateImageSubmit = async () => {
    const prompt = imageGenPrompt.trim();
-   if (!prompt) {
-notify.error('لطفاً توضیح عکس را بنویس');
-      return;
-   }
    if (prompt.length < 8) {
-     setImageGenError('توضیح تصویر را کمی کامل‌تر بنویس تا نتیجه دقیق‌تر شود.');
+     setImageGenError('توضیح تصویر را کمی کامل‌تر بنویس.');
      return;
    }
-
-   setIsGeneratingImage(true);
-   setImageGenStatus('در حال ثبت درخواست ساخت تصویر...');
-   setImageGenError('');
+   openImageStudioFromChat({
+     version: 1, prompt, mode: 'generate', referenceImageUrls: [], technical: false,
+     sourceConversationId: activeConversationId || '', sourceMessageId: ''
+   });
    setShowImageGenModal(false);
-
-   try {
-     const currentConversation = await ensureConversationFromBackend();
-     const userMessage: ChatMessage = {
-       id: generateMessageId('user-image-prompt'),
-       role: 'user',
-       type: 'text',
-       intent: 'image_generation',
-       content: prompt,
-       timestamp: new Date().toISOString()
-     };
-
-     updateConversation(currentConversation.id, (item) => ({
-       ...item,
-       messages: dedupeChatMessages([...item.messages, userMessage]),
-       updatedAt: new Date().toISOString()
-     }));
-
-     const { taskId } = await startImageGeneration(prompt, { conversationId: currentConversation.id });
-     updateImageTaskMessage(currentConversation.id, taskId, {
-       type: 'image_loading',
-       intent: 'image_generation',
-       content: 'درخواست ساخت تصویر ثبت شد. در حال ساخت تصویر...',
-       status: 'QUEUE',
-       taskId
-     });
-     void pollImageTask(currentConversation.id, taskId, prompt);
-     setImageGenPrompt('');
-     notify.success('درخواست ساخت تصویر ثبت شد');
-   } catch (error) {
-     const message = error instanceof Error ? error.message : 'مشکلی در ساخت عکس پیش آمد.';
-     setImageGenError(message);
-     const currentConversation = await ensureConversationFromBackend();
-     updateConversation(currentConversation.id, (item) => ({
-       ...item,
-       messages: dedupeChatMessages([
-         ...item.messages,
-         {
-           id: generateMessageId('assistant-image-error'),
-           role: 'assistant',
-           type: 'image_error',
-           intent: 'image_generation',
-           content: message,
-           timestamp: new Date().toISOString(),
-           status: 'ERROR'
-         }
-       ]),
-       updatedAt: new Date().toISOString()
-     }));
-notify.error(message);
-    setSupportIssue(message);
-    } finally {
-      setIsGeneratingImage(false);
-     setImageGenStatus('');
-   }
  };
 
  const handleSaveProfileSettings = () => {
@@ -3757,7 +3716,7 @@ notify.error(message);
           {currentView === 'story' ? <StoryMakerPage onBack={returnToStudio} workspaceId={getStoryWorkspaceIdFromPath(currentPathname)} onOpenWorkspace={openStoryWorkspace} onOpenCharacterMaker={openCharacterMakerFromStory} /> : null}
           {currentView === 'characters' ? <CharacterMakerPage onBack={returnToStudio} onOpenStoryboard={openStoryboardMaker} /> : null}
           {currentView === 'storyboard' ? <StoryboardMakerPage onBack={returnToStudio} onOpenDirectVideo={openDirectSceneVideo} /> : null}
-          {currentView === 'images' ? <ImageStudio onBack={currentPathname === '/studio/image' ? returnToStudio : returnToChatFromStudio} backLabel={currentPathname === '/studio/image' ? 'بازگشت به استودیو' : 'بازگشت به چت'} onInsufficientBalance={setInsufficientBalance} /> : null}
+          {currentView === 'images' ? <ImageStudio onBack={window.history.state?.danaoStudioReturnPath ? returnToChatFromStudio : currentPathname === '/studio/image' ? returnToStudio : returnToChatFromStudio} backLabel={window.history.state?.danaoStudioReturnPath ? 'بازگشت به گفتگو' : currentPathname === '/studio/image' ? 'بازگشت به استودیو' : 'بازگشت به چت'} onInsufficientBalance={setInsufficientBalance} /> : null}
           {currentView === 'video' ? <VideoGenerationPage onBack={returnToStudio} onInsufficientBalance={setInsufficientBalance} /> : null}
           {currentView === 'direct-video' ? <DirectSceneVideoPage onBack={returnToStudio} /> : null}
         </Suspense>
@@ -4184,7 +4143,7 @@ notify.error(message);
                 renderBotAvatar={renderBotAvatar}
                 onRetryStreamMessage={(msg) => void handleRetryStreamMessage(msg)}
                 onFeedback={handleMessageFeedback}
-                onOpenStudio={openStudioFromChat}
+                onOpenStudio={openImageStudioFromChat}
                 onOpenNoaWallet={handleOpenNoaWallet}
                 onSendMessage={(val) => void handleSendMessage(val)}
                 onOpenImagePreview={setImagePreview}

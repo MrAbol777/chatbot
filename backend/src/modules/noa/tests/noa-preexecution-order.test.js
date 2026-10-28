@@ -171,7 +171,7 @@ test('unauthenticated chat is rejected before billing or any AI service is calle
   assert.deepEqual(calls, []);
 });
 
-test('chat image routing charges only the final image action path', async () => {
+test('chat image requests prepare a studio draft without executing or charging an image action', async () => {
   const calls = [];
   const controller = createAiController({
     aiService: {
@@ -184,7 +184,7 @@ test('chat image routing charges only the final image action path', async () => 
     errorsRepository: { logError: async () => undefined },
     usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
     chatTurnsRepository: createChatTurnRepository(),
-    conversationsRepository: {},
+    conversationsRepository: { getConversationMessages: async () => [], saveConversationMessages: async () => undefined },
     inputOptimizerService: {
       optimizeInput: async () => {
         calls.push('chat-optimizer');
@@ -229,9 +229,11 @@ test('chat image routing charges only the final image action path', async () => 
 
   await controller.postChat(req, res);
 
-  assert.equal(res.statusCode, 202);
-  assert.equal(res.payload.taskId, 'image-task-1');
-  assert.deepEqual(calls, ['image-task']);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.payload.taskId, undefined);
+  assert.equal(res.payload.imageStudioRedirect, true);
+  assert.equal(res.payload.imageStudioHandoff.prompt, req.body.message);
+  assert.deepEqual(calls, []);
 });
 
 test('image task reserves and claims idempotency before optimizer and refiner', async () => {

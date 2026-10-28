@@ -20,6 +20,21 @@ const renderMessage = (content: string) => render(
 );
 
 describe('chat markdown rendering', () => {
+  it('passes the message draft to Image Studio through a keyboard-accessible action', async () => {
+    const openStudio = vi.fn();
+    const handoff = { version: 1 as const, prompt: 'تصویر مدار سنسور خط', mode: 'generate' as const, referenceImageUrls: [], technical: true, sourceConversationId: 'robot', sourceMessageId: 'message' };
+    render(<ChatMessageItem
+      message={{ role: 'assistant', content: 'درخواست آماده است.', timestamp: '2026-10-28', imageStudioRedirect: true, imageStudioHandoff: handoff }}
+      index={0} isLastAssistant isSending={false} renderBotAvatar={() => null}
+      onRetryStreamMessage={vi.fn()} onFeedback={vi.fn()} onOpenStudio={openStudio}
+      onOpenNoaWallet={vi.fn()} onSendMessage={vi.fn()} onOpenImagePreview={vi.fn()}
+    />);
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'باز کردن در استودیو تصویر' });
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(openStudio).toHaveBeenCalledWith(handoff);
+  });
   it('keeps inline code in its paragraph and renders fenced code without nested pre elements', () => {
     const { container } = renderMessage('از `console.log` استفاده کن.\n\n```javascript\nconst answer = 42;\n```\n\n```\nplain code\n```');
 

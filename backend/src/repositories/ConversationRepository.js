@@ -43,6 +43,23 @@ const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
     type: type || (images && images.length > 0 ? 'image_result' : 'text'),
     content,
     timestamp,
+    ...(item.imageStudioRedirect === true ? { imageStudioRedirect: true } : {}),
+    ...(typeof item.imageStudioClarification?.request === 'string' ? { imageStudioClarification: {
+      request: item.imageStudioClarification.request.slice(0, 4000),
+      mode: item.imageStudioClarification.mode === 'edit' ? 'edit' : 'generate'
+    } } : {}),
+    ...(item.imageStudioHandoff?.version === 1 && typeof item.imageStudioHandoff.prompt === 'string' ? {
+      imageStudioHandoff: {
+        version: 1,
+        prompt: item.imageStudioHandoff.prompt.slice(0, 4000),
+        mode: item.imageStudioHandoff.mode === 'edit' ? 'edit' : 'generate',
+        referenceImageUrls: Array.isArray(item.imageStudioHandoff.referenceImageUrls)
+          ? item.imageStudioHandoff.referenceImageUrls.filter((url) => typeof url === 'string' && /^\/api\/(?:images\/(?:serve|result)|uploads\/images)\/[\w-]+$/.test(url)).slice(0, 4) : [],
+        technical: item.imageStudioHandoff.technical === true,
+        sourceConversationId: String(item.imageStudioHandoff.sourceConversationId || '').slice(0, 191),
+        sourceMessageId: String(item.imageStudioHandoff.sourceMessageId || '').slice(0, 191)
+      }
+    } : {}),
     ...(intent ? { intent } : {}),
     ...(taskId ? { taskId } : {}),
     ...(imageTaskId ? { imageTaskId } : {}),

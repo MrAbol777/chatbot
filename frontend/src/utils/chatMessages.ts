@@ -329,6 +329,8 @@ export const normalizeConversationFromServer = (item: {
         role: msg.role,
         type: msg.type,
         intent: msg.intent,
+        imageStudioRedirect: msg.imageStudioRedirect === true,
+        imageStudioHandoff: msg.imageStudioHandoff,
         content: msg.content,
         timestamp: msg.timestamp || updatedAt,
         taskId: msg.taskId,
