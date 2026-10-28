@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { acknowledgeImageStudioOperation, fingerprintImageStudioOperation, hashStudioBytes, IMAGE_STUDIO_OPERATIONS_KEY, prepareImageStudioOperation, readPendingImageStudioOperations } from './imageStudioOperation';
 
@@ -7,9 +6,15 @@ beforeEach(() => sessionStorage.clear());
 
 describe('durable studio operation identity', () => {
   it('hashes exact bytes correctly on HTTP contexts without SubtleCrypto', async () => {
-    for (const value of ['', 'abc', 'آزمایش تصویر', 'x'.repeat(100000)]) {
+    const vectors = [
+      ['', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'],
+      ['abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
+      ['آزمایش تصویر', 'd81d6ffa377420c7aeb45eb86e5c3b5e9b286098bda138cfeeaec5d0eac8d7d5'],
+      ['x'.repeat(100000), 'd69e68988157833272305aaf21f453c800346e8a3640db6578e260215542e5d4']
+    ];
+    for (const [value, expected] of vectors) {
       const bytes = new TextEncoder().encode(value);
-      expect(await hashStudioBytes(bytes)).toBe(createHash('sha256').update(bytes).digest('hex'));
+      expect(await hashStudioBytes(bytes)).toBe(expected);
     }
   });
 

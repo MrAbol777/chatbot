@@ -20,6 +20,24 @@ function createImageToImageRepository(db, { noaBillingService }) {
     async createWithReservation({ job, reservationInput }) {
       return inTransaction(async (connection) => {
         const reservation = await noaBillingService.reserve(reservationInput, { connection });
+        if (reservation.replayed) {
+          const [rows] = await connection.query(
+            'SELECT * FROM app_image_to_image_jobs WHERE user_id=? AND idempotency_key_hash=? LIMIT 1 FOR UPDATE',
+            [job.userId, job.idempotencyHash]
+          );
+          const existing = rows[0];
+          if (!existing || existing.payload_hash !== job.payloadHash) {
+            throw Object.assign(new Error('IMAGE_TO_IMAGE_RECOVERY_REQUIRED'), {
+              code: 'IMAGE_TO_IMAGE_RECOVERY_REQUIRED', statusCode: 409
+            });
+          }
+          return dto(existing);
+        }
+        if (reservation.status !== 'reserved') {
+          throw Object.assign(new Error('NOA_RESERVATION_NOT_EXECUTABLE'), {
+            code: 'NOA_RESERVATION_NOT_EXECUTABLE', statusCode: 409
+          });
+        }
         await connection.query(
           `INSERT INTO app_image_to_image_jobs
            (id,user_id,status,provider,model,prompt,user_prompt,compiled_prompt,compiled_prompt_hash,prompt_compiler_version,prompt_snapshot,aspect_ratio,sources,idempotency_key_hash,payload_hash,noa_reservation_id,expires_at,next_poll_at,created_at,updated_at)
