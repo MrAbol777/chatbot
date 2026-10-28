@@ -3347,7 +3347,7 @@ notify.error(message);
             <span className="sidebar-thread__title" dir="auto">{title}</span>
             {conversation.pinned ? (
               <span className="sidebar-thread__pin" title="سنجاق‌شده" aria-label="سنجاق‌شده">
-                <Icon name="pin" size={13} aria-hidden="true" />
+                <Icon name="pin" size={16} aria-hidden="true" />
               </span>
             ) : null}
           </button>
@@ -4255,7 +4255,7 @@ notify.error(message);
               { label: 'تصویر', title: 'ساخت تصویر', icon: 'studio-image', onClick: openImageStudioFromStudio },
               { label: 'ویدیو', title: 'ساخت ویدیو', icon: 'studio-video', onClick: openVideoStudio },
               { label: 'داستان', title: 'نوشتن داستان و سناریو', icon: 'story', onClick: openStoryMaker },
-              { label: 'شخصیت', title: 'شخصیت‌سازی', icon: 'family', onClick: openCharacterMaker }
+              { label: 'شخصیت', title: 'شخصیت‌سازی', icon: 'user', onClick: openCharacterMaker }
             ]}
             onOpenStarterIdeas={openStarterIdeas}
             starterIdeasOpen={starterIdeasOpen}

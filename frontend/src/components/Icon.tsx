@@ -24,6 +24,7 @@ export type IconName =
   | 'settings'
   | 'credit-card'
   | 'wallet'
+  | 'headset'
   | 'user'
   | 'clock'
   | 'lightbulb'
@@ -86,7 +87,7 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
     viewBox: '0 0 24 24' as string,
     fill: 'none' as string,
     stroke: 'currentColor' as string,
-    strokeWidth: '1.8' as string,
+    strokeWidth: '1.75' as string,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     width: size,
@@ -111,9 +112,8 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
 
     case 'arrow-up':
       return (
-        <svg {...commonProps} strokeWidth="2.2">
-          <path d="m5 12 7-7 7 7" />
-          <path d="M12 19V5" />
+        <svg {...commonProps}>
+          <path d="m6 11 6-6 6 6M12 19V5" />
         </svg>
       );
 
@@ -127,19 +127,19 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
       return <svg {...commonProps}><path d="M21 11.5c0 4.14-4.03 7.5-9 7.5a10.5 10.5 0 0 1-4.52-1L3 19l1.4-3.28A6.76 6.76 0 0 1 3 11.5C3 7.36 7.03 4 12 4s9 3.36 9 7.5z" /><path d="M8 11h.01M12 11h.01M16 11h.01" /></svg>;
 
     case 'grid':
-      return <svg {...commonProps}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h3v3h-3z" /></svg>;
+      return <svg {...commonProps}><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>;
 
     case 'sidebar':
       return <svg {...commonProps}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M15.5 4.5v15M7.5 8h4M7.5 12h4M7.5 16h4" /></svg>;
 
     case 'sidebar-open':
-      return <svg {...commonProps}><rect x="3" y="3" width="18" height="18" rx="2.5" /><path d="M15 3v18" /><path d="m8 9 3 3-3 3" /></svg>;
+      return <svg {...commonProps}><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15.5 4v16m-5-11-3 3 3 3" /></svg>;
 
     case 'sidebar-panel':
-      return <svg {...commonProps}><rect x="2.75" y="3.5" width="18.5" height="17" rx="2.5" /><path d="M15.5 3.5v17" /></svg>;
+      return <svg {...commonProps}><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15.5 4v16" /></svg>;
 
     case 'menu-two-line':
-      return <svg {...commonProps} strokeWidth="2.2"><path d="M4 8h16M4 16h11" /></svg>;
+      return <svg {...commonProps}><path d="M4 8h16M9 16h11" /></svg>;
 
     case 'send':
       return <svg {...commonProps}><path d="M4.3 11.3 19.5 4.7c.9-.4 1.8.5 1.4 1.4l-6.6 15.2a1 1 0 0 1-1.9-.2l-1-5.7-5.7-1a1 1 0 0 1-.2-1.9Z" /></svg>;
@@ -160,10 +160,9 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
 
     case 'mic':
       return (
-        <svg {...commonProps} strokeWidth="2">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-          <line x1="12" x2="12" y1="19" y2="22" />
+        <svg {...commonProps}>
+          <rect x="9" y="3" width="6" height="12" rx="3" />
+          <path d="M18 10v2a6 6 0 0 1-12 0v-2M12 18v3m-3 0h6" />
         </svg>
       );
 
@@ -171,10 +170,10 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
       return <svg {...commonProps}><rect x="7" y="7" width="10" height="10" rx="2" /></svg>;
 
     case 'search':
-      return <svg {...commonProps}><path d="M21 21l-5.2-5.2m1.7-4.55a6.25 6.25 0 1 1-12.5 0 6.25 6.25 0 0 1 12.5 0z" /></svg>;
+      return <svg {...commonProps}><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.2 15.2 5.3 5.3" /></svg>;
 
     case 'settings':
-      return <svg {...commonProps}><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.05.05a2 2 0 0 1-2.83 2.83l-.05-.05a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 0 1-4 0v-.07a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.05.05a2 2 0 0 1-2.83-2.83l.05-.05A1.7 1.7 0 0 0 4.6 15 1.7 1.7 0 0 0 3.04 14H3a2 2 0 0 1 0-4h.04A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.05-.05a2 2 0 0 1 2.83-2.83l.05.05A1.7 1.7 0 0 0 8.97 4.6 1.7 1.7 0 0 0 10 3.04V3a2 2 0 0 1 4 0v.04a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.05-.05a2 2 0 0 1 2.83 2.83l-.05.05A1.7 1.7 0 0 0 19.4 9c.23.63.81 1 1.56 1H21a2 2 0 0 1 0 4h-.04A1.7 1.7 0 0 0 19.4 15z" /></svg>;
+      return <svg {...commonProps}><path d="M10 3h4l.7 2.6L17 6.9l2.6-.7 2 3.5-1.9 2.3 1.9 2.3-2 3.5-2.6-.7-2.3 1.3L14 21h-4l-.7-2.6L7 17.1l-2.6.7-2-3.5L4.3 12 2.4 9.7l2-3.5 2.6.7 2.3-1.3L10 3Z" /><circle cx="12" cy="12" r="3" /></svg>;
 
     case 'credit-card':
       return <svg {...commonProps}><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3z" /></svg>;
@@ -182,17 +181,20 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
     case 'wallet':
       return (
         <svg {...commonProps}>
-          <path d="M19 7V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-2" />
-          <rect x="15" y="7" width="7" height="10" rx="2" />
-          <circle cx="18.5" cy="12" r="1" />
+          <path d="M19 7V5a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h13a2 2 0 0 1 2 2v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6" />
+          <path d="M21 12h-4a2 2 0 0 0 0 4h4" />
+          <circle cx="17" cy="14" r=".5" fill="currentColor" stroke="none" />
         </svg>
       );
+
+    case 'headset':
+      return <svg {...commonProps}><path d="M4 14v-3a8 8 0 0 1 16 0v6a4 4 0 0 1-4 4h-3" /><rect x="3" y="11" width="4" height="7" rx="2" /><rect x="17" y="11" width="4" height="7" rx="2" /></svg>;
 
     case 'user':
       return (
         <svg {...commonProps}>
-          <circle cx="12" cy="8" r="4" />
-          <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+          <circle cx="12" cy="7.5" r="3.5" />
+          <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
         </svg>
       );
 
@@ -207,7 +209,7 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
     case 'lightbulb':
       return (
         <svg {...commonProps}>
-          <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-5 11.9c.7.7 1 1.6 1 2.6V17h8v-.5c0-1 .3-1.9 1-2.6A7 7 0 0 0 12 2Z" />
+          <path d="M9 17v-1a3 3 0 0 0-1-2.2A6 6 0 1 1 16 13.8a3 3 0 0 0-1 2.2v1M9 18h6m-5 3h4" />
         </svg>
       );
 
@@ -238,7 +240,7 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
       return <svg {...commonProps}><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg>;
 
     case 'retry':
-      return <svg {...commonProps}><path d="M20 11a8 8 0 1 0-2.35 5.65M20 5v6h-6" /></svg>;
+      return <svg {...commonProps}><path d="M20 10a8 8 0 1 0-1.7 7M20 4v6h-6" /></svg>;
 
     case 'spinner':
       return <svg {...commonProps} strokeWidth="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" /></svg>;
@@ -277,7 +279,7 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
       return <svg {...commonProps}><path d="M5 5.7c0-1 .8-1.7 1.8-1.5 1.7.2 3.4.8 5.2 1.8v13.2c-1.8-1-3.5-1.6-5.2-1.8A1.6 1.6 0 0 1 5 15.8V5.7Z" /><path d="M19 5.7c0-1-.8-1.7-1.8-1.5-1.7.2-3.4.8-5.2 1.8v13.2c1.8-1 3.5-1.6 5.2-1.8a1.6 1.6 0 0 0 1.8-1.6V5.7Z" /><path d="M8 8.2h1.5M8 11h1.5M16 8.2h-1.5M16 11h-1.5" /></svg>;
 
     case 'story':
-      return <svg {...commonProps}><path d="M6 5.5h9.5A2.5 2.5 0 0 1 18 8v10.5H7.7A2.7 2.7 0 0 1 5 15.8V6.5c0-.6.4-1 1-1Z" /><path d="M8 9h6M8 12h7M8 15h4" /><path d="M18 8.2h.7c.7 0 1.3.6 1.3 1.3v7.2c0 1-.8 1.8-1.8 1.8H18" /></svg>;
+      return <svg {...commonProps}><path d="M12 6c-2-1.5-5-2-9-1v14c4-1 7-.5 9 1 2-1.5 5-2 9-1V5c-4-1-7-.5-9 1Zm0 0v14" /></svg>;
 
     case 'companion':
       return <svg {...commonProps}><path d="M12 20s-7-3.9-7-9.3A4 4 0 0 1 12 8a4 4 0 0 1 7 2.7C19 16.1 12 20 12 20Z" /><path d="M9 11.4c.6.7 1.5 1.1 3 1.1s2.4-.4 3-1.1" /></svg>;
@@ -319,28 +321,28 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
       return <svg {...commonProps}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 10.5V16M8 8h.1M12 16v-5.4M12 13.1c0-1.7 1-2.7 2.4-2.7 1.5 0 2.6 1 2.6 3V16" /></svg>;
 
     case 'studio-image':
-      return <svg {...commonProps}><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="m6.5 16 3.8-4 2.8 2.8 1.6-1.7 2.8 2.9M15.8 9h.01" /></svg>;
+      return <svg {...commonProps}><rect x="3" y="3.5" width="18" height="17" rx="3" /><circle cx="8" cy="8.5" r="1.25" /><path d="m3 16 4-4 5 5 4-4 5 5" /></svg>;
 
     case 'studio-video':
-      return <svg {...commonProps}><rect x="3.5" y="5" width="12.5" height="14" rx="3" /><path d="m16 10 4-2.2v8.4L16 14M8.5 9.2l4.2 2.8-4.2 2.8V9.2Z" /></svg>;
+      return <svg {...commonProps}><rect x="3" y="5" width="13" height="14" rx="3" /><path d="m16 10 5-3v10l-5-3" /></svg>;
 
     case 'new-chat':
-      return <svg {...commonProps}><path d="M13.5 5.5H6.75A2.75 2.75 0 0 0 4 8.25v9A2.75 2.75 0 0 0 6.75 20h9a2.75 2.75 0 0 0 2.75-2.75v-6.5" /><path d="m13 11 5.85-5.85a1.9 1.9 0 0 1 2.7 2.7L15.7 13.7 12 14.5z" /><path d="m17.5 6.35 2.15 2.15" /></svg>;
+      return <svg {...commonProps}><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5" /><path d="m11 10 6.5-6.5a2.1 2.1 0 0 1 3 3L14 13l-4 1 1-4Zm5-5 3 3" /></svg>;
 
     case 'gallery':
       return <svg {...commonProps}><path d="M4 5.75A1.75 1.75 0 0 1 5.75 4h12.5A1.75 1.75 0 0 1 20 5.75v12.5A1.75 1.75 0 0 1 18.25 20H5.75A1.75 1.75 0 0 1 4 18.25V5.75Z" /><path d="m7 16 3.2-3.2a1.2 1.2 0 0 1 1.7 0l1.45 1.45 1.25-1.25a1.2 1.2 0 0 1 1.7 0L18 14.7M15.5 8.5h.01" /></svg>;
 
     case 'more-horizontal':
-      return <svg {...commonProps} strokeWidth="2.5"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>;
+      return <svg {...commonProps} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.25" /><circle cx="12" cy="12" r="1.25" /><circle cx="19" cy="12" r="1.25" /></svg>;
 
     case 'pin':
-      return <svg {...commonProps} strokeWidth="1.6"><path d="M15.5 3H9a1 1 0 0 0-1 1v6.5L5.5 14v1h13.5v-1L16.5 10.5V4a1 1 0 0 0-1-1Z" /><path d="M10 3v7.5L7.5 14M14 3v7.5l2.5 3.5" /></svg>;
+      return <svg {...commonProps}><path d="M8 3h8m-7 0v7l-3 4v1h12v-1l-3-4V3M12 15v6" /></svg>;
 
     case 'edit':
       return <svg {...commonProps}><path d="M8 17.5 6.5 19l-1.5-.5.5-1.5L17 5.5a1.5 1.5 0 0 1 2 2L8 17.5Z" /><path d="M15.5 6.5 17.5 8.5" /></svg>;
 
     case 'delete':
-      return <svg {...commonProps}><path d="M5 6.5h14M8.5 6.5V5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v1.5M9.5 10v6a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-6" /></svg>;
+      return <svg {...commonProps}><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6" /></svg>;
 
     case 'heart':
       return <svg {...commonProps}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>;
@@ -361,25 +363,21 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
     case 'thumbs-up':
       return (
         <svg {...commonProps}>
-          <path d="M7 10v12" />
-          <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h3" />
+          <path d="M8 10V21H4V10h4Zm0 0 4-7a3 3 0 0 1 3 3v4h4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.6 21H8" />
         </svg>
       );
 
     case 'thumbs-down':
       return (
         <svg {...commonProps}>
-          <path d="M17 14V2" />
-          <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3" />
+          <path d="M16 14V3h4v11h-4Zm0 0-4 7a3 3 0 0 1-3-3v-4H5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6.4 3H16" />
         </svg>
       );
 
     case 'volume':
       return (
         <svg {...commonProps}>
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          <path d="m11 5-5 4H3v6h3l5 4V5Zm4 3a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
         </svg>
       );
 

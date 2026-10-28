@@ -294,6 +294,27 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsu
   transform: none !important;
 }
 
+/* Legacy attach/send rules resize and fill SVGs on phones. Keep the shared
+   outline geometry at its intended size inside the unchanged touch targets. */
+.chat-shell.view-chat.chat-workspace .danoa-composer-capsule :is(.chatgpt-plus-circle, .chatgpt-action-mic-btn) svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule .chatgpt-send-circle .action-icon svg {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  fill: none !important;
+  transform: none !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule .chatgpt-send-circle .action-icon.action-icon-stop svg {
+  fill: currentColor !important;
+}
+
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card .danoa-composer-capsule :is(.chatgpt-plus-circle, .chatgpt-action-mic-btn) {
   border-radius: var(--radius-md) !important;
   color: var(--chat-muted) !important;

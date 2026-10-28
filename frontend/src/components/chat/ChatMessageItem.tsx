@@ -54,7 +54,7 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
           className="chatgpt-codeblock__copy-btn"
           aria-label={copied ? 'کپی شد' : 'کپی کد'}
         >
-          <Icon name={copied ? 'check' : 'copy'} size={13} aria-hidden="true" />
+          <Icon name={copied ? 'check' : 'copy'} size={16} aria-hidden="true" />
           <span>{copied ? 'کپی شد' : 'کپی کد'}</span>
         </button>
       </div>
@@ -220,7 +220,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 title={copied ? 'کپی شد' : 'کپی متن'}
                 aria-label={copied ? 'کپی شد' : 'کپی متن'}
               >
-                <Icon name={copied ? 'check' : 'copy'} size={15} />
+                <Icon name={copied ? 'check' : 'copy'} size={18} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -230,7 +230,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 title="پاسخ مفید بود"
                 aria-label="پسندیدن پاسخ"
               >
-                <Icon name="thumbs-up" size={15} />
+                <Icon name="thumbs-up" size={18} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -240,7 +240,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 title="پاسخ مناسب نبود"
                 aria-label="نپسندیدن پاسخ"
               >
-                <Icon name="thumbs-down" size={15} />
+                <Icon name="thumbs-down" size={18} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -249,7 +249,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 title={isSpeaking ? 'توقف خواندن' : 'خواندن با صدا'}
                 aria-label={isSpeaking ? 'توقف خواندن' : 'خواندن با صدا'}
               >
-                <Icon name="volume" size={15} />
+                <Icon name="volume" size={18} aria-hidden="true" />
               </button>
               {isLastAssistant ? (
                 <button
@@ -260,7 +260,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   title="تولید مجدد پاسخ"
                   aria-label="تولید مجدد پاسخ"
                 >
-                  <Icon name="retry" size={15} />
+                  <Icon name="retry" size={18} aria-hidden="true" />
                 </button>
               ) : null}
             </div>

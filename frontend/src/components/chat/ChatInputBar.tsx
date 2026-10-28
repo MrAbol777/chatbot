@@ -237,7 +237,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                 aria-label={item.title}
                 disabled={isRecording}
               >
-                <Icon name={item.icon} size={16} aria-hidden="true" />
+                <Icon name={item.icon} size={18} aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
             ))}
@@ -249,7 +249,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
               aria-expanded={starterIdeasOpen}
               disabled={isRecording}
             >
-              <Icon name="lightbulb" size={16} aria-hidden="true" />
+              <Icon name="lightbulb" size={18} aria-hidden="true" />
               <span>ایده‌های شروع</span>
             </button>
           </nav>

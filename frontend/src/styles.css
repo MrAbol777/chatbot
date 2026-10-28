@@ -8379,15 +8379,6 @@ select:focus-visible {
   box-shadow: none;
 }
 
-.chat-shell.view-chat .attach-btn svg,
-.chat-shell.view-chat .mic-btn svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .chat-shell.view-chat .attach-btn:hover,
 .chat-shell.view-chat .mic-btn:hover {
   background: rgba(99, 14, 212, 0.08);

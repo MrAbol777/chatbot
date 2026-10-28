@@ -104,7 +104,7 @@ function StarterIdeasDialog({ open, onClose, onSelectIdea }: StarterIdeasDialogP
         </p>
 
         <label className="starter-ideas-dialog__search">
-          <Icon name="search" size={19} aria-hidden="true" />
+          <Icon name="search" size={20} aria-hidden="true" />
           <span className="visually-hidden">جست‌وجوی ایده‌ها</span>
           <input
             type="search"
@@ -126,7 +126,7 @@ function StarterIdeasDialog({ open, onClose, onSelectIdea }: StarterIdeasDialogP
               aria-pressed={activeCategory === category.id}
               onClick={() => setActiveCategory(category.id)}
             >
-              <Icon name={category.icon} size={15} aria-hidden="true" />
+              <Icon name={category.icon} size={18} aria-hidden="true" />
               {category.label}
             </button>
           ))}

@@ -137,7 +137,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               aria-expanded={sidebarOpen}
               aria-controls="chat-history-sidebar"
             >
-              <Icon name={isDesktopLayout ? 'sidebar' : 'x-close'} size={20} aria-hidden="true" />
+              <Icon name={isDesktopLayout ? 'sidebar-panel' : 'x-close'} size={20} aria-hidden="true" />
             </button>
           ) : null}
         </div>
@@ -238,7 +238,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           title={walletLabel}
           aria-label={walletLabel}
         >
-          <Icon name="credit-card" size={20} aria-hidden="true" />
+          <Icon name="wallet" size={20} aria-hidden="true" />
           <span>کیف پول نوآ</span>
           {noaBalance ? <small className="workspace-sidebar__balance" dir="rtl">{compactBalance} نوآ</small> : null}
         </button>
@@ -250,7 +250,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           title="مرکز پشتیبانی"
           aria-label="مرکز پشتیبانی"
         >
-          <Icon name="question" size={20} aria-hidden="true" />
+          <Icon name="headset" size={20} aria-hidden="true" />
           <span>مرکز پشتیبانی</span>
         </button>
 
@@ -265,7 +265,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             {String(profile?.name || 'د').trim().charAt(0)}
           </span>
           <span className="workspace-sidebar__profile-name" dir="auto">{profile?.name || 'پروفایل من'}</span>
-          <Icon name="settings" size={17} className="workspace-sidebar__settings" aria-hidden="true" />
+          <Icon name="settings" size={20} className="workspace-sidebar__settings" aria-hidden="true" />
         </button>
       </nav>
       {children}
