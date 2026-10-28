@@ -120,9 +120,10 @@ async function reconcileStaleChatOperations(db, options = {}) {
   const settings = { ...options,
     limit: bounded(options.limit, 100, 1, 1000), legacyStaleSeconds: bounded(options.legacyStaleSeconds, 900, 120, 86400),
     dryRun: options.dryRun === true };
+  if (options.turnId && !/^[0-9a-zA-Z][0-9a-zA-Z._:-]{0,63}$/.test(options.turnId)) throw new TypeError('Invalid recovery turnId.');
   const [candidates] = await db.query(`SELECT turn_id FROM app_chat_turns
-    WHERE status = 'streaming' AND ${stalePredicate('', settings.legacyStaleSeconds)}
-    ORDER BY updated_at ASC, turn_id ASC LIMIT ?`, [settings.limit]);
+    WHERE status = 'streaming' AND ${stalePredicate('', settings.legacyStaleSeconds)}${options.turnId ? ' AND turn_id = ?' : ''}
+    ORDER BY updated_at ASC, turn_id ASC LIMIT ?`, [...(options.turnId ? [options.turnId] : []), settings.limit]);
   const result = { dryRun: settings.dryRun, scanned: candidates.length, recoveredCompleted: 0,
     releasedFailed: 0, needsReview: 0, skipped: 0, errors: 0, details: [] };
   for (const candidate of candidates) {

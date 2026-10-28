@@ -823,27 +823,6 @@ function createImageGenerationController({
     }
 
     const imageSettings = await resolveImageSettings();
-    if (!imageSettings.enabled) {
-      const error = new Error('تنظیمات ساخت تصویر ناقص است.');
-      error.statusCode = 403;
-      error.publicPayload = {
-        success: false,
-        error: 'IMAGE_GENERATION_DISABLED',
-        message: 'ساخت تصویر در حال حاضر غیرفعال است.'
-      };
-      throw error;
-    }
-    if (normalizedImageInput.length > 0 && !imageSettings.editEnabled) {
-      const error = new Error('ویرایش تصویر در حال حاضر غیرفعال است.');
-      error.statusCode = 400;
-      error.publicPayload = {
-        success: false,
-        error: 'IMAGE_EDIT_DISABLED',
-        message: 'ویرایش تصویر در حال حاضر غیرفعال است.'
-      };
-      throw error;
-    }
-
     const promptForImageModel =
       imageSettings.promptEnhancerEnabled !== false &&
       typeof enhancedPrompt === 'string' &&
@@ -907,7 +886,9 @@ function createImageGenerationController({
       );
       const row = rows[0];
       if (!row) return null;
-      if (row.deleted_at || row.request_payload_hash !== payloadHash) {
+      const recordedPayloadHash = Buffer.isBuffer(row.request_payload_hash)
+        ? row.request_payload_hash.toString('hex') : row.request_payload_hash;
+      if (row.deleted_at || recordedPayloadHash !== payloadHash) {
         const code = row.deleted_at ? 'IMAGE_REQUEST_DELETED' : 'IMAGE_IDEMPOTENCY_CONFLICT';
         throw Object.assign(new Error(code), { code, statusCode: 409,
           publicPayload: { success: false, error: code, message: 'این کلید متعلق به درخواست قبلی است. برای درخواست تازه، عملیات جدیدی شروع کن.' } });
@@ -918,6 +899,27 @@ function createImageGenerationController({
     };
     const existing = await findReplay();
     if (existing) return existing;
+
+    if (!imageSettings.enabled) {
+      const error = new Error('تنظیمات ساخت تصویر ناقص است.');
+      error.statusCode = 403;
+      error.publicPayload = {
+        success: false,
+        error: 'IMAGE_GENERATION_DISABLED',
+        message: 'ساخت تصویر در حال حاضر غیرفعال است.'
+      };
+      throw error;
+    }
+    if (normalizedImageInput.length > 0 && !imageSettings.editEnabled) {
+      const error = new Error('ویرایش تصویر در حال حاضر غیرفعال است.');
+      error.statusCode = 400;
+      error.publicPayload = {
+        success: false,
+        error: 'IMAGE_EDIT_DISABLED',
+        message: 'ویرایش تصویر در حال حاضر غیرفعال است.'
+      };
+      throw error;
+    }
 
     let persisted;
     try {

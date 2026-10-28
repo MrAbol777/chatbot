@@ -120,6 +120,40 @@ class ChatTurnRepository {
     return Number(result?.affectedRows || 0) === 1;
   }
 
+  async withExecutionLease(turnId, owner, work) {
+    const id = normalizeId(turnId), leaseOwner = normalizeId(owner);
+    if (!id || !leaseOwner || leaseOwner.length > 191 || typeof work !== 'function') {
+      throw Object.assign(new Error('CHAT_EXECUTION_LEASE_LOST'), { code: 'CHAT_EXECUTION_LEASE_LOST' });
+    }
+    const connection = await this.db.getConnection();
+    const assertOwnedLease = async () => {
+      const [rows] = await connection.query(
+        `SELECT status, execution_owner,
+          execution_lease_until > CURRENT_TIMESTAMP(6) AS execution_is_live
+         FROM app_chat_turns WHERE turn_id = ? FOR UPDATE`, [id]
+      );
+      const turn = rows[0];
+      if (!turn || turn.status !== 'streaming' || String(turn.execution_owner || '') !== leaseOwner || Number(turn.execution_is_live) !== 1) {
+        throw Object.assign(new Error('CHAT_EXECUTION_LEASE_LOST'), { code: 'CHAT_EXECUTION_LEASE_LOST' });
+      }
+    };
+    try {
+      await connection.beginTransaction();
+      await assertOwnedLease();
+      // Final response persistence must use this connection. No model/network
+      // calls belong inside the callback while the execution fence is locked.
+      const result = await work(connection);
+      // The lock protects ownership, but elapsed time can still expire a lease.
+      // Roll back the persisted reply if the lease expired during the callback.
+      await assertOwnedLease();
+      await connection.commit();
+      return result;
+    } catch (error) {
+      try { await connection.rollback(); } catch { /* Preserve the persistence/fence failure. */ }
+      throw error;
+    } finally { connection.release(); }
+  }
+
   async beginAttempt({ attemptId, turnId, leaseOwner }) {
     await this.db.init();
     const id = normalizeId(attemptId);

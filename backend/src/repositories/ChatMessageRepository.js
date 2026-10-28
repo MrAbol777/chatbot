@@ -20,8 +20,8 @@ class ChatMessageRepository {
     tokenUsage = null,
     errorCode = null,
     createdAt = new Date()
-  }) {
-    await this.db.init();
+  }, { connection = null } = {}) {
+    if (!connection) await this.db.init();
 
     const normalizedUserId = normalizeNullableString(userId);
     const storedContent = normalizeContent(content);
@@ -31,7 +31,7 @@ class ChatMessageRepository {
       return null;
     }
 
-    const [result] = await this.db.query(
+    const [result] = await (connection || this.db).query(
       `INSERT INTO app_chat_messages
        (user_id, user_type, conversation_id, turn_id, role, content, model, response_time_ms, token_usage, error_code, created_at)
        VALUES (?, 'registered', ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -64,7 +64,7 @@ class ChatMessageRepository {
     userCreatedAt,
     assistantCreatedAt,
     turnId = null
-  }) {
+  }, options = {}) {
     const common = { userId, conversationId, turnId, model, errorCode: null };
     const userMessageId = await this.logMessage({
       ...common,
@@ -73,7 +73,7 @@ class ChatMessageRepository {
       responseTimeMs: null,
       tokenUsage: null,
       createdAt: userCreatedAt || new Date()
-    });
+    }, options);
 
     const assistantMessageId = await this.logMessage({
       ...common,
@@ -82,7 +82,7 @@ class ChatMessageRepository {
       responseTimeMs,
       tokenUsage,
       createdAt: assistantCreatedAt || new Date()
-    });
+    }, options);
 
     return { userMessageId, assistantMessageId };
   }

@@ -22,9 +22,16 @@ function createImageToImageService({ repository, storage, noaBillingService, con
     get: async (id, userId) => dto(await repository.getForUser(id, userId)),
     getContent: async (id, userId) => repository.getForUser(id, userId),
     submit: async ({ userId, idempotencyKey, input, files }) => {
-      if (!isEnabled()) throw imageToImageError('IMAGE_TO_IMAGE_DISABLED', 'ویرایش تصویر در حال حاضر فعال نیست.', 503);
       if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 191) throw imageToImageError('IMAGE_TO_IMAGE_IDEMPOTENCY_REQUIRED', 'کلید یکتای درخواست لازم است.');
       const data = validateSubmit({ ...input, files });
+      const payloadHash = digest(JSON.stringify({ ...data, files: files.map((file) => digest(file.buffer)) }));
+      const idempotencyHash = digest(idempotencyKey);
+      const existing = await repository.findIdempotent(userId, idempotencyHash);
+      if (existing) {
+        if (existing.payload_hash !== payloadHash) throw imageToImageError('IMAGE_TO_IMAGE_IDEMPOTENCY_CONFLICT', 'این کلید قبلاً برای درخواست دیگری استفاده شده است.', 409);
+        return dto(existing);
+      }
+      if (!isEnabled()) throw imageToImageError('IMAGE_TO_IMAGE_DISABLED', 'ویرایش تصویر در حال حاضر فعال نیست.', 503);
       if (!imageToImagePromptCompiler || typeof imageToImagePromptCompiler.compile !== 'function') throw imageToImageError('IMAGE_TO_IMAGE_PROMPT_COMPILER_UNAVAILABLE', 'سیستم آماده‌سازی درخواست ویرایش تصویر موقتاً در دسترس نیست.', 503);
       let promptSnapshot;
       try {
@@ -36,13 +43,6 @@ function createImageToImageService({ repository, storage, noaBillingService, con
       } catch (error) {
         if (error?.code === 'I2I_COMPILED_PROMPT_TOO_LONG') throw imageToImageError('IMAGE_TO_IMAGE_COMPILED_PROMPT_TOO_LONG', 'مجموع قوانین و متن کامل شما از سقف مدل تصویر بیشتر است؛ متن شما بریده نشده است.', 409);
         throw imageToImageError('IMAGE_TO_IMAGE_PROMPT_COMPILER_UNAVAILABLE', 'سیستم آماده‌سازی درخواست ویرایش تصویر موقتاً در دسترس نیست.', 503);
-      }
-      const payloadHash = digest(JSON.stringify({ ...data, files: files.map((file) => digest(file.buffer)) }));
-      const idempotencyHash = digest(idempotencyKey);
-      const existing = await repository.findIdempotent(userId, idempotencyHash);
-      if (existing) {
-        if (existing.payload_hash !== payloadHash) throw imageToImageError('IMAGE_TO_IMAGE_IDEMPOTENCY_CONFLICT', 'این کلید قبلاً برای درخواست دیگری استفاده شده است.', 409);
-        return dto(existing);
       }
       const id = randomUUID();
       const sources = [];

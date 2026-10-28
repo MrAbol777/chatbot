@@ -395,6 +395,9 @@ function createAiController({
       turnId: executionLeaseTurnId || input.turnId, leaseOwner: executionLeaseOwner || undefined });
     const captureChatNoa = async (...args) => { await assertExecutionLease(); return captureChatNoaUnchecked(...args); };
     const releaseChatNoa = async (...args) => { await assertExecutionLease(); return releaseChatNoaUnchecked(...args); };
+    const withPersistence = (work) => executionLeaseOwner
+      ? chatTurnsRepository.withExecutionLease(executionLeaseTurnId, executionLeaseOwner, work)
+      : work(null);
 
     try {
       const { message, profile, history, conversationId, imageIds, clientMessageId, turnId, attemptId } = req.body || {};
@@ -978,6 +981,7 @@ function createAiController({
               });
             }
             await aiService.persistVisionChatTurn({
+              withPersistence,
               profile: effectiveProfile,
               conversationId,
               userMessage: rawMessage || normalizedUserMessage,
@@ -991,6 +995,7 @@ function createAiController({
             streamResult = { ...streamResult, reply: streamResult.answer };
           } else {
             streamResult = await aiService.streamChatMessage({
+              withPersistence,
               message: optimizedMessage || normalizedUserMessage,
               originalMessage: rawMessage || normalizedUserMessage,
               profile: effectiveProfile,
@@ -1171,6 +1176,8 @@ function createAiController({
           });
           nonStreamCaptured = captured.status === 'captured';
           const persisted = await aiService.persistVisionChatTurn({
+            withPersistence,
+            turnId: nonStreamTurnId,
             profile: effectiveProfile,
             conversationId,
             userMessage: rawMessage || userVisionPrompt,
@@ -1214,6 +1221,9 @@ function createAiController({
             visionError?.code === 'API_KEY_MISSING' ? 500 :
             502;
           const persisted = await aiService.persistVisionChatTurn({
+            withPersistence,
+            turnId: nonStreamTurnId,
+            errorCode: visionError?.code || 'VISION_ANALYZE_FAILED',
             profile: effectiveProfile,
             conversationId,
             userMessage: typeof message === 'string' && message.trim() ? message.trim() : 'لطفاً محتوای عکس را توضیح بده.',
@@ -1250,6 +1260,8 @@ function createAiController({
       }
 
       const result = await aiService.sendChatMessage({
+        withPersistence,
+        turnId: nonStreamTurnId,
         message: optimizedMessage || rawMessage,
         originalMessage: rawMessage,
         profile: effectiveProfile,

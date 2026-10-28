@@ -128,3 +128,14 @@ test('CLI defaults to dry-run and an apply requires a backup directory', () => {
   assert.throws(() => parseArguments(['--apply']), /backup-dir/);
   assert.equal(parseArguments(['--apply', '--backup-dir', 'private-backups']).apply, true);
 });
+
+test('an audit error rolls back the read-only snapshot before returning a connection to the pool', async () => {
+  let rolledBack = 0, released = 0;
+  const connection = { query: async (sql) => {
+    if (sql === 'START TRANSACTION READ ONLY') return [[]];
+    throw new Error('read failed');
+  }, rollback: async () => { rolledBack += 1; }, release: () => { released += 1; } };
+  await assert.rejects(auditNoaLedger({ getConnection: async () => connection }), /read failed/);
+  assert.equal(rolledBack, 1);
+  assert.equal(released, 1);
+});

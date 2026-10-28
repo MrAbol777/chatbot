@@ -216,12 +216,12 @@ class ConversationRepository {
     };
   }
 
-  async getConversationMessages(userId, conversationId) {
-    await this.db.init();
+  async getConversationMessages(userId, conversationId, { connection = null, forUpdate = false } = {}) {
+    if (!connection) await this.db.init();
     const normalizedUserId = typeof userId === 'string' || typeof userId === 'number' ? String(userId) : '';
     const normalizedConversationId = normalizeConversationId(conversationId);
-    const [rows] = await this.db.query(
-      'SELECT messages FROM app_conversations WHERE user_id = ? AND conversation_id = ? LIMIT 1',
+    const [rows] = await (connection || this.db).query(
+      `SELECT messages FROM app_conversations WHERE user_id = ? AND conversation_id = ? LIMIT 1${connection && forUpdate ? ' FOR UPDATE' : ''}`,
       [normalizedUserId, normalizedConversationId]
     );
     const raw = rows[0]?.messages;
@@ -231,8 +231,8 @@ class ConversationRepository {
       .filter(Boolean);
   }
 
-  async saveConversationMessages(userId, conversationId, messages) {
-    await this.db.init();
+  async saveConversationMessages(userId, conversationId, messages, { connection = null } = {}) {
+    if (!connection) await this.db.init();
     if (!userId) return;
     const safeMessages = Array.isArray(messages)
       ? dedupeConversationMessages(messages.map((item) => normalizeMessage(item)).filter(Boolean)).slice(-100)
@@ -242,7 +242,7 @@ class ConversationRepository {
     const normalizedConversationId = normalizeConversationId(conversationId);
     const ts = new Date();
 
-    await this.db.query(
+    await (connection || this.db).query(
       `INSERT INTO app_conversations (user_id, conversation_id, title, title_source, title_generation_status, pinned, messages, created_at, updated_at)
        VALUES (?, ?, '', 'default', 'pending', 0, ?, ?, ?)
        ON DUPLICATE KEY UPDATE messages = VALUES(messages), updated_at = VALUES(updated_at)`,

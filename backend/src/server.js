@@ -32,6 +32,7 @@ const { ensureImageStudioDraftBudgetSchema } = require('./modules/ai/image-studi
 const { createImageStudioDraftBudgetRepository } = require('./modules/ai/image-studio-draft-budget.repository');
 const { ensureChatExecutionRecoverySchema } = require('./modules/noa/chat-execution-recovery.schema');
 const { reconcileStaleChatOperations } = require('./modules/noa/chat-execution-recovery.service');
+const { auditNoaLedger } = require('./modules/noa/noa-ledger-integrity.service');
 
 const runtimeConfig = loadRuntimeConfig(process.env);
 const repositories = createRepositories();
@@ -113,14 +114,36 @@ async function startServer({ installSignalHandlers = true } = {}) {
     });
     await animationVideoRuntime.start();
 
+    let financialSweepRunning = false;
+    let lastLedgerAuditAt = 0;
     const sweepExpiredNoaReservations = async () => {
-      // Settle abandoned chat turns first: a turn with a durable reply is captured
-      // here, before the expiry sweep would release it and give the reply away free.
-      const chatRecovery = await reconcileStaleChatOperations(repositories.db, { noaBillingService, limit: 100 });
-      const released = await noaBillingService.releaseExpiredReservations({ limit: 250 });
-      const reconciled = await reconcileExpiredNoaOperations(repositories.db);
-      const imageDraftsRecovered = await createImageStudioDraftBudgetRepository(repositories.db).recoverExpired(100);
-      return { chatRecovery, released, reconciled, imageDraftsRecovered };
+      if (financialSweepRunning) return { skipped: true };
+      financialSweepRunning = true;
+      try {
+        // Settle abandoned chat turns first: a turn with a durable reply is captured
+        // here, before the expiry sweep would release it and give the reply away free.
+        const chatRecovery = await reconcileStaleChatOperations(repositories.db, { noaBillingService, limit: 100 });
+        const released = await noaBillingService.releaseExpiredReservations({ limit: 250 });
+        const reconciled = await reconcileExpiredNoaOperations(repositories.db);
+        const imageDraftsRecovered = await createImageStudioDraftBudgetRepository(repositories.db).recoverExpired(100);
+        if (chatRecovery.errors || chatRecovery.needsReview) {
+          console.error('[NOA] Chat recovery requires attention:', {
+            errors: chatRecovery.errors, needsReview: chatRecovery.needsReview,
+            turnIds: chatRecovery.details.filter((item) => item.error || item.status === 'needs_review').map((item) => item.turnId)
+          });
+        }
+        if (Date.now() - lastLedgerAuditAt >= 60 * 60 * 1000) {
+          try {
+            const audit = await auditNoaLedger(repositories.db);
+            lastLedgerAuditAt = Date.now();
+            if (!audit.healthy) console.error('[NOA] Ledger integrity requires attention:', {
+              walletsWithIssues: audit.walletsWithIssues,
+              walletIds: audit.wallets.filter((wallet) => !wallet.healthy).map((wallet) => wallet.walletId)
+            });
+          } catch (error) { console.error('[NOA] Ledger audit failed:', error.message); }
+        }
+        return { chatRecovery, released, reconciled, imageDraftsRecovered };
+      } finally { financialSweepRunning = false; }
     };
 
     await sweepExpiredNoaReservations().catch((error) => {

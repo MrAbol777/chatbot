@@ -598,7 +598,7 @@ function createAiService({
     }
   };
 
-  const sendChatMessage = async ({ message, originalMessage = '', profile, history, conversationId, imageIds, requestId }) => {
+  const sendChatMessage = async ({ message, originalMessage = '', profile, history, conversationId, imageIds, requestId, turnId = null, withPersistence }) => {
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
     const userMessageCreatedAt = new Date();
     const rawImageIds = Array.isArray(imageIds) ? imageIds : [];
@@ -745,24 +745,36 @@ function createAiService({
       throw createConversationDocumentLeakError();
     }
     const assistantMessageCreatedAt = new Date();
-    const nextConversationMessages = [...effectiveHistory, { role: 'assistant', content: reply }];
+    const persist = typeof withPersistence === 'function' ? withPersistence : (work) => work(null);
+    const { nextConversationMessages, loggedTurn } = await persist(async (connection) => {
+      const options = connection ? { connection } : {};
+      const latestHistory = connection
+        ? await conversationsRepository.getConversationMessages(userId, normalizedConversationId, { connection, forUpdate: true })
+        : dbHistory;
+      const currentHistory = [...latestHistory];
+      if (currentHistory.at(-1)?.role !== 'user' || currentHistory.at(-1)?.content !== messageForHistory) {
+        currentHistory.push({ ...(turnId ? { id: `${turnId}-user` } : {}), role: 'user', content: messageForHistory });
+      }
+      const nextConversationMessages = [...currentHistory, { ...(turnId ? { id: `${turnId}-assistant` } : {}), role: 'assistant', content: reply }];
+      await conversationsRepository.saveConversationMessages(userId, normalizedConversationId, nextConversationMessages, options);
+      let loggedTurn = null;
+      if (chatMessagesRepository && typeof chatMessagesRepository.logSuccessfulTurn === 'function') {
+        loggedTurn = await chatMessagesRepository.logSuccessfulTurn({
+          userId,
+          conversationId: normalizedConversationId,
+          turnId,
+          userMessage: messageForHistory,
+          assistantResponse: reply,
+          model: aiResult.model,
+          responseTimeMs,
+          tokenUsage: aiResult.tokenUsage,
+          userCreatedAt: userMessageCreatedAt,
+          assistantCreatedAt: assistantMessageCreatedAt
+        }, options);
+      }
+      return { nextConversationMessages, loggedTurn };
+    });
     conversationStore.set(memoryKey, nextConversationMessages);
-    await conversationsRepository.saveConversationMessages(userId, normalizedConversationId, nextConversationMessages);
-
-    let loggedTurn = null;
-    if (chatMessagesRepository && typeof chatMessagesRepository.logSuccessfulTurn === 'function') {
-      loggedTurn = await chatMessagesRepository.logSuccessfulTurn({
-        userId,
-        conversationId: normalizedConversationId,
-        userMessage: messageForHistory,
-        assistantResponse: reply,
-        model: aiResult.model,
-        responseTimeMs,
-        tokenUsage: aiResult.tokenUsage,
-        userCreatedAt: userMessageCreatedAt,
-        assistantCreatedAt: assistantMessageCreatedAt
-      });
-    }
 
     if (conversationMemoryWriterService && typeof conversationMemoryWriterService.updateAfterTurn === 'function') {
       await conversationMemoryWriterService.updateAfterTurn({
@@ -790,7 +802,7 @@ function createAiService({
     return executeTurn();
   };
 
-  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta }) => {
+  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta, withPersistence }) => {
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
     const normalizedImageIds = normalizeImageIds(imageIds);
     if (!trimmedMessage && normalizedImageIds.length === 0) {
@@ -864,27 +876,35 @@ function createAiService({
         await onDelta(heldDelta);
       }
 
-      const nextMessages = [
-        ...dbHistory,
-        { id: `${turnId}-user`, role: 'user', content: messageForHistory },
-        { id: `${turnId}-assistant`, role: 'assistant', content: reply }
-      ];
-      await conversationsRepository.saveConversationMessages(userId, normalizedConversationId, nextMessages);
-      let loggedTurn = null;
-      if (chatMessagesRepository?.logSuccessfulTurn) {
-        loggedTurn = await chatMessagesRepository.logSuccessfulTurn({
-          userId,
-          conversationId: normalizedConversationId,
-          turnId,
-          userMessage: messageForHistory,
-          assistantResponse: reply,
-          model: aiResult.model,
-          responseTimeMs: Date.now() - responseStart,
-          tokenUsage: aiResult.tokenUsage,
-          userCreatedAt: new Date(responseStart),
-          assistantCreatedAt: new Date()
-        });
-      }
+      const persist = typeof withPersistence === 'function' ? withPersistence : (work) => work(null);
+      const { loggedTurn } = await persist(async (connection) => {
+        const options = connection ? { connection } : {};
+        const latestHistory = connection
+          ? await conversationsRepository.getConversationMessages(userId, normalizedConversationId, { connection, forUpdate: true })
+          : dbHistory;
+        const nextMessages = [
+          ...latestHistory,
+          { id: `${turnId}-user`, role: 'user', content: messageForHistory },
+          { id: `${turnId}-assistant`, role: 'assistant', content: reply }
+        ];
+        await conversationsRepository.saveConversationMessages(userId, normalizedConversationId, nextMessages, options);
+        let loggedTurn = null;
+        if (chatMessagesRepository?.logSuccessfulTurn) {
+          loggedTurn = await chatMessagesRepository.logSuccessfulTurn({
+            userId,
+            conversationId: normalizedConversationId,
+            turnId,
+            userMessage: messageForHistory,
+            assistantResponse: reply,
+            model: aiResult.model,
+            responseTimeMs: Date.now() - responseStart,
+            tokenUsage: aiResult.tokenUsage,
+            userCreatedAt: new Date(responseStart),
+            assistantCreatedAt: new Date()
+          }, options);
+        }
+        return { loggedTurn };
+      });
       if (conversationMemoryWriterService?.updateAfterTurn) {
         await conversationMemoryWriterService.updateAfterTurn({
           conversationId: normalizedConversationId,
@@ -1153,7 +1173,9 @@ function createAiService({
     clientMessageId = null,
     imageIds = [],
     diagnostics = null,
-    turnId = null
+    turnId = null,
+    withPersistence,
+    errorCode = null
   }) => {
     const normalizedConversationId =
       typeof conversationId === 'string' && conversationId.trim().length > 0 ? conversationId.trim() : 'default';
@@ -1161,8 +1183,6 @@ function createAiService({
     const prompt = typeof userMessage === 'string' && userMessage.trim() ? userMessage.trim() : '📷 عکس ارسال شد';
     const now = new Date().toISOString();
     const userMessageId = clientMessageId || (turnId ? `${turnId}-user` : makeMessageId('user-vision'));
-    const currentMessages = await conversationsRepository.getConversationMessages(effectiveUserId, normalizedConversationId);
-    const currentHasClientMessage = clientMessageId && currentMessages.some((message) => String(message?.id || '') === String(clientMessageId));
     const userImages = Array.isArray(imageIds)
       ? imageIds
           .filter((imageId) => typeof imageId === 'string' && imageId.trim())
@@ -1172,28 +1192,47 @@ function createAiService({
             alt: `تصویر ارسال شده ${index + 1}`
           }))
       : [];
-    const messagesToAppend = [
-      ...(currentHasClientMessage ? [] : [{
-        id: userMessageId,
-        role: 'user',
-        type: 'text',
-        intent: 'image_understanding',
-        content: prompt,
-        timestamp: now,
-        ...(userImages.length > 0 ? { images: userImages } : {})
-      }]),
-      {
-        id: turnId ? `${turnId}-assistant` : makeMessageId('assistant-vision'),
-        role: 'assistant',
-        type: 'text',
-        intent: 'image_understanding',
-        content: assistantText,
-        timestamp: now
-      }
-    ];
+    const persist = typeof withPersistence === 'function' ? withPersistence : (work) => work(null);
+    const { nextMessages, messagesToAppend, sourceUserMessageId, sourceAssistantMessageId } = await persist(async (connection) => {
+      const options = connection ? { connection } : {};
+      const currentMessages = await conversationsRepository.getConversationMessages(effectiveUserId, normalizedConversationId,
+        connection ? { connection, forUpdate: true } : {});
+      const currentHasClientMessage = clientMessageId && currentMessages.some((message) => String(message?.id || '') === String(clientMessageId));
+      const messagesToAppend = [
+        ...(currentHasClientMessage ? [] : [{
+          id: userMessageId,
+          role: 'user',
+          type: 'text',
+          intent: 'image_understanding',
+          content: prompt,
+          timestamp: now,
+          ...(userImages.length > 0 ? { images: userImages } : {})
+        }]),
+        {
+          id: turnId ? `${turnId}-assistant` : makeMessageId('assistant-vision'),
+          role: 'assistant',
+          type: 'text',
+          intent: 'image_understanding',
+          content: assistantText,
+          timestamp: now
+        }
+      ];
 
-    const nextMessages = appendUniqueMessages(currentMessages, messagesToAppend);
-    await conversationsRepository.saveConversationMessages(effectiveUserId, normalizedConversationId, nextMessages);
+      const replacementIds = new Set(messagesToAppend.map((message) => message.id).filter(Boolean));
+      const nextMessages = [...currentMessages.filter((message) => !replacementIds.has(message.id)), ...messagesToAppend];
+      await conversationsRepository.saveConversationMessages(effectiveUserId, normalizedConversationId, nextMessages, options);
+      let sourceUserMessageId = null;
+      let sourceAssistantMessageId = null;
+      if (chatMessagesRepository && typeof chatMessagesRepository.logMessage === 'function') {
+        sourceUserMessageId = await chatMessagesRepository.logMessage({
+          userId: effectiveUserId, conversationId: normalizedConversationId, turnId, role: 'user', content: prompt
+        }, options);
+        sourceAssistantMessageId = await chatMessagesRepository.logMessage({
+          userId: effectiveUserId, conversationId: normalizedConversationId, turnId, role: 'assistant', content: assistantText, errorCode
+        }, options);
+      }
+      return { nextMessages, messagesToAppend, sourceUserMessageId, sourceAssistantMessageId };
+    });
     conversationStore.set(`${effectiveUserId}:${normalizedConversationId}`, nextMessages);
 
     if (eventsRepository && typeof eventsRepository.logEvent === 'function') {
@@ -1204,25 +1243,6 @@ function createAiService({
         model: diagnostics?.model || null,
         transport: diagnostics?.transport || null,
         durationMs: diagnostics?.durationMs ?? null
-      });
-    }
-
-    let sourceUserMessageId = null;
-    let sourceAssistantMessageId = null;
-    if (chatMessagesRepository && typeof chatMessagesRepository.logMessage === 'function') {
-      sourceUserMessageId = await chatMessagesRepository.logMessage({
-        userId: effectiveUserId,
-        conversationId: normalizedConversationId,
-        turnId,
-        role: 'user',
-        content: prompt
-      });
-      sourceAssistantMessageId = await chatMessagesRepository.logMessage({
-        userId: effectiveUserId,
-        conversationId: normalizedConversationId,
-        turnId,
-        role: 'assistant',
-        content: assistantText
       });
     }
 

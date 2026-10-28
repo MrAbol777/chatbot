@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { createImageToImageService } = require('../image-to-image.service');
 
 const compiled = (userPrompt) => ({
@@ -9,6 +10,20 @@ const compiled = (userPrompt) => ({
   assemblyMode: 'full', includedTiers: ['CORE', 'FIDELITY', 'QUALITY'], userPrompt,
   userPromptHash: 'b'.repeat(64), compiledPrompt: `[SYSTEM]\n${userPrompt}`, compiledPromptHash: 'c'.repeat(64),
   systemChars: 8, userChars: userPrompt.length, finalChars: userPrompt.length + 9, providerPromptLimit: 8000
+});
+
+test('paid image-edit replay survives a disabled feature and unavailable prompt compiler', async () => {
+  const sha = (value) => createHash('sha256').update(value).digest('hex');
+  const prompt = 'لباس را آبی کن', bytes = Buffer.from('input');
+  const payloadHash = sha(JSON.stringify({ prompt, aspectRatio: '1:1', files: [sha(bytes)] }));
+  const service = createImageToImageService({
+    repository: { findIdempotent: async () => ({ id: 'accepted-edit', payload_hash: payloadHash, status: 'succeeded', sources: [] }) },
+    storage: {}, noaBillingService: {}, config: { enabled: false }, imageToImagePromptCompiler: null
+  });
+  const result = await service.submit({ userId: 'user-1', idempotencyKey: 'request-replay',
+    input: { prompt, aspectRatio: '1:1' }, files: [{ mimetype: 'image/png', buffer: bytes }] });
+  assert.equal(result.id, 'accepted-edit');
+  assert.equal(result.status, 'succeeded');
 });
 
 test('submits image-to-image jobs with their own Noa action', async () => {

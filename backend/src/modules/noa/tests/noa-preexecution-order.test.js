@@ -83,7 +83,7 @@ const createImageRuntimeSettingsResolver = () => ({
   }
 });
 
-const replayImageFixture = ({ rowOverrides = {}, appearAfterReserve = false } = {}) => {
+const replayImageFixture = ({ rowOverrides = {}, appearAfterReserve = false, disabled = false } = {}) => {
   const prompt = 'یک گربه فضانورد';
   const payloadHash = crypto.createHash('sha256').update(JSON.stringify({
     actionKey: 'image_generation', userId: 'user-1', operation: 'generate', prompt,
@@ -92,9 +92,12 @@ const replayImageFixture = ({ rowOverrides = {}, appearAfterReserve = false } = 
   let reserved = false;
   const calls = [];
   const row = { id: 17, task_id: 'image-existing', status: 'COMPLETED', noa_reservation_id: 'reservation-existing',
-    deleted_at: null, request_payload_hash: payloadHash, ...rowOverrides };
+    deleted_at: null, request_payload_hash: Buffer.from(payloadHash, 'hex'), ...rowOverrides };
+  const runtimeSettings = createImageRuntimeSettingsResolver();
   const controller = createImageGenerationController({
-    imageGenerationService: {}, imageRuntimeSettingsResolver: createImageRuntimeSettingsResolver(),
+    imageGenerationService: {}, imageRuntimeSettingsResolver: {
+      getRuntimeSettings: async () => ({ ...await runtimeSettings.getRuntimeSettings(), enabled: !disabled })
+    },
     db: { query: async (sql) => {
       calls.push('lookup');
       assert.match(sql, /SELECT id, task_id, status, noa_reservation_id/);
@@ -125,6 +128,12 @@ test('completed image retry returns its original job without reserving or schedu
 test('same image key with changed content is rejected before financial or provider work', async () => {
   const fixture = replayImageFixture({ rowOverrides: { request_payload_hash: 'different' } });
   await assert.rejects(fixture.run, { code: 'IMAGE_IDEMPOTENCY_CONFLICT', statusCode: 409 });
+  assert.deepEqual(fixture.calls, ['lookup']);
+});
+
+test('accepted image can be recovered after new image creation is disabled', async () => {
+  const fixture = replayImageFixture({ disabled: true });
+  assert.equal((await fixture.run()).taskId, '17');
   assert.deepEqual(fixture.calls, ['lookup']);
 });
 

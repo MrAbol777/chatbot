@@ -34,6 +34,7 @@ type StudioSessionState = {
   prompt: string;
   ratio: '1:1' | '9:16' | '16:9';
   editSourceId: string | null;
+  referenceFileCount?: number;
   handoff?: ImageStudioHandoff;
 };
 
@@ -48,6 +49,7 @@ const readStudioSession = (): StudioSessionState => {
       prompt: typeof parsed.prompt === 'string' ? parsed.prompt.slice(0, 4000) : '',
       ratio: parsed.ratio === '9:16' || parsed.ratio === '16:9' ? parsed.ratio : '1:1',
       editSourceId: typeof parsed.editSourceId === 'string' ? parsed.editSourceId : null,
+      referenceFileCount: Number.isInteger(parsed.referenceFileCount) && Number(parsed.referenceFileCount) >= 0 && Number(parsed.referenceFileCount) <= MAX_REFERENCE_IMAGES ? parsed.referenceFileCount : 0,
       handoff: normalizeImageStudioHandoff(parsed.handoff)
     };
   } catch {
@@ -129,6 +131,7 @@ export default function ImageStudio({
   const [imagePriceNoa, setImagePriceNoa] = useState('');
   const [imageToImagePriceNoa, setImageToImagePriceNoa] = useState('');
   const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
+  const [requiredReferenceCount, setRequiredReferenceCount] = useState(savedSession.referenceFileCount || 0);
   const [referencePickerOpen, setReferencePickerOpen] = useState(false);
   const [imageSettingsOpen, setImageSettingsOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
@@ -144,6 +147,7 @@ export default function ImageStudio({
   const editSourceToRestoreRef = useRef(savedSession.editSourceId);
 
   const pendingCurrentOperation = pendingOperations.some((operation) => operation.fingerprint === currentOperationFingerprint);
+  const missingReferenceFiles = requiredReferenceCount > referenceImages.length;
   useEffect(() => {
     let active = true;
     setCurrentOperationFingerprint('');
@@ -161,10 +165,10 @@ export default function ImageStudio({
     try {
       sessionStorage.setItem(
         STUDIO_SESSION_KEY,
-        JSON.stringify({ tab, prompt, ratio, editSourceId: editSource?.id || null, handoff } satisfies StudioSessionState)
+        JSON.stringify({ tab, prompt, ratio, editSourceId: editSource?.id || null, referenceFileCount: Math.max(referenceImages.length, requiredReferenceCount), handoff } satisfies StudioSessionState)
       );
     } catch { /* best-effort */ }
-  }, [tab, prompt, ratio, editSource?.id, handoff]);
+  }, [tab, prompt, ratio, editSource?.id, handoff, referenceImages.length, requiredReferenceCount]);
 
   useEffect(() => {
     if (!savedSession.handoff?.referenceImageUrls.length) return;
@@ -241,7 +245,7 @@ export default function ImageStudio({
   useEffect(() => {
     const editSourceId = editSourceToRestoreRef.current;
     if (!editSourceId) return;
-    const matchingItem = items.find((item) => item.id === editSourceId);
+    const matchingItem = items.find((item) => item.id === editSourceId && item.status === 'COMPLETED');
     if (matchingItem) {
       setEditSource(matchingItem);
       editSourceToRestoreRef.current = null;
@@ -294,6 +298,10 @@ export default function ImageStudio({
   }, [selected]);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); const value = prompt.trim();
+    if (missingReferenceFiles) {
+      setError('برای پیگیری درخواست قبلی، تصاویر مرجع را دوباره انتخاب کن.');
+      return;
+    }
     if (editSourceLoading || editSourceRestoreFailed) {
       setError(editSourceLoading ? 'تصویر مبدا ویرایش هنوز در حال بارگذاری است.' : 'پیش از ویرایش، تصویر مرجع را دوباره انتخاب کن.');
       return;
@@ -332,7 +340,7 @@ export default function ImageStudio({
       setItems((old) => [optimistic, ...old.filter((item) => item.id !== taskId || item.source !== optimistic.source)]);
       setProgressItemKey({ id: optimistic.id, source: optimistic.source });
       referenceUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)); referenceUrlsRef.current = [];
-      setReferenceImages([]); setReferencePickerOpen(false); setTab('gallery'); setEditSource(null);
+      setReferenceImages([]); setRequiredReferenceCount(0); setReferencePickerOpen(false); setTab('gallery'); setEditSource(null);
       setHandoff(undefined);
       if (optimistic.status === 'COMPLETED') void load();
     } catch (e) {
@@ -349,6 +357,8 @@ export default function ImageStudio({
     editSourceToRestoreRef.current = null;
     setEditSourceLoading(false);
     setEditSourceRestoreFailed(false);
+    referenceUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)); referenceUrlsRef.current = [];
+    setReferenceImages([]); setRequiredReferenceCount(0);
     setPrompt(edit && !failedEdit ? '' : getUserFacingPrompt(item.originalPrompt));
     setRatio(item.aspectRatio === '9:16' || item.aspectRatio === '16:9' ? item.aspectRatio : '1:1');
     // A failed edit's output is not a valid source for another paid edit.
@@ -391,15 +401,30 @@ export default function ImageStudio({
       setError('فقط JPEG، PNG یا WebP با حجم حداکثر ۱۰ مگابایت قابل انتخاب است.'); return;
     }
     const accepted = incoming.slice(0, available).map((file) => ({ id: requestKey(), file, previewUrl: URL.createObjectURL(file) }));
+    if (editSourceLoading || editSourceRestoreFailed || editSource) {
+      setHandoff({ version: 1, prompt, mode: 'edit', referenceImageUrls: [], technical: false, sourceConversationId: '', sourceMessageId: '' });
+    }
+    editSourceToRestoreRef.current = null;
+    setEditSourceLoading(false);
+    setEditSourceRestoreFailed(false);
+    setEditSource(null);
     referenceUrlsRef.current.push(...accepted.map((item) => item.previewUrl));
     setReferenceImages((current) => [...current, ...accepted]); setReferencePickerOpen(true); setError('');
+    setRequiredReferenceCount(Math.max(requiredReferenceCount, referenceImages.length + accepted.length));
   };
   const removeReferenceImage = (id: string) => {
+    setRequiredReferenceCount(Math.max(0, referenceImages.length - 1));
     setReferenceImages((current) => {
       const item = current.find((reference) => reference.id === id);
       if (item) { URL.revokeObjectURL(item.previewUrl); referenceUrlsRef.current = referenceUrlsRef.current.filter((url) => url !== item.previewUrl); }
       return current.filter((reference) => reference.id !== id);
     });
+  };
+  const startFreshRequest = () => {
+    editSourceToRestoreRef.current = null; setEditSourceLoading(false); setEditSourceRestoreFailed(false);
+    referenceUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)); referenceUrlsRef.current = [];
+    setReferenceImages([]); setRequiredReferenceCount(0);
+    setEditSource(null); setHandoff(undefined); setPrompt(''); setError('');
   };
   const referencePicker = (compact = false) => <section className={`studio-reference-picker${compact ? ' compact' : ''}`} aria-label="تصویر مرجع">
     {referenceImages.length === 0 ? <button type="button" className="studio-reference-picker__empty" onClick={() => referenceInputRef.current?.click()} disabled={busy}>
@@ -458,6 +483,19 @@ export default function ImageStudio({
     <div className="studio-tabs" role="tablist" aria-label="بخش‌های استودیوی تصویر"><span className={`studio-tab-indicator ${tab === 'gallery' ? 'gallery' : ''}`} aria-hidden="true" /><button type="button" role="tab" aria-selected={tab === 'create'} className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>ساخت تصویر</button><button type="button" role="tab" aria-selected={tab === 'gallery'} className={tab === 'gallery' ? 'active' : ''} onClick={() => setTab('gallery')}>تصاویر من</button></div>
 {(error || (tab === 'gallery' && galleryError)) && <div className="studio-error" role="alert"><span className="studio-error-icon" aria-hidden="true"><Icon name="alert-triangle" size={18} /></span><span>{error || galleryError}</span><button type="button" onClick={() => { setError(''); setGalleryError(''); }} aria-label="بستن پیام"><Icon name="x-close" size="1em" /></button></div>}
     {tab === 'create' ? <form className="studio-create" onSubmit={submit}>
+      {missingReferenceFiles && !referencesLoading && <section className="studio-chat-draft" aria-label="بازیابی تصاویر مرجع">
+        <Icon name="alert-triangle" size={20} aria-hidden="true" />
+        <div><strong>تصاویر مرجع را دوباره انتخاب کن</strong><p>برای پیگیری ارسال قبلی، همان تصاویر را با همان ترتیب انتخاب کن. ارسال بدون مرجع، ادامهٔ آن درخواست محسوب نمی‌شود.</p>
+          <button type="button" onClick={startFreshRequest}>شروع درخواست تازه</button>
+        </div>
+      </section>}
+      {editSourceLoading && <p role="status">در حال بازیابی تصویر مبدا ویرایش…</p>}
+      {editSourceRestoreFailed && <section className="studio-chat-draft" aria-label="تصویر مبدا در دسترس نیست">
+        <Icon name="alert-triangle" size={20} aria-hidden="true" />
+        <div><strong>تصویر مبدا ویرایش در دسترس نیست</strong><p>برای ادامه، تصویر مرجع را دوباره انتخاب کن. ساخت تصویر تازه با این متن خودکار شروع نمی‌شود.</p>
+          <button type="button" onClick={startFreshRequest}>شروع درخواست تازه</button>
+        </div>
+      </section>}
       {pendingOperations.length > 0 && <section className="studio-chat-draft" role="status" aria-label="پیگیری درخواست قبلی">
         <Icon name="alert-triangle" size={20} aria-hidden="true" />
         <div><strong>نتیجهٔ یک ارسال قبلی هنوز مشخص نیست</strong>
@@ -512,7 +550,7 @@ export default function ImageStudio({
             </div>
           </div>
           <div className="studio-submit-dock">
-<button className="studio-submit" disabled={busy || referencesLoading || prompt.trim().length < 8 || Boolean(handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length)}><Icon name="sparkle" size={18} className="studio-submit-icon" aria-hidden="true" /><span>{busy ? 'در حال ارسال درخواست...' : pendingCurrentOperation ? 'بررسی و ادامهٔ همین درخواست' : imageToImageActive || editSource ? 'ویرایش با تصویر' : 'ساخت تصویر'}</span>{busy && <Icon name="spinner" size={17} className="studio-submit-spinner" aria-hidden="true" />}</button>
+<button className="studio-submit" disabled={busy || referencesLoading || missingReferenceFiles || editSourceLoading || editSourceRestoreFailed || prompt.trim().length < 8 || Boolean(handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length)}><Icon name="sparkle" size={18} className="studio-submit-icon" aria-hidden="true" /><span>{busy ? 'در حال ارسال درخواست...' : pendingCurrentOperation ? 'بررسی و ادامهٔ همین درخواست' : imageToImageActive || editSource ? 'ویرایش با تصویر' : 'ساخت تصویر'}</span>{busy && <Icon name="spinner" size={17} className="studio-submit-spinner" aria-hidden="true" />}</button>
             <small>{activePriceNoa ? `هزینه این عملیات ${formatDecimalFa(activePriceNoa)} نوآ است؛ قیمت از تنظیم زنده سامانه خوانده می‌شود.` : imageToImageActive ? 'قیمت ویرایش تصویر پیش از ثبت در سرور بررسی می‌شود.' : editSource ? 'تصویر اصلی شما بدون تغییر باقی می‌ماند.' : 'قیمت زنده پیش از ثبت در سرور بررسی می‌شود.'}</small>
           </div>
         </section>
@@ -548,7 +586,7 @@ export default function ImageStudio({
               )}
             </div>
           </div>
-          <div className="gallery-grid">{sortedItems.map((item) => <button type="button" className={`image-card ${item.status.toLowerCase()}`} style={{ aspectRatio: item.aspectRatio.replace(':', '/') }} key={`${item.source || 'image-generation'}:${item.id}`} onClick={() => item.status === 'COMPLETED' && setSelected(item)}>{item.status === 'COMPLETED' && item.imageUrl ? <>
+          <div className="gallery-grid">{sortedItems.map((item) => <button type="button" className={`image-card ${item.status.toLowerCase()}`} style={{ aspectRatio: item.aspectRatio.replace(':', '/') }} key={`${item.source || 'image-generation'}:${item.id}`} onClick={() => item.status === 'COMPLETED' ? setSelected(item) : item.status === 'ERROR' ? reuse(item, item.operation === 'edit') : undefined}>{item.status === 'COMPLETED' && item.imageUrl ? <>
             <ProtectedImage src={item.imageUrl} alt={item.originalPrompt} />
             <div className="card-overlay" aria-hidden="true">
               <div className="card-overlay-actions">
@@ -557,7 +595,7 @@ export default function ImageStudio({
                 {item.source !== 'image-to-image' && <><button type="button" onClick={(e) => handleCardAction(e, item, 'edit')} aria-label="ویرایش تصویر">ویرایش</button><button type="button" onClick={(e) => handleCardAction(e, item, 'similar')} aria-label="ساخت مشابه">مشابه</button><button type="button" onClick={(e) => handleCardAction(e, item, 'delete')} aria-label="حذف تصویر">حذف</button></>}
               </div>
             </div>
-          </> : <><span className="shimmer" /><strong>{item.status === 'ERROR' ? 'ساخت تصویر ناموفق بود' : pendingText[items.indexOf(item) % pendingText.length]}</strong>{item.status === 'ERROR' && <span onClick={(e) => { e.stopPropagation(); reuse(item); }}>تلاش دوباره</span>}</>}</button>)}</div>
+          </> : <><span className="shimmer" /><strong>{item.status === 'ERROR' ? 'ساخت تصویر ناموفق بود' : pendingText[items.indexOf(item) % pendingText.length]}</strong>{item.status === 'ERROR' && <span>آماده‌سازی درخواست تازه</span>}</>}</button>)}</div>
           {nextCursor !== null && <button className="load-more" type="button" onClick={() => void load(nextCursor)}>نمایش بیشتر</button>}
         </>}
       </div>
