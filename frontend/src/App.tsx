@@ -64,6 +64,7 @@ import { loadProfile, PROFILE_KEY, resolveAuthenticatedProfile, type AppProfile 
 import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
 import { ChatInputBar } from './components/chat/ChatInputBar';
+import { ChatWelcome } from './components/chat/ChatWelcome';
 import { saveCharacterScenarioHandoff } from './character-maker/characterScenarioHandoff';
 import BroadcastMessageLayer from './components/BroadcastMessageLayer';
 import { AuthForm } from './components/auth/AuthForm';
@@ -557,6 +558,7 @@ function ChatApp() {
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string>('');
+  const [welcomeRevision, setWelcomeRevision] = useState(0);
   const [, setRouteRefresh] = useState(0);
   const [hasHydratedRemoteConversations, setHasHydratedRemoteConversations] = useState(false);
   const [conversationLoadingId, setConversationLoadingId] = useState<string | null>(null);
@@ -2894,6 +2896,7 @@ function ChatApp() {
   }, []);
 
   const handleCreateConversation = async () => {
+    setWelcomeRevision(revision => revision + 1);
     setActiveConversationId('');
     localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
     if (!isDesktopChatLayout()) setSidebarOpen(false);
@@ -4199,15 +4202,7 @@ notify.error(message);
               <strong>در حال بارگذاری گفتگو...</strong>
             </div>
           ) : (
-            <div className="chat-welcome">
-              <span className="chat-welcome__mark" aria-hidden="true">
-                <img src={PUBLIC_ASSETS.danoaMark} width={32} height={32} alt="" />
-              </span>
-              <p className="chat-welcome__greeting">
-                سلام{profile?.name?.trim() ? <>، <bdi>{profile.name.trim().split(/\s+/)[0]}</bdi></> : ''}
-              </p>
-              <h2 className="chat-welcome__title">امروز چی بسازیم؟</h2>
-            </div>
+            <ChatWelcome key={welcomeRevision} name={profile?.name} />
           )}
 
           {isSending && !visibleMessages.some((message) => message.streamStatus === 'streaming') ? (
