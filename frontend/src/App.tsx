@@ -61,7 +61,6 @@ import {
 } from './services/chatStream';
 import { buildImageDownloadName } from './components/chat/MessageImage';
 import { loadProfile, PROFILE_KEY, resolveAuthenticatedProfile, type AppProfile } from './appSession';
-import { ChatHeader } from './components/chat/ChatHeader';
 import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
 import { ChatInputBar } from './components/chat/ChatInputBar';
@@ -3390,7 +3389,6 @@ notify.error(message);
   const shouldShowSendAction = inputValue.trim().length > 0 || attachments.length > 0;
   const canSendMessage = !isRecording && !isSending && shouldShowSendAction;
   const isEmptyConversation = currentView === 'chat' && !conversationLoadingId && !isSending && visibleMessages.length === 0;
-  const hasUserMessages = visibleMessages.some((message) => message.role === 'user');
   const imagePromptLength = imageGenPrompt.trim().length;
   const canSubmitImagePrompt = imagePromptLength > 0 && !isGeneratingImage;
   const currentPathname = window.location.pathname;
@@ -3629,21 +3627,24 @@ notify.error(message);
             </button>
           </div>
         )}
-      {currentView === 'chat' ? (
-        <ChatHeader
-            sidebarOpen={sidebarOpen}
-            isDesktopLayout={isDesktopChatLayout()}
-            onOpenSidebar={() => setSidebarOpen(true)}
-            chatSidebarToggleRef={chatSidebarToggleRef}
-            activeConversationTitle={activeConversation?.title || DEFAULT_TITLE}
-            hasUserMessages={hasUserMessages}
-            conversationLoading={Boolean(conversationLoadingId)}
-            onOpenStudio={openStudioFromChat}
-            noaBalance={noaWallet.wallet?.availableBalance}
-            onOpenNoaWallet={handleOpenNoaWallet}
-            onCreateConversation={handleCreateConversation}
-          />
-      ) : null}
+        {currentView === 'chat' ? (
+          <>
+            <h1 className="visually-hidden">گفتگو با دستیار هوش مصنوعی دانوآ</h1>
+            <button
+              ref={chatSidebarToggleRef}
+              type="button"
+              className="chat-sidebar-launcher"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="باز کردن پنل گفتگوها"
+              title="باز کردن پنل گفتگوها"
+              aria-expanded={sidebarOpen}
+              aria-controls="chat-history-sidebar"
+              aria-haspopup="dialog"
+            >
+              <Icon name="menu-two-line" size={20} aria-hidden="true" />
+            </button>
+          </>
+        ) : null}
 
         {currentView === 'chat' ? (
           <ChatSidebar

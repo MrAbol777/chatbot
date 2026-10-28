@@ -1,16 +1,25 @@
+@font-face {
+  font-family: 'Danoa Chat';
+  src: url('../assets/fonts/Vazirmatn[wght].woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Shared chat palette. Global tokens also reach chat dialogs rendered in a portal. */
 :root {
-  --chat-canvas: #ffffff;
-  --chat-chrome: #f8f8f8;
+  --chat-font: 'Danoa Chat', Tahoma, Arial, sans-serif;
+  --chat-canvas: #faf9f7;
+  --chat-chrome: #f1f0ed;
   --chat-surface: #ffffff;
-  --chat-hover: #eeeeee;
-  --chat-sunken: #f2f2f2;
-  --chat-selected: #eee6f9;
-  --chat-user-surface: #f3edfc;
-  --chat-user-border: #e5d8f5;
-  --chat-composer-border: #d8cbe9;
-  --chat-composer-shadow: 0 3px 16px rgb(65 31 115 / 6%);
-  --chat-border: #e4e4e7;
+  --chat-hover: #e9e7e4;
+  --chat-sunken: #eeece9;
+  --chat-selected: #e7e1f0;
+  --chat-user-surface: #eeebf4;
+  --chat-user-border: #eeebf4;
+  --chat-composer-border: #dedbd6;
+  --chat-composer-shadow: 0 4px 20px rgb(38 31 18 / 5%), 0 1px 3px rgb(38 31 18 / 3%);
+  --chat-border: #e5e2dd;
   --chat-border-strong: #bdbdc3;
   --chat-text: #262626;
   --chat-text-secondary: #505050;
@@ -29,15 +38,15 @@
 }
 
 html[data-color-mode='dark'] {
-  --chat-canvas: #212121;
-  --chat-chrome: #191919;
-  --chat-surface: #2a2a2a;
-  --chat-hover: #343434;
-  --chat-sunken: #303030;
-  --chat-selected: #352c44;
-  --chat-user-surface: #30283d;
-  --chat-user-border: #48385b;
-  --chat-composer-border: #51445f;
+  --chat-canvas: #222120;
+  --chat-chrome: #1b1a19;
+  --chat-surface: #2c2b2a;
+  --chat-hover: #363432;
+  --chat-sunken: #32302e;
+  --chat-selected: #38313f;
+  --chat-user-surface: #37313e;
+  --chat-user-border: #37313e;
+  --chat-composer-border: #4a4643;
   --chat-composer-shadow: 0 3px 16px rgb(0 0 0 / 14%);
   --chat-border: #3b3b3e;
   --chat-border-strong: #66666b;

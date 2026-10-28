@@ -243,7 +243,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             ))}
             <button
               type="button"
-              className="chat-starter-tools__button chat-starter-tools__ideas"
+              className="chat-starter-tools__button"
               onClick={onOpenStarterIdeas}
               aria-haspopup="dialog"
               aria-expanded={starterIdeasOpen}

@@ -64,175 +64,6 @@ html[data-color-mode='dark'] .chat-shell.view-chat .sidebar.conversation-home.ch
   color: var(--cx-text) !important;
 }
 
-/* ---------- 3. Header ---------------------------------------------------- */
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header {
-  min-height: 56px !important;
-  height: 56px !important;
-  max-height: 56px !important;
-  padding: 0 16px !important;
-  background: var(--cx-bg) !important;
-  border: 0 !important;
-  border-bottom: 1px solid var(--cx-hairline) !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  display: flex !important;
-  flex-direction: row !important;
-  flex-wrap: nowrap !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 12px !important;
-  z-index: 30 !important;
-  direction: rtl !important;
-}
-
-.chatgpt-header__start,
-.chatgpt-header__end {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.chatgpt-header__center {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* Round icon buttons (sidebar toggle, new chat) */
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .chatgpt-icon-btn {
-  width: 40px !important;
-  height: 40px !important;
-  min-width: 40px !important;
-  min-height: 40px !important;
-  max-width: 40px !important;
-  flex: 0 0 40px !important;
-  padding: 0 !important;
-  border-radius: 50% !important;
-  background: var(--cx-surface) !important;
-  border: 1px solid var(--cx-border) !important;
-  color: var(--cx-text) !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  cursor: pointer !important;
-  box-shadow: var(--cx-shadow-sm) !important;
-  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .chatgpt-icon-btn:hover {
-  background: var(--cx-surface-hover) !important;
-  border-color: var(--cx-border-strong) !important;
-  color: var(--cx-text) !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .chatgpt-icon-btn:active {
-  transform: scale(0.96);
-}
-
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .chatgpt-icon-btn:focus-visible,
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .danoa-noa-pill:focus-visible {
-  outline: 2px solid var(--cx-primary) !important;
-  outline-offset: 2px !important;
-}
-
-/* Wallet pill: soft violet, shows the balance and opens the wallet */
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .danoa-noa-pill {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  height: 40px !important;
-  min-height: 40px !important;
-  padding: 0 12px !important;
-  border-radius: 9999px !important;
-  background: var(--cx-primary-soft) !important;
-  border: 1px solid transparent !important;
-  color: var(--cx-primary) !important;
-  font-family: inherit !important;
-  font-size: 0.88rem !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  cursor: pointer !important;
-  box-shadow: none !important;
-  transition: background-color 160ms ease, border-color 160ms ease !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .danoa-noa-pill:hover {
-  background: var(--cx-primary-soft) !important;
-  border-color: color-mix(in srgb, var(--cx-primary) 35%, transparent) !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .danoa-noa-pill :is(.danoa-noa-pill__label, .danoa-noa-pill__unit, .danoa-noa-pill__amount, .danoa-noa-pill__icon, .danoa-noa-pill__add) {
-  color: inherit !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .danoa-noa-pill__add {
-  background: color-mix(in srgb, var(--cx-primary) 14%, transparent) !important;
-}
-
-/* Brand label (Danua has a single model, so there is nothing to select) */
-.chatgpt-model-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 4px;
-  color: var(--cx-text);
-  font-size: 1.02rem;
-  font-weight: 800;
-  user-select: none;
-}
-
-@media (min-width: 768px) {
-  html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .chatgpt-icon-btn.chatgpt-mobile-new-chat {
-    display: none !important;
-  }
-}
-
-@media (max-width: 767px) {
-  html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header {
-    background: var(--cx-page-mobile) !important;
-    border-bottom: 0 !important;
-    padding: env(safe-area-inset-top, 0px) 14px 0 !important;
-    height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-    min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-    max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-    overflow: visible !important;
-  }
-
-  html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .chatgpt-icon-btn {
-    width: 44px !important;
-    height: 44px !important;
-    min-width: 44px !important;
-    min-height: 44px !important;
-    max-width: 44px !important;
-    flex-basis: 44px !important;
-  }
-
-  html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .danoa-noa-pill {
-    height: 44px !important;
-    min-height: 44px !important;
-    max-width: 46vw !important;
-  }
-
-  /* The profile avatar lives in the sidebar on phones; the wallet pill stays. */
-  html[data-color-mode] .chat-shell.view-chat .top-bar.chatgpt-header .chatgpt-desktop-only {
-    display: none !important;
-  }
-
-  .chatgpt-header__center,
-  .chatgpt-header__center .danoa-top-bar__title {
-    display: none !important;
-  }
-
-  /* Wallet pill beside "new chat", with "new chat" on the outer edge */
-  .chatgpt-header__end {
-    margin-inline-start: auto;
-    flex-direction: row-reverse;
-  }
-}
-
 /* ---------- 5. Messages -------------------------------------------------- */
 .chatgpt-message-row {
   width: 100% !important;
@@ -267,25 +98,25 @@ html[data-color-mode] .chat-shell.view-chat .message-row.assistant .chat-reply__
   width: 32px;
   height: 32px;
   margin: 0;
-  padding: 4px;
-  border: 1px solid var(--chat-user-border);
-  border-radius: 10px;
-  background: var(--chat-brand-soft);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
 .chat-reply__identity {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 32px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   color: var(--chat-text-secondary);
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
 
-html[data-color-mode] .chat-shell.view-chat .chat-reply__identity .bot-avatar img { width: 22px; height: 22px; object-fit: contain; }
+html[data-color-mode] .chat-shell.view-chat .chat-reply__identity .bot-avatar img { width: 26px; height: 26px; object-fit: contain; }
 .chat-reply__name { font-weight: 500; }
 .chat-reply__status { margin-inline-start: auto; color: var(--chat-brand); font-size: var(--font-size-xs); }
 .chat-reply__content { min-width: 0; text-align: start; overflow-wrap: anywhere; }

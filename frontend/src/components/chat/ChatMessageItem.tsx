@@ -281,10 +281,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             </div>
           ) : null}
 
-          <span className="message-time">{formatMessageTime(message.timestamp)}</span>
+          <time className="message-time" dateTime={message.timestamp}>{formatMessageTime(message.timestamp)}</time>
         </div>
       ) : (
-        <div className="bubble chatgpt-user-bubble">
+        <div className="bubble chatgpt-user-bubble" title={formatMessageTime(message.timestamp)}>
           {message.content ? <div className="chatgpt-user-text" dir="auto">{message.content}</div> : null}
           {Array.isArray(message.images) && message.images.length > 0 ? (
             <div className="message-image-grid">
@@ -299,7 +299,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               ))}
             </div>
           ) : null}
-          <span className="message-time">{formatMessageTime(message.timestamp)}</span>
+          <time className="message-time" dateTime={message.timestamp}>{formatMessageTime(message.timestamp)}</time>
         </div>
       )}
     </div>

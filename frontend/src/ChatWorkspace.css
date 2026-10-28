@@ -1,6 +1,7 @@
 /* Chat geometry and controls share one palette with the history sidebar.
    The workspace prefix contains the remaining legacy chat layout rules. */
 html[data-color-mode] .chat-shell.view-chat.chat-workspace {
+  --font-family-base: var(--chat-font);
   --danoa-chat-text: var(--chat-text);
   --danoa-chat-muted: var(--chat-muted);
   --danoa-chat-surface: var(--chat-canvas);
@@ -9,6 +10,11 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace {
   height: var(--chat-viewport-height, 100dvh) !important;
   min-height: 0 !important;
   padding: 0 !important;
+  font-family: var(--chat-font);
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace :is(.chat-card, .chat-welcome, .chat-reply__content, .chatgpt-user-text) {
+  font-family: var(--chat-font);
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card {
@@ -16,24 +22,27 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card {
   min-height: 0 !important;
   max-height: var(--chat-viewport-height, 100dvh) !important;
   display: grid !important;
+  position: relative;
   grid-template-columns: minmax(0, 1fr) var(--sidebar-width) !important;
-  grid-template-rows: auto auto minmax(0, 1fr) auto !important;
-  grid-template-areas: 'notice sidebar' 'header sidebar' 'messages sidebar' 'input sidebar' !important;
+  grid-template-rows: auto minmax(0, 1fr) auto !important;
+  grid-template-areas: 'notice sidebar' 'messages sidebar' 'input sidebar' !important;
 }
 
 /* The welcome and composer occupy adjacent tracks. Flexible empty tracks
    center the group without transforms or reparenting the focused textarea. */
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card--empty {
-  grid-template-rows: auto auto minmax(16px, 1fr) auto auto minmax(16px, 1.15fr) !important;
-  grid-template-areas: 'notice sidebar' 'header sidebar' '. sidebar' 'messages sidebar' 'input sidebar' '. sidebar' !important;
+  grid-template-rows: auto minmax(16px, 1fr) auto auto minmax(16px, 1.15fr) !important;
+  grid-template-areas: 'notice sidebar' '. sidebar' 'messages sidebar' 'input sidebar' '. sidebar' !important;
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace.is-keyboard-open .chat-card.chat-card--empty {
-  grid-template-rows: auto auto minmax(0, 1fr) auto !important;
-  grid-template-areas: 'notice sidebar' 'header sidebar' 'messages sidebar' 'input sidebar' !important;
+  grid-template-rows: auto minmax(0, 1fr) auto !important;
+  grid-template-areas: 'notice sidebar' 'messages sidebar' 'input sidebar' !important;
 }
 
 .chat-workspace.is-keyboard-open :is(.chat-welcome, .chat-starter-tools) { display: none; }
+
+.chat-workspace .chat-sidebar-launcher { display: none; }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .sidebar.conversation-home.chat-history-sidebar.workspace-sidebar {
   height: var(--chat-viewport-height, 100dvh) !important;
@@ -69,20 +78,17 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card-
 .chat-welcome__mark {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: 0 auto 16px;
-  border: 1px solid var(--chat-user-border);
-  border-radius: 14px;
-  background: var(--chat-brand-soft);
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 20px;
 }
 
-.chat-welcome__mark img { width: 32px; height: 32px; object-fit: contain; }
+.chat-welcome__mark img { width: 48px; height: 48px; object-fit: contain; }
 
 .chat-welcome__greeting {
   margin: 0 0 8px;
   color: var(--chat-muted);
-  font-size: var(--font-size-sm);
+  font-size: 1rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -90,7 +96,7 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card-
 .chat-welcome__title {
   margin: 0;
   color: var(--chat-text);
-  font-size: clamp(1.5rem, 2.25vw, 2rem);
+  font-size: clamp(1.8rem, 2.7vw, 2.5rem);
   font-weight: 500;
   line-height: 1.5;
 }
@@ -215,14 +221,35 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-composer :is(.r
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule.chatgpt-composer-capsule {
-  min-height: 64px !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-rows: auto auto !important;
+  min-height: 116px !important;
   align-items: flex-end !important;
-  padding: 8px !important;
-  gap: 4px !important;
+  padding: 12px !important;
+  gap: 8px !important;
   border: 1px solid var(--chat-composer-border) !important;
-  border-radius: 24px !important;
+  border-radius: 22px !important;
   background: var(--chat-surface) !important;
   box-shadow: var(--chat-composer-shadow) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule .danoa-composer-inner {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  width: 100%;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule .attachment-rail {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+}
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule .danoa-composer-actions {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule:focus-within {
@@ -311,8 +338,8 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chatgpt-cancel-btn {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin-top: 14px;
+  gap: 8px;
+  margin-top: 18px;
   direction: rtl;
 }
 
@@ -323,24 +350,23 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chatgpt-cancel-btn {
   justify-content: center;
   gap: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--chat-border);
-  border-radius: var(--radius-default);
+  border: 0;
+  border-radius: 999px;
   color: var(--chat-text-secondary);
-  background: transparent;
+  background: var(--chat-surface);
   font: inherit;
   font-size: var(--font-size-sm);
   font-weight: 400;
   line-height: 1.5;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+  transition: background-color var(--motion-fast);
 }
 
 .chat-starter-tools__button svg { flex: 0 0 auto; color: var(--chat-brand); }
-.chat-starter-tools__button:hover:not(:disabled) { background: var(--chat-brand-soft); border-color: var(--chat-composer-border); }
+.chat-starter-tools__button:hover:not(:disabled) { background: var(--chat-brand-soft); }
 .chat-starter-tools__button:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
 .chat-starter-tools__button:disabled { opacity: .45; cursor: default; }
-.chat-starter-tools__ideas { border-color: transparent; }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-disclaimer {
   margin: 14px 0 0 !important;
@@ -349,41 +375,26 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-disclaimer {
   line-height: 1.7;
 }
 
-html[data-color-mode] .chat-shell.view-chat.chat-workspace .top-bar.chatgpt-header .chatgpt-icon-btn {
-  border: 0 !important;
-  border-radius: var(--radius-default) !important;
-  background: transparent !important;
-  color: var(--chat-muted) !important;
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .bubble.chatgpt-assistant-body {
+  font-size: 1.0625rem !important;
+  line-height: 1.95 !important;
 }
 
-html[data-color-mode] .chat-shell.view-chat.chat-workspace .top-bar.chatgpt-header .danoa-noa-pill {
-  border: 1px solid transparent !important;
-  border-radius: var(--radius-default) !important;
-  background: var(--chat-chrome) !important;
-  color: var(--chat-text-secondary) !important;
-  font-size: var(--font-size-sm) !important;
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.user .bubble.chatgpt-user-bubble {
+  border-radius: 20px 8px 20px 20px !important;
   font-weight: 400 !important;
 }
 
-html[data-color-mode] .chat-shell.view-chat.chat-workspace .top-bar.chatgpt-header :is(.danoa-noa-pill, .chatgpt-icon-btn):hover {
-  border-color: transparent !important;
-  background: var(--chat-hover) !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-header-context-action {
-  min-height: 36px !important;
-  padding: 6px 10px !important;
-  border: 0 !important;
-  border-radius: var(--radius-default) !important;
-  color: var(--chat-text-secondary) !important;
-  background: var(--chat-chrome) !important;
-  box-shadow: none !important;
-  font-weight: 400 !important;
-}
-
-html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-header-context-action__icon {
-  color: inherit !important;
-  background: transparent !important;
+/* Time remains available to assistive technology without a second metadata row. */
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row .message-time {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .bubble.chatgpt-assistant-body :is(p, li, td) {
@@ -459,6 +470,7 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace :is(.chatgpt-attachme
 
 /* The ideas library is portaled outside the chat shell. */
 .ds-dialog-panel.starter-ideas-dialog {
+  font-family: var(--chat-font);
   --color-text: var(--chat-text);
   --color-text-secondary: var(--chat-text-secondary);
   --color-text-tertiary: var(--chat-muted);
@@ -478,19 +490,45 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace :is(.chatgpt-attachme
 .starter-ideas-dialog .ds-dialog-header h2 { font-weight: 600; }
 
 @media (max-width: 1199px) {
+  .chat-workspace .chat-sidebar-launcher {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-default);
+    color: var(--chat-muted);
+    background: var(--chat-canvas);
+    cursor: pointer;
+  }
+  .chat-workspace .chat-sidebar-launcher:hover { background: var(--chat-hover); }
+  .chat-workspace .chat-sidebar-launcher:focus-visible {
+    outline: 2px solid var(--chat-focus);
+    outline-offset: 2px;
+  }
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card:not(.chat-card--empty) .messages-area {
+    padding-top: max(60px, calc(env(safe-area-inset-top, 0px) + 60px)) !important;
+  }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card {
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-areas: 'notice' 'header' 'messages' 'input' !important;
+    grid-template-areas: 'notice' 'messages' 'input' !important;
   }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card--empty {
-    grid-template-areas: 'notice' 'header' '.' 'messages' 'input' '.' !important;
+    grid-template-areas: 'notice' '.' 'messages' 'input' '.' !important;
   }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace.is-keyboard-open .chat-card.chat-card--empty {
-    grid-template-areas: 'notice' 'header' 'messages' 'input' !important;
+    grid-template-areas: 'notice' 'messages' 'input' !important;
   }
 }
 
 @media (max-width: 767px) {
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .bubble.chatgpt-assistant-body { font-size: 1rem !important; }
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule.chatgpt-composer-capsule { min-height: 104px !important; padding: 8px !important; gap: 4px !important; border-radius: 20px !important; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chatgpt-action-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .messages-area { padding: 16px 12px !important; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card--empty .messages-area { padding: 0 16px !important; }
@@ -500,21 +538,34 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace :is(.chatgpt-attachme
   .starter-ideas-dialog .starter-ideas-dialog__search input { font-size: 16px; }
 }
 
+html[data-color-mode] .chat-shell.view-chat.chat-workspace.is-keyboard-open .danoa-composer-capsule.chatgpt-composer-capsule {
+  display: flex !important;
+  min-height: 64px !important;
+  gap: 4px !important;
+  padding: 8px !important;
+}
+
 @media (max-height: 560px) {
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .danoa-composer-capsule.chatgpt-composer-capsule {
+    display: flex !important;
+    min-height: 64px !important;
+    gap: 4px !important;
+    padding: 8px !important;
+  }
   .chat-welcome__mark { display: none; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card.chat-card--empty .input-area.chat-composer { padding-top: 12px !important; }
   .chat-welcome__greeting { margin-bottom: 4px; }
   .chat-welcome__title { font-size: 1.5rem; }
   .chat-starter-tools { margin-top: 10px; }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace.has-draft .chat-card.chat-card--empty {
-    grid-template-rows: auto auto minmax(0, 1fr) auto !important;
-    grid-template-areas: 'notice sidebar' 'header sidebar' 'messages sidebar' 'input sidebar' !important;
+    grid-template-rows: auto minmax(0, 1fr) auto !important;
+    grid-template-areas: 'notice sidebar' 'messages sidebar' 'input sidebar' !important;
   }
   .chat-workspace.has-draft :is(.chat-welcome, .chat-starter-tools) { display: none; }
 }
 
 @media (max-height: 560px) and (max-width: 1199px) {
   html[data-color-mode] .chat-shell.view-chat.chat-workspace.has-draft .chat-card.chat-card--empty {
-    grid-template-areas: 'notice' 'header' 'messages' 'input' !important;
+    grid-template-areas: 'notice' 'messages' 'input' !important;
   }
 }
