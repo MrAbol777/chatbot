@@ -20,6 +20,7 @@ const {
 const { noaError } = require('./noa.errors');
 
 const RECEIPT_STATUSES = new Set(['pending', 'approved', 'rejected']);
+const MAX_PENDING_RECEIPTS_PER_USER = 5;
 
 const parseNoa = (value, field = 'amountNoa') =>
   parseFixed(value, {
@@ -220,26 +221,63 @@ function createNoaReceiptService({ repository, billingService }) {
         }
         return receiptDto(existing, { replayed: true });
       }
+      if (await repository.countPendingReceipts(userId, connection) >= MAX_PENDING_RECEIPTS_PER_USER) {
+        throw noaError(
+          'NOA_RECEIPT_PENDING_LIMIT',
+          'تعداد رسیدهای در انتظار بررسی شما به سقف مجاز رسیده است؛ تا بررسی آن‌ها صبر کنید.',
+          429
+        );
+      }
+      if (await repository.findActiveReceiptByFileHash(fileSha256, connection)) {
+        throw noaError(
+          'NOA_RECEIPT_DUPLICATE',
+          'این تصویر رسید قبلاً ثبت شده است.',
+          409
+        );
+      }
+      // The rate in force when the user paid is the one that converts the
+      // transfer, so a later rate change cannot alter an already-paid top-up.
+      const rateRow = await repository.getSetting(NOA_SETTING_KEYS.TOMAN_PER_NOA, { connection });
+      if (
+        !rateRow ||
+        !Boolean(Number(rateRow.is_active)) ||
+        String(rateRow.fiat_currency).toUpperCase() !== NOA_FIAT_CURRENCY
+      ) {
+        throw noaError(
+          'NOA_EXCHANGE_RATE_UNAVAILABLE',
+          'نرخ تبدیل تومان به Noa در پایگاه داده فعال نیست.',
+          503
+        );
+      }
+      const submitRate = parseNoa(String(rateRow.decimal_value), 'tomanPerNoa');
       const receiptId = randomUUID();
       // This opaque value keeps the original storage column compatible with
       // existing installations; it is server-generated and never requested
       // from, or exposed to, the user as a transaction identifier.
       const internalReference = `receipt:${receiptId}`;
-      await repository.insertReceipt({
-        receiptId,
-        walletId: wallet.wallet_id,
-        userId,
-        transferReference: internalReference,
-        transferReferenceHash: sha256(Buffer.from(internalReference, 'utf8')),
-        declaredToman: null,
-        storageKey,
-        originalFileName,
-        mimeType,
-        sizeBytes,
-        fileSha256,
-        submitIdempotencyHash: idempotencyHash,
-        submitPayloadHash: payloadHash
-      }, connection);
+      try {
+        await repository.insertReceipt({
+          receiptId,
+          walletId: wallet.wallet_id,
+          userId,
+          transferReference: internalReference,
+          transferReferenceHash: sha256(Buffer.from(internalReference, 'utf8')),
+          declaredToman: null,
+          exchangeRateSnapshot: submitRate.value,
+          storageKey,
+          originalFileName,
+          mimeType,
+          sizeBytes,
+          fileSha256,
+          submitIdempotencyHash: idempotencyHash,
+          submitPayloadHash: payloadHash
+        }, connection);
+      } catch (error) {
+        if (error?.code === 'ER_DUP_ENTRY' && String(error.message).includes('uq_noa_receipt_active_file')) {
+          throw noaError('NOA_RECEIPT_DUPLICATE', 'این تصویر رسید قبلاً ثبت شده است.', 409);
+        }
+        throw error;
+      }
       return receiptDto({
         receipt_id: receiptId,
         wallet_id: wallet.wallet_id,
@@ -247,7 +285,7 @@ function createNoaReceiptService({ repository, billingService }) {
         transfer_reference: internalReference,
         declared_toman: null,
         verified_toman: null,
-        exchange_rate_snapshot: null,
+        exchange_rate_snapshot: submitRate.value,
         calculated_noa: null,
         approved_noa: null,
         manual_override: 0,
@@ -369,8 +407,10 @@ function createNoaReceiptService({ repository, billingService }) {
           503
         );
       }
+      // Prefer the rate captured at submission; receipts created before that
+      // snapshot existed fall back to the current rate.
       const exchangeRate = parseNoa(
-        String(rateRow.decimal_value),
+        String(receipt.exchange_rate_snapshot ?? rateRow.decimal_value),
         'tomanPerNoa'
       );
       const calculatedNoa = divideFixed(verifiedToman, exchangeRate, NOA_SCALE);

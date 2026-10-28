@@ -984,8 +984,12 @@ function createNoaBillingService({ repository }) {
     const actorId = requireText(input?.actorId, 'actorId');
     const amountUnits = delta.units < 0n ? -delta.units : delta.units;
     const amountNoa = formatFixed(amountUnits, NOA_SCALE);
+    const reason = input?.reason === undefined || input?.reason === null
+      ? null
+      : requireText(input.reason, 'reason', 300);
     const metadata = normalizeMetadata({
       note: note || null,
+      reason,
       source: 'admin_noa_user_management'
     });
 

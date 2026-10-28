@@ -116,6 +116,7 @@ function NoaFinanceAdmin() {
   const [adjustmentDirection, setAdjustmentDirection] = useState<'increase' | 'decrease'>('increase');
   const [adjustmentAmount, setAdjustmentAmount] = useState('');
   const [adjustmentNote, setAdjustmentNote] = useState('');
+  const [adjustmentReason, setAdjustmentReason] = useState('');
   const [adjustmentKey, setAdjustmentKey] = useState(() => createIdempotencyKey('admin-wallet-adjustment'));
 
   const loadFinanceData = async (filter: ReceiptFilter = receiptFilter) => {
@@ -443,6 +444,10 @@ function NoaFinanceAdmin() {
   const applyWalletAdjustment = async () => {
     const amountNoa = normalizePositiveDecimal(adjustmentAmount, 6);
     if (!selectedRecipient || !amountNoa) return;
+    if (adjustmentReason.trim().length < 5) {
+      setWalletFeedback({ kind: 'error', text: 'دلیل داخلی تغییر موجودی را بنویسید (حداقل ۵ نویسه).' });
+      return;
+    }
     setSavingKey('wallet-adjustment');
     setWalletFeedback(null);
     try {
@@ -451,6 +456,7 @@ function NoaFinanceAdmin() {
         amountNoa,
         direction: adjustmentDirection,
         note: adjustmentNote.trim(),
+        reason: adjustmentReason.trim(),
         idempotencyKey: adjustmentKey
       });
       setSelectedWallet((current) => current ? { ...current, wallet: result.wallet } : current);
@@ -460,6 +466,7 @@ function NoaFinanceAdmin() {
       });
       setAdjustmentAmount('');
       setAdjustmentNote('');
+      setAdjustmentReason('');
       setAdjustmentKey(createIdempotencyKey('admin-wallet-adjustment'));
     } catch (cause) {
       setWalletFeedback({ kind: 'error', text: cause instanceof Error ? cause.message : 'تغییر موجودی نوآ انجام نشد.' });
@@ -572,6 +579,18 @@ function NoaFinanceAdmin() {
               placeholder="مثلاً 300"
               value={adjustmentAmount}
               onChange={(event) => setAdjustmentAmount(toAsciiDigits(event.target.value).replace(/[^\d.]/g, ''))}
+              disabled={savingKey === 'wallet-adjustment' || !selectedWallet}
+            />
+          </label>
+          <label className="noa-manual-credit__reason" htmlFor="noa-wallet-reason">
+            <span>دلیل داخلی <small>(الزامی، فقط در دفتر کل ثبت می‌شود)</small></span>
+            <input
+              id="noa-wallet-reason"
+              type="text"
+              maxLength={300}
+              required
+              value={adjustmentReason}
+              onChange={(event) => setAdjustmentReason(event.target.value)}
               disabled={savingKey === 'wallet-adjustment' || !selectedWallet}
             />
           </label>

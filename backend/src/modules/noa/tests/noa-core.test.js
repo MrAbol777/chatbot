@@ -77,9 +77,19 @@ test('financial middleware permits only finance and superadmin roles', () => {
   }
 });
 
+test('admin wallet adjustment enforces reason, positive amount, and finance cap', () => {
+  const base = { userId: 'user-1', direction: 'increase', reason: 'اصلاح خطای ثبت' };
+  const call = (body, role) => walletAdjustmentInput({ admin: { role }, body: { ...base, ...body }, get: () => 'key-1' });
+  assert.throws(() => call({ amountNoa: '5', reason: '' }, 'finance'), { code: 'NOA_ADJUSTMENT_REASON_REQUIRED' });
+  assert.throws(() => call({ amountNoa: '-5' }, 'finance'), { code: 'NOA_INVALID_ADJUSTMENT_AMOUNT' });
+  assert.throws(() => call({ amountNoa: '1000.000001' }, 'finance'), { code: 'NOA_ADJUSTMENT_OVER_LIMIT', status: 403 });
+  assert.equal(call({ amountNoa: '1000' }, 'finance').amountNoa, '1000');
+  assert.equal(call({ amountNoa: '50000' }, 'superadmin').amountNoa, '50000');
+});
+
 test('admin wallet adjustment requires a selected user, direction, and idempotency key', () => {
   const req = {
-    body: { userId: 'user-1', amountNoa: '300', direction: 'decrease', note: 'کسر آزمایشی' },
+    body: { userId: 'user-1', amountNoa: '300', direction: 'decrease', note: 'کسر آزمایشی', reason: 'اصلاح خطای ثبت' },
     get(name) { return name === 'Idempotency-Key' ? 'wallet-adjustment-key-1' : ''; }
   };
   const input = walletAdjustmentInput(req);
@@ -90,15 +100,15 @@ test('admin wallet adjustment requires a selected user, direction, and idempoten
   assert.match(input.referenceId, /^manual-credit:[a-f0-9]{64}$/);
 
   assert.throws(
-    () => walletAdjustmentInput({ body: { amountNoa: '300', direction: 'increase' }, get: () => 'key' }),
+    () => walletAdjustmentInput({ body: { amountNoa: '300', direction: 'increase', reason: 'اصلاح خطای ثبت' }, get: () => 'key' }),
     { code: 'NOA_MANUAL_CREDIT_USER_REQUIRED', status: 400 }
   );
   assert.throws(
-    () => walletAdjustmentInput({ body: { userId: 'user-1', amountNoa: '300', direction: 'other' }, get: () => 'key' }),
+    () => walletAdjustmentInput({ body: { userId: 'user-1', amountNoa: '300', direction: 'other', reason: 'اصلاح خطای ثبت' }, get: () => 'key' }),
     { code: 'NOA_INVALID_ADJUSTMENT_DIRECTION', status: 400 }
   );
   assert.throws(
-    () => walletAdjustmentInput({ body: { userId: 'user-1', amountNoa: '300', direction: 'increase' }, get: () => '' }),
+    () => walletAdjustmentInput({ body: { userId: 'user-1', amountNoa: '300', direction: 'increase', reason: 'اصلاح خطای ثبت' }, get: () => '' }),
     { code: 'NOA_INVALID_FIELD', status: 400 }
   );
 });

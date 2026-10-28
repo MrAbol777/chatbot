@@ -76,6 +76,7 @@ describe('NoaFinanceAdmin user wallet management', () => {
     await screen.findByText('۲۵ نوآ');
     await user.click(screen.getByRole('button', { name: 'کاهش' }));
     await user.type(screen.getByLabelText('مقدار نوآ'), '300');
+    await user.type(screen.getByLabelText(/دلیل داخلی/), 'اصلاح خطای ثبت');
     await user.type(screen.getByLabelText(/یادداشت برای کاربر/), 'یادداشت آزمایشی');
     await user.click(screen.getByRole('button', { name: 'ثبت تغییر موجودی' }));
 

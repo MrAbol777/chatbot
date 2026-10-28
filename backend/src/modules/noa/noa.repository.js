@@ -516,14 +516,32 @@ function createNoaRepository(db) {
     return rows[0] || null;
   }
 
+  async function findActiveReceiptByFileHash(fileSha256, connection) {
+    const [rows] = await connection.query(
+      `SELECT receipt_id FROM app_noa_receipts
+        WHERE file_sha256 = ? AND status <> 'rejected'
+        LIMIT 1`,
+      [fileSha256]
+    );
+    return rows[0] || null;
+  }
+
+  async function countPendingReceipts(userId, connection) {
+    const [rows] = await connection.query(
+      "SELECT COUNT(*) AS total FROM app_noa_receipts WHERE user_id = ? AND status = 'pending'",
+      [userId]
+    );
+    return Number(rows[0]?.total || 0);
+  }
+
   async function insertReceipt(record, connection) {
     await connection.query(
       `INSERT INTO app_noa_receipts
         (receipt_id, wallet_id, user_id, transfer_reference,
-         transfer_reference_hash, declared_toman, status, storage_key,
+         transfer_reference_hash, declared_toman, exchange_rate_snapshot, status, storage_key,
          original_file_name, mime_type, size_bytes, file_sha256,
          submit_idempotency_hash, submit_payload_hash, submitted_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?,
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?,
                CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))`,
       [
         record.receiptId,
@@ -532,6 +550,7 @@ function createNoaRepository(db) {
         record.transferReference,
         record.transferReferenceHash,
         record.declaredToman,
+        record.exchangeRateSnapshot ?? null,
         record.storageKey,
         record.originalFileName,
         record.mimeType,
@@ -669,7 +688,9 @@ function createNoaRepository(db) {
     updatePricing,
     updateSetting,
     createBankTransferAccount,
-    updateBankTransferAccount
+    updateBankTransferAccount,
+    findActiveReceiptByFileHash,
+    countPendingReceipts
   };
 }
 

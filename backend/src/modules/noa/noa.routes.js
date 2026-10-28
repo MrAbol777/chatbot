@@ -2,6 +2,7 @@
 
 const express = require('express');
 const multer = require('multer');
+const rateLimit = require('express-rate-limit');
 const { RECEIPT_MAX_BYTES } = require('./noa.constants');
 const { sha256 } = require('./noa.crypto');
 const { noaError, sendNoaError } = require('./noa.errors');
@@ -22,6 +23,12 @@ function requireAuthenticatedUser(req, res, next) {
 function decimalInput(value) {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
 }
+
+const rateLimitedResponse = (message) => (_req, res) => res.status(429).json({
+  success: false,
+  error: 'NOA_RATE_LIMITED',
+  message
+});
 
 function createNoaUserRouter({
   billingService,
@@ -45,7 +52,14 @@ function createNoaUserRouter({
 
   // Public, read-only pricing lets the landing page reflect the live database
   // configuration. It does not authorize any AI operation or expose a wallet.
-  router.get('/config', async (_req, res) => {
+  const publicLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitedResponse('تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.')
+  });
+  router.get('/config', publicLimiter, async (_req, res) => {
     try {
       return res.json(await billingService.getConfig());
     } catch (error) {
@@ -55,6 +69,25 @@ function createNoaUserRouter({
 
   if (authMiddleware) router.use(authMiddleware);
   router.use(requireAuthenticatedUser);
+
+  const userKey = (req) => `noa-user:${req.user.id}`;
+  router.use(rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    keyGenerator: userKey,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitedResponse('تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.')
+  }));
+  // Each upload writes up to 5 MB to disk and adds to the admin review queue.
+  const receiptUploadLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    keyGenerator: userKey,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitedResponse('تعداد ارسال رسید بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.')
+  });
 
   async function sendWallet(req, res) {
     try {
@@ -100,7 +133,7 @@ function createNoaUserRouter({
     }
   });
 
-  router.post('/receipts', (req, res) => {
+  router.post('/receipts', receiptUploadLimiter, (req, res) => {
     upload(req, res, async (uploadError) => {
       if (uploadError) {
         const tooLarge = uploadError instanceof multer.MulterError &&

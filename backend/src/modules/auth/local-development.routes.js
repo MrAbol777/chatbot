@@ -3,7 +3,11 @@ const express = require('express');
 const LOCAL_DEVELOPMENT_PHONE = '09000000001';
 const LOCAL_DEVELOPMENT_CREDIT = '100.000000';
 
+const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
 const isLocalRequest = (req) => {
+  // The Host header is client-controlled; also require a loopback socket peer.
+  if (!LOOPBACK_ADDRESSES.has(String(req.socket?.remoteAddress || ''))) return false;
   const hostname = String(req.hostname || '').trim().toLowerCase().replace(/\.$/, '');
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
 };

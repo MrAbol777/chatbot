@@ -31,6 +31,7 @@ const { reconcileExpiredNoaOperations } = require('./modules/noa');
 const { ensureImageStudioDraftBudgetSchema } = require('./modules/ai/image-studio-draft-budget.schema');
 const { createImageStudioDraftBudgetRepository } = require('./modules/ai/image-studio-draft-budget.repository');
 const { ensureChatExecutionRecoverySchema } = require('./modules/noa/chat-execution-recovery.schema');
+const { reconcileStaleChatOperations } = require('./modules/noa/chat-execution-recovery.service');
 
 const runtimeConfig = loadRuntimeConfig(process.env);
 const repositories = createRepositories();
@@ -113,10 +114,13 @@ async function startServer({ installSignalHandlers = true } = {}) {
     await animationVideoRuntime.start();
 
     const sweepExpiredNoaReservations = async () => {
+      // Settle abandoned chat turns first: a turn with a durable reply is captured
+      // here, before the expiry sweep would release it and give the reply away free.
+      const chatRecovery = await reconcileStaleChatOperations(repositories.db, { noaBillingService, limit: 100 });
       const released = await noaBillingService.releaseExpiredReservations({ limit: 250 });
       const reconciled = await reconcileExpiredNoaOperations(repositories.db);
       const imageDraftsRecovered = await createImageStudioDraftBudgetRepository(repositories.db).recoverExpired(100);
-      return { released, reconciled, imageDraftsRecovered };
+      return { chatRecovery, released, reconciled, imageDraftsRecovered };
     };
 
     await sweepExpiredNoaReservations().catch((error) => {

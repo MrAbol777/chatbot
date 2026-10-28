@@ -426,6 +426,26 @@ async function archiveLegacyRuntimeTables(db) {
   }
 }
 
+// A receipt image may back at most one non-rejected receipt, across all users.
+// The unique index lives on a generated column that is NULL once rejected, so a
+// wrongly rejected receipt can still be re-submitted.
+async function ensureReceiptDuplicateGuard(db) {
+  if (!(await tableExists(db, 'app_noa_receipts'))) return;
+  if (!(await columnInfo(db, 'app_noa_receipts', 'active_file_hash'))) {
+    await db.query(
+      "ALTER TABLE app_noa_receipts ADD COLUMN active_file_hash BINARY(32) GENERATED ALWAYS AS (IF(status = 'rejected', NULL, file_sha256)) STORED"
+    );
+  }
+  if (!(await indexExists(db, 'app_noa_receipts', 'uq_noa_receipt_active_file'))) {
+    try {
+      await db.query('ALTER TABLE app_noa_receipts ADD UNIQUE KEY uq_noa_receipt_active_file (active_file_hash)');
+    } catch (error) {
+      if (error?.code !== 'ER_DUP_ENTRY') throw error;
+      console.warn('[NOA] Duplicate receipt images already exist; unique guard skipped. Resolve them manually.');
+    }
+  }
+}
+
 async function ensureNoaSchema(db) {
   for (const statement of NOA_CORE_DDL) {
     await db.query(statement);
@@ -437,6 +457,7 @@ async function ensureNoaSchema(db) {
   await ensureNegativeAdminBalances(db);
   await ensureNoticeLogAmount(db);
   await ensureDailyFreeSchema(db);
+  await ensureReceiptDuplicateGuard(db);
 
   await ensureIntegrationColumn(db, 'app_chat_turns');
   await ensureIntegrationColumn(db, 'image_generations');
@@ -452,5 +473,6 @@ module.exports = {
   ensureDailyFreeSchema,
   ensureImageOnlyReceiptSubmission,
   ensureNegativeAdminBalances,
-  ensureNoaSchema
+  ensureNoaSchema,
+  ensureReceiptDuplicateGuard
 };

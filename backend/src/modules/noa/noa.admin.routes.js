@@ -1,7 +1,8 @@
 'use strict';
 
 const express = require('express');
-const { FINANCIAL_ADMIN_ROLES } = require('./noa.constants');
+const { ADMIN_ADJUSTMENT_MAX_NOA, FINANCIAL_ADMIN_ROLES, NOA_SCALE } = require('./noa.constants');
+const { parseFixed } = require('./fixed-point');
 const { noaError, sendNoaError } = require('./noa.errors');
 const { decimalInput } = require('./noa.routes');
 const { receiptDto } = require('./noa-receipt.service');
@@ -12,6 +13,8 @@ function walletAdjustmentInput(req) {
   const amountNoa = decimalInput(req.body?.amountNoa ?? req.body?.amount);
   const direction = String(req.body?.direction || '').trim().toLowerCase();
   const note = String(req.body?.note || '').trim();
+  // Internal justification for the ledger; never shown to the user.
+  const reason = String(req.body?.reason || '').trim();
   const idempotencyKey = String(req.get?.('Idempotency-Key') || '').trim();
 
   if (!userId || userId.length > 191) {
@@ -23,14 +26,33 @@ function walletAdjustmentInput(req) {
   if (note.length > 500) {
     throw noaError('NOA_ADMIN_NOTE_TOO_LONG', 'یادداشت حداکثر ۵۰۰ نویسه است.', 400);
   }
+  if (reason.length < 5 || reason.length > 300) {
+    throw noaError('NOA_ADJUSTMENT_REASON_REQUIRED', 'دلیل داخلی تغییر موجودی الزامی است (۵ تا ۳۰۰ نویسه).', 400);
+  }
+  // The direction field is the only sign; a negative amount would invert it.
+  if (typeof amountNoa !== 'string' || !/^\d+(\.\d+)?$/.test(amountNoa.trim())) {
+    throw noaError('NOA_INVALID_ADJUSTMENT_AMOUNT', 'مقدار تغییر باید عددی مثبت باشد.', 400);
+  }
+  if (req.admin?.role !== 'superadmin') {
+    const requested = parseFixed(amountNoa.trim(), { scale: NOA_SCALE, fieldName: 'amountNoa', allowZero: false, maxIntegerDigits: 18 });
+    const limit = parseFixed(ADMIN_ADJUSTMENT_MAX_NOA, { scale: NOA_SCALE, fieldName: 'limit' });
+    if (requested.units > limit.units) {
+      throw noaError(
+        'NOA_ADJUSTMENT_OVER_LIMIT',
+        `هر تغییر دستی حداکثر ${ADMIN_ADJUSTMENT_MAX_NOA} نوآ است؛ برای مقدار بیشتر مدیر ارشد لازم است.`,
+        403
+      );
+    }
+  }
 
   // The reference is stable but does not expose a client-controlled key in the ledger.
   const referenceId = `manual-credit:${hashIdempotencyKey(idempotencyKey).toString('hex')}`;
   return {
     userId,
-    amountNoa,
+    amountNoa: amountNoa.trim(),
     direction,
     note,
+    reason,
     idempotencyKey,
     referenceId
   };
@@ -247,15 +269,18 @@ function createNoaAdminRouter({
           userId: input.userId,
           amountNoa: input.amountNoa,
           direction: input.direction,
-          note: input.note
+          note: input.note,
+          reason: input.reason
         },
         actorId: adminIdentity(req),
-        note: input.note
+        note: input.note,
+        reason: input.reason
       });
       await audit(req, 'noa_user_wallet_adjusted', input.userId, {
         direction: input.direction,
         amountNoa: result.amountNoa,
         note: input.note || null,
+        reason: input.reason,
         transactionId: result.transactionId,
         replayed: result.replayed
       });

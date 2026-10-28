@@ -446,7 +446,7 @@ function createApp({ repositories, runtimeConfig }) {
   // Mounting them under /api/auth would create /api/auth/api/... paths.
   app.use(authModule.router);
   app.use(createLocalDevelopmentRouter({
-    enabled: Boolean(process.env.ENABLE_LOCAL_DEV_LOGIN === 'true' || process.env.NODE_ENV !== 'production'),
+    enabled: process.env.NODE_ENV !== 'production' && (process.env.ENABLE_LOCAL_DEV_LOGIN === 'true' || process.env.NODE_ENV === 'development'),
     usersRepository: repositories.users,
     noaBillingService,
     jwtSecret: authJwtSecret,

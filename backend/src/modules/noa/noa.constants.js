@@ -32,9 +32,12 @@ const NOA_FIAT_CURRENCY = 'TOMAN';
 const NOA_SCALE = 6;
 const TOMAN_SCALE = 2;
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
+// Largest single manual wallet change a finance admin may make; superadmin is exempt.
+const ADMIN_ADJUSTMENT_MAX_NOA = '1000';
 const FINANCIAL_ADMIN_ROLES = Object.freeze(new Set(['finance', 'superadmin']));
 
 module.exports = {
+  ADMIN_ADJUSTMENT_MAX_NOA,
   DAILY_FREE_MAX_NOA,
   FINANCIAL_ADMIN_ROLES,
   NOA_FREE_ELIGIBLE_ACTIONS,

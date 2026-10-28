@@ -365,6 +365,7 @@ export async function adjustAdminNoaWallet(input: {
   amountNoa: string;
   direction: 'increase' | 'decrease';
   note?: string;
+  reason: string;
   idempotencyKey: string;
 }): Promise<AdminNoaWalletAdjustment> {
   const response = await fetch('/api/admin/noa/wallet-adjustments', {
@@ -378,7 +379,8 @@ export async function adjustAdminNoaWallet(input: {
       userId: input.userId,
       amountNoa: input.amountNoa,
       direction: input.direction,
-      note: input.note || ''
+      note: input.note || '',
+      reason: input.reason
     })
   });
   const payload = asRecord(await assertOk(response, 'شارژ دستی نوآ انجام نشد.'));
