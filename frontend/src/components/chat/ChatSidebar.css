@@ -129,16 +129,9 @@ html[data-color-mode] .chat-shell.view-chat .sidebar.conversation-home.chat-hist
   transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
-.workspace-sidebar__reopen-icon {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  opacity: 0;
+.workspace-sidebar__reopen {
+  color: var(--sb-text);
 }
-
-.workspace-sidebar__reopen:is(:hover, :focus-visible) img { opacity: 0; }
-.workspace-sidebar__reopen:is(:hover, :focus-visible) .workspace-sidebar__reopen-icon { opacity: 1; }
 
 .workspace-sidebar__actions,
 .workspace-sidebar__footer {

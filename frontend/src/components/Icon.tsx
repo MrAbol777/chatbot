@@ -133,7 +133,7 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
       return <svg {...commonProps}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M15.5 4.5v15M7.5 8h4M7.5 12h4M7.5 16h4" /></svg>;
 
     case 'sidebar-open':
-      return <svg {...commonProps}><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15.5 4v16m-5-11-3 3 3 3" /></svg>;
+      return <svg {...commonProps}><path d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3V4Z" fill="currentColor" fillOpacity=".18" stroke="none" /><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M15 4v16" /></svg>;
 
     case 'sidebar-panel':
       return <svg {...commonProps}><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15.5 4v16" /></svg>;

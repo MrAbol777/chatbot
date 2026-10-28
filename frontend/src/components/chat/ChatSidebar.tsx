@@ -96,17 +96,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           ) : (
             <button
               type="button"
-              className="workspace-sidebar__mark workspace-sidebar__reopen"
+              className="workspace-sidebar__reopen"
               onClick={onToggleSidebar}
               aria-label="باز کردن سایدبار"
               title="باز کردن سایدبار"
               aria-expanded={sidebarOpen}
               aria-controls="chat-history-sidebar"
             >
-              <img src={PUBLIC_ASSETS.danoaMark} alt="" />
-              <span className="workspace-sidebar__reopen-icon" aria-hidden="true">
-                <Icon name="sidebar-open" size={20} />
-              </span>
+              <Icon name="sidebar-open" size={22} aria-hidden="true" />
             </button>
           )}
           <div className="workspace-sidebar__brand-name">
