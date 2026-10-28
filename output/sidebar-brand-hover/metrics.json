@@ -1,0 +1,52 @@
+[
+  {
+    "mode": "light",
+    "motion": "no-preference",
+    "touch": false,
+    "transition": {
+      "property": "opacity, transform",
+      "duration": "0.16s, 0.16s"
+    },
+    "errors": []
+  },
+  {
+    "mode": "light",
+    "motion": "reduce",
+    "touch": false,
+    "transition": {
+      "property": "none",
+      "duration": "1e-05s"
+    },
+    "errors": []
+  },
+  {
+    "mode": "dark",
+    "motion": "no-preference",
+    "touch": false,
+    "transition": {
+      "property": "opacity, transform",
+      "duration": "0.16s, 0.16s"
+    },
+    "errors": []
+  },
+  {
+    "mode": "dark",
+    "motion": "reduce",
+    "touch": false,
+    "transition": {
+      "property": "none",
+      "duration": "1e-05s"
+    },
+    "errors": []
+  },
+  {
+    "mode": "dark",
+    "motion": "reduce",
+    "touch": true,
+    "transition": {
+      "property": "none",
+      "duration": "1e-05s"
+    },
+    "errors": []
+  }
+]

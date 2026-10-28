@@ -103,7 +103,12 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               aria-expanded={sidebarOpen}
               aria-controls="chat-history-sidebar"
             >
-              <Icon name="sidebar-open" size={22} aria-hidden="true" />
+              <span className="workspace-sidebar__reopen-logo" aria-hidden="true">
+                <img src={PUBLIC_ASSETS.danoaMark} alt="" width={30} height={30} />
+              </span>
+              <span className="workspace-sidebar__reopen-icon" aria-hidden="true">
+                <Icon name="sidebar-open" size={22} />
+              </span>
             </button>
           )}
           <div className="workspace-sidebar__brand-name">
