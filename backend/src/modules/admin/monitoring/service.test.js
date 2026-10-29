@@ -13,6 +13,10 @@ const {
 test('monitoring helpers calculate percentiles, tokens and filled traffic buckets', () => {
   assert.equal(percentile([5, 10, 20, 50, 100], 0.95), 100);
   assert.equal(tokenTotal(JSON.stringify({ prompt_tokens: 40, completion_tokens: 60 })), 100);
+  // Gemini reports thinking separately from candidates; both are billed.
+  assert.equal(tokenTotal({ promptTokenCount: 300, candidatesTokenCount: 50, thoughtsTokenCount: 100 }), 450);
+  assert.equal(tokenTotal({ promptTokenCount: 300, candidatesTokenCount: 50, thoughtsTokenCount: 100, totalTokenCount: 450 }), 450);
+  assert.equal(tokenTotal(null), 0);
 
   const from = new Date('2026-08-27T00:00:00.000Z');
   const to = new Date('2026-08-27T00:15:00.000Z');

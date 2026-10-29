@@ -548,6 +548,26 @@ const SETTING_DEFINITIONS = {
     max: 300000,
     adminEditable: true
   },
+  // Token-based Noa billing reserves funds for the longest reply a turn can
+  // produce, so the reply and thinking sizes must be bounded.
+  'ai.chat.max_output_tokens': {
+    label: 'حداکثر توکن پاسخ چت',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 4096,
+    min: 256,
+    max: 8192,
+    adminEditable: true
+  },
+  'ai.chat.thinking_budget': {
+    label: 'بودجهٔ توکن تفکر چت (Gemini 2.5)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 1024,
+    min: 0,
+    max: 8192,
+    adminEditable: true
+  },
   'ai.intent_router.enabled': {
     label: 'فعال بودن مسیریاب هوشمند',
     type: 'boolean',

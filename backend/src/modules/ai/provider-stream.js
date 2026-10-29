@@ -1,3 +1,10 @@
+const {
+  estimatePromptTokens,
+  estimateTokensFromText,
+  modelFromRequest,
+  recordModelUsage
+} = require('./usage-meter');
+
 const createAbortError = () => {
   const error = new Error('PROVIDER_REQUEST_ABORTED');
   error.name = 'AbortError';
@@ -63,54 +70,83 @@ async function consumeSseResponse(response, onData, signal) {
   }
 }
 
-async function streamOpenAIChat({ endpoint, apiKey, payload, signal, onDelta }) {
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-      Authorization: `Bearer ${apiKey}`
+// Records the call into the active usage meter even when the stream fails or
+// is cancelled: the provider still bills what it generated. Without a usage
+// report the tokens are estimated from the request and the streamed text.
+function meterStream(model, payload, outcome) {
+  recordModelUsage({
+    model,
+    usage: outcome.tokenUsage,
+    estimate: {
+      inputTokens: estimatePromptTokens(payload),
+      outputTokens: estimateTokensFromText(outcome.text)
     },
-    body: JSON.stringify({ ...payload, stream: true, stream_options: { include_usage: true } }),
-    signal
+    source: 'stream'
   });
+}
 
-  let tokenUsage = null;
-  await consumeSseResponse(response, async (data) => {
-    if (data === '[DONE]') return;
-    const chunk = JSON.parse(data);
-    if (chunk?.usage) tokenUsage = chunk.usage;
-    const content = chunk?.choices?.[0]?.delta?.content;
-    if (typeof content === 'string' && content) await onDelta(content);
-  }, signal);
-  return { tokenUsage };
+async function streamOpenAIChat({ endpoint, apiKey, payload, signal, onDelta }) {
+  const outcome = { tokenUsage: null, text: '' };
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({ ...payload, stream: true, stream_options: { include_usage: true } }),
+      signal
+    });
+
+    await consumeSseResponse(response, async (data) => {
+      if (data === '[DONE]') return;
+      const chunk = JSON.parse(data);
+      if (chunk?.usage) outcome.tokenUsage = chunk.usage;
+      const content = chunk?.choices?.[0]?.delta?.content;
+      if (typeof content === 'string' && content) {
+        outcome.text += content;
+        await onDelta(content);
+      }
+    }, signal);
+    return { tokenUsage: outcome.tokenUsage };
+  } finally {
+    meterStream(payload?.model, payload, outcome);
+  }
 }
 
 async function streamGeminiContent({ endpoint, apiKey, payload, signal, onDelta }) {
-  const separator = endpoint.includes('?') ? '&' : '?';
-  const response = await fetch(`${endpoint}${separator}alt=sse`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-      'x-goog-api-key': apiKey
-    },
-    body: JSON.stringify(payload),
-    signal
-  });
+  const outcome = { tokenUsage: null, text: '' };
+  try {
+    const separator = endpoint.includes('?') ? '&' : '?';
+    const response = await fetch(`${endpoint}${separator}alt=sse`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify(payload),
+      signal
+    });
 
-  let tokenUsage = null;
-  await consumeSseResponse(response, async (data) => {
-    if (data === '[DONE]') return;
-    const chunk = JSON.parse(data);
-    if (chunk?.usageMetadata) tokenUsage = chunk.usageMetadata;
-    const parts = chunk?.candidates?.[0]?.content?.parts;
-    const text = Array.isArray(parts)
-      ? parts.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('')
-      : '';
-    if (text) await onDelta(text);
-  }, signal);
-  return { tokenUsage };
+    await consumeSseResponse(response, async (data) => {
+      if (data === '[DONE]') return;
+      const chunk = JSON.parse(data);
+      if (chunk?.usageMetadata) outcome.tokenUsage = chunk.usageMetadata;
+      const parts = chunk?.candidates?.[0]?.content?.parts;
+      const text = Array.isArray(parts)
+        ? parts.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('')
+        : '';
+      if (text) {
+        outcome.text += text;
+        await onDelta(text);
+      }
+    }, signal);
+    return { tokenUsage: outcome.tokenUsage };
+  } finally {
+    meterStream(modelFromRequest(endpoint, null), payload, outcome);
+  }
 }
 
 module.exports = {

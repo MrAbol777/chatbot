@@ -1,4 +1,5 @@
 const { streamOpenAIChat, streamGeminiContent } = require('./provider-stream');
+const { estimatePromptTokens, recordModelUsage } = require('./usage-meter');
 const {
   createConversationDocumentLeakError,
   isConversationDocumentLeak,
@@ -223,6 +224,29 @@ const buildGeminiParts = (content) => {
   return parts.length > 0 ? parts : [{ text: '' }];
 };
 
+const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
+const DEFAULT_THINKING_BUDGET = 1024;
+
+const boundedInteger = (value, fallback, minimum, maximum) => {
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? Math.max(minimum, Math.min(maximum, Math.round(number)))
+    : fallback;
+};
+
+// Streaming chat replies are bounded so token billing can reserve for the
+// longest possible turn.
+const readOutputLimits = (settings = {}) => ({
+  maxOutputTokens: boundedInteger(settings['ai.chat.max_output_tokens'], DEFAULT_MAX_OUTPUT_TOKENS, 256, 8192),
+  thinkingBudget: boundedInteger(settings['ai.chat.thinking_budget'], DEFAULT_THINKING_BUDGET, 0, 8192)
+});
+
+// Only Gemini 2.5 Flash and Pro think by default and accept a token budget.
+// Flash-Lite does not think unless given a budget, so it is left untouched, and
+// Gemini 3 uses a different (thinkingLevel) control.
+const acceptsThinkingBudget = (modelName) =>
+  /gemini-2\.5-(?:flash|pro)(?!-lite)/i.test(String(modelName || ''));
+
 const withTimeout = async (promise, timeoutMs) => {
   let timer = null;
 
@@ -277,7 +301,8 @@ function createAiService({
       return {
         model: runtimeConfig.model || 'gemini-2.5-flash',
         timeoutMs: runtimeConfig.timeoutMs,
-        temperature: 0.6
+        temperature: 0.6,
+        ...readOutputLimits()
       };
     }
 
@@ -291,7 +316,8 @@ function createAiService({
         : runtimeConfig.timeoutMs,
       temperature: Number.isFinite(Number(settings['ai.chat.temperature']))
         ? Number(settings['ai.chat.temperature'])
-        : 0.6
+        : 0.6,
+      ...readOutputLimits(settings)
     };
   };
 
@@ -322,6 +348,9 @@ function createAiService({
     }
     if (options.responseMimeType === 'application/json') {
       generationConfig.responseMimeType = 'application/json';
+    }
+    if (Number.isFinite(Number(options.thinkingBudget)) && acceptsThinkingBudget(options.model)) {
+      generationConfig.thinkingConfig = { thinkingBudget: Math.max(0, Math.round(Number(options.thinkingBudget))) };
     }
     if (Object.keys(generationConfig).length) {
       payload.generationConfig = generationConfig;
@@ -474,6 +503,14 @@ function createAiService({
           sdkTimeoutMs
         );
         log('OPENAI', 'sdk_attempt_succeeded', { requestId });
+        // The SDK bypasses the metered HTTP client; the HTTP fallback below is
+        // metered by that client and must not be recorded twice.
+        recordModelUsage({
+          model: runtimeConfig.model,
+          usage: response?.usage || null,
+          estimate: { inputTokens: estimatePromptTokens(payload), outputTokens: 0 },
+          source: 'sdk'
+        });
       } catch (sdkError) {
         log('OPENAI', 'sdk_attempt_failed', {
           requestId,
@@ -573,7 +610,11 @@ function createAiService({
         const result = await streamGeminiContent({
           endpoint: `https://api.metisai.ir/v1beta/models/${encodeURIComponent(runtimeConfig.model)}:streamGenerateContent`,
           apiKey,
-          payload: buildGeminiPayload(messages),
+          payload: buildGeminiPayload(messages, {
+            model: runtimeConfig.model,
+            maxOutputTokens: runtimeConfig.maxOutputTokens,
+            thinkingBudget: runtimeConfig.thinkingBudget
+          }),
           signal: timeoutController.signal,
           onDelta
         });
@@ -582,7 +623,12 @@ function createAiService({
       const result = await streamOpenAIChat({
         endpoint: `${baseUrl}/chat/completions`,
         apiKey,
-        payload: { model: runtimeConfig.model, messages: buildChatMessages(messages), temperature: runtimeConfig.temperature },
+        payload: {
+          model: runtimeConfig.model,
+          messages: buildChatMessages(messages),
+          temperature: runtimeConfig.temperature,
+          max_tokens: runtimeConfig.maxOutputTokens
+        },
         signal: timeoutController.signal,
         onDelta
       });
