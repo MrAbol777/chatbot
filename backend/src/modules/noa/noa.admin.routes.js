@@ -82,6 +82,7 @@ function adminIdentity(req) {
 
 function createNoaAdminRouter({
   billingService,
+  pricingService = null,
   receiptService,
   receiptStorage,
   usersRepository,
@@ -174,6 +175,99 @@ function createNoaAdminRouter({
   router.patch('/config', updateRate);
   router.put('/settings/toman-per-noa', updateRate);
   router.patch('/settings/toman-per-noa', updateRate);
+
+  // Cost-based pricing: live USD rate, provider costs, markup and chat mode.
+  const requirePricingService = () => {
+    if (!pricingService) throw noaError('NOA_PRICING_NOT_CONFIGURED', 'قیمت‌گذاری مبتنی بر هزینه پیکربندی نشده است.', 503);
+    return pricingService;
+  };
+  const pricingRoute = (handler) => async (req, res) => {
+    try {
+      return res.json(await handler(req, requirePricingService()));
+    } catch (error) {
+      return sendNoaError(res, error);
+    }
+  };
+
+  router.get('/cost-pricing', pricingRoute((_req, service) => service.getOverview()));
+  router.get('/cost-pricing/margin-report', pricingRoute((req, service) => service.getMarginReport({ days: req.query?.days })));
+  router.get('/cost-pricing/usd-rates', pricingRoute(async (req, service) => ({
+    items: await service.listRates({ limit: req.query?.limit })
+  })));
+
+  router.put('/cost-pricing/policy', pricingRoute(async (req, service) => {
+    const body = req.body || {};
+    const optionalDecimal = (value) => (value === undefined ? undefined : decimalInput(value));
+    const policy = await service.updatePolicy({
+      markupPercent: optionalDecimal(body.markupPercent),
+      chatPricingMode: body.chatPricingMode,
+      fallbackModelKey: body.fallbackModelKey,
+      rateMinToman: optionalDecimal(body.rateMinToman),
+      rateMaxToman: optionalDecimal(body.rateMaxToman),
+      maxRateJumpPercent: optionalDecimal(body.maxRateJumpPercent),
+      rateStaleAfterMinutes: body.rateStaleAfterMinutes === undefined ? undefined : Number(body.rateStaleAfterMinutes),
+      manualRateLocked: body.manualRateLocked === undefined ? undefined : Boolean(body.manualRateLocked),
+      expectedVersion: body.expectedVersion,
+      adminId: adminIdentity(req)
+    });
+    await audit(req, 'noa_pricing_policy_updated', 'pricing_policy', policy);
+    return policy;
+  }));
+
+  router.post('/cost-pricing/usd-rates/refresh', pricingRoute(async (req, service) => {
+    const result = await service.refreshRate();
+    await audit(req, 'noa_usd_rate_refreshed', 'usd_rate', result);
+    return result;
+  }));
+
+  router.post('/cost-pricing/usd-rates/manual', pricingRoute(async (req, service) => {
+    const rate = await service.setManualRate({
+      tomanPerUsd: decimalInput(req.body?.tomanPerUsd),
+      note: req.body?.note,
+      lock: req.body?.lock === undefined ? undefined : Boolean(req.body.lock),
+      adminId: adminIdentity(req)
+    });
+    await audit(req, 'noa_usd_rate_manual', rate.rateId, { tomanPerUsd: rate.tomanPerUsd, lock: req.body?.lock ?? null });
+    return rate;
+  }));
+
+  router.post('/cost-pricing/usd-rates/:rateId/review', pricingRoute(async (req, service) => {
+    const rate = await service.reviewRate({
+      rateId: req.params.rateId,
+      decision: req.body?.decision,
+      adminId: adminIdentity(req)
+    });
+    await audit(req, 'noa_usd_rate_reviewed', rate.rateId, { status: rate.status, tomanPerUsd: rate.tomanPerUsd });
+    return rate;
+  }));
+
+  router.put('/cost-pricing/model-costs/:modelKey', pricingRoute(async (req, service) => {
+    const cost = await service.upsertModelCost({
+      modelKey: req.params.modelKey,
+      inputUsdPerMillion: decimalInput(req.body?.inputUsdPerMillion),
+      outputUsdPerMillion: decimalInput(req.body?.outputUsdPerMillion),
+      isActive: req.body?.isActive,
+      note: req.body?.note,
+      expectedVersion: req.body?.expectedVersion,
+      adminId: adminIdentity(req)
+    });
+    await audit(req, 'noa_model_cost_updated', cost.modelKey, cost);
+    return cost;
+  }));
+
+  router.put('/cost-pricing/action-costs/:actionKey', pricingRoute(async (req, service) => {
+    const body = req.body || {};
+    const cost = await service.updateActionCost({
+      actionKey: req.params.actionKey,
+      usdUnitCost: body.usdUnitCost === null || body.usdUnitCost === '' ? null : decimalInput(body.usdUnitCost),
+      autoPrice: body.autoPrice,
+      note: body.note,
+      expectedVersion: body.expectedVersion,
+      adminId: adminIdentity(req)
+    });
+    await audit(req, 'noa_action_cost_updated', cost.actionKey, cost);
+    return cost;
+  }));
 
   router.get('/daily-free', async (_req, res) => {
     try {
