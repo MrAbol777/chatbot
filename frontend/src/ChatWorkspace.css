@@ -593,3 +593,34 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace.is-keyboard-open .dan
     grid-template-areas: 'notice' 'messages' 'input' !important;
   }
 }
+
+/* First-question chips under the greeting: a child can start with one tap. */
+.chat-welcome__ideas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+  direction: rtl;
+}
+
+.chat-welcome__idea {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--chat-border);
+  border-radius: 999px;
+  color: var(--chat-text);
+  background: var(--chat-canvas);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.chat-welcome__idea svg { flex: 0 0 auto; color: var(--chat-brand); }
+.chat-welcome__idea:hover { background: var(--chat-brand-soft); border-color: transparent; }
+.chat-welcome__idea:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }

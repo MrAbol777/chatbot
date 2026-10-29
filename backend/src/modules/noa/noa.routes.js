@@ -61,7 +61,13 @@ function createNoaUserRouter({
   });
   router.get('/config', publicLimiter, async (_req, res) => {
     try {
-      return res.json(await billingService.getConfig());
+      const [config, dailyFree] = await Promise.all([
+        billingService.getConfig(),
+        typeof billingService.getPublicDailyFree === 'function'
+          ? billingService.getPublicDailyFree().catch(() => null)
+          : null
+      ]);
+      return res.json(dailyFree ? { ...config, dailyFree } : config);
     } catch (error) {
       return sendNoaError(res, error);
     }

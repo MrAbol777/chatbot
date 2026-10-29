@@ -97,6 +97,8 @@ curl -X POST http://localhost:3001/api/sms/send-otp \
 - [ ] Verify OTP code format
 - [ ] Verify message content is correct
 - [ ] Verify sender number is displayed correctly
+- [ ] The IPPanel pattern's last line is exactly `@danoa.ir #%code%`, so Android Chrome
+      fills the code automatically (Web OTP). The domain must be the site's own domain.
 
 ### Step 7: Test Full Flow
 ```bash

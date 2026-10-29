@@ -439,3 +439,149 @@
   background: var(--color-primary);
   color: var(--color-on-primary, #fff);
 }
+
+/*
+ * Signed-out route: the card wears the landing page's identity (mist page, ink
+ * notebook border, violet offset shadow) in every app theme, so the step from
+ * the landing into sign-in feels like the same product.
+ */
+.auth-shell.auth-shell--brand {
+  --color-bg: #f5f1ff;
+  --color-surface: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f5f1ff;
+  --color-on-surface: #1b1140;
+  --color-text: #1b1140;
+  --color-on-surface-variant: #4a4270;
+  --color-muted: #5d5684;
+  --color-outline-variant: rgb(27 17 64 / 0.18);
+  --color-border: rgb(27 17 64 / 0.18);
+  --color-primary: #630ed4;
+  --color-primary-container: #7c3aed;
+  --color-on-primary: #ffffff;
+  --color-primary-contrast: #ffffff;
+  --color-secondary: #630ed4;
+  --color-focus-ring-soft: rgb(99 14 212 / 0.18);
+  --color-danger: #c0262d;
+  --auth-ink: #1b1140;
+  --auth-sun: #ffd23f;
+  --auth-rule: #d3dafc;
+
+  display: grid;
+  place-items: center;
+  color-scheme: light;
+  color: var(--color-on-surface);
+  background: var(--color-bg);
+}
+
+.auth-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+  align-items: center;
+  gap: clamp(32px, 6vw, 80px);
+  inline-size: min(100%, 1120px);
+}
+
+.auth-shell.auth-shell--brand .register-card {
+  border: 3px solid var(--auth-ink);
+  border-radius: 14px 28px 28px 14px;
+  background: var(--color-surface);
+  box-shadow: 10px 10px 0 var(--color-primary);
+  backdrop-filter: none;
+}
+
+.auth-shell.auth-shell--brand .start-btn.ds-button {
+  background: var(--color-primary);
+  box-shadow: none;
+}
+
+.auth-shell.auth-shell--brand .start-btn.ds-button:hover:not(:disabled) {
+  background: #4f09ab;
+}
+
+.auth-aside {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .auth-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+  }
+
+  .auth-aside {
+    display: grid;
+    gap: 28px;
+    align-content: center;
+  }
+}
+
+.auth-aside__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  color: var(--auth-ink);
+  font-size: 1.35rem;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.auth-aside__title {
+  margin: 0;
+  color: var(--auth-ink);
+  font-size: clamp(2rem, 3.4vw, 2.9rem);
+  font-weight: 900;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.auth-aside__note {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 22px 26px;
+  border: 3px solid var(--auth-ink);
+  border-radius: 14px 24px 24px 14px;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 31px, var(--auth-rule) 31px 32px) 0 22px / 100% 32px repeat-y,
+    #ffffff;
+  color: var(--auth-ink);
+  line-height: 32px;
+  rotate: -1.2deg;
+}
+
+.auth-aside__note p {
+  margin: 0;
+}
+
+.auth-aside__ask {
+  font-weight: 900;
+}
+
+.auth-aside__ask mark {
+  padding-inline: 4px;
+  background: linear-gradient(transparent 58%, var(--auth-sun) 58% 92%, transparent 92%);
+  color: inherit;
+}
+
+.auth-aside__list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-on-surface-variant);
+  font-weight: 600;
+}
+
+.auth-aside__list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-aside__list svg {
+  flex: none;
+  color: var(--color-primary);
+}

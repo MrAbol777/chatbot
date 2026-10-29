@@ -49,4 +49,12 @@ describe('chat welcome', () => {
     expect(() => render(<ChatWelcome name="ابوالفضل" />)).not.toThrow();
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('عصرت بخیر، ابوالفضل');
   });
+
+  it('offers one-tap first questions that send their prompt', () => {
+    const onPickIdea = vi.fn();
+    render(<ChatWelcome name="Ali" ideas={[{ label: 'یه داستان بساز', prompt: 'یه داستان کوتاه برام بساز', icon: 'book' }]} onPickIdea={onPickIdea} />);
+
+    screen.getByRole('button', { name: 'یه داستان بساز' }).click();
+    expect(onPickIdea).toHaveBeenCalledWith('یه داستان کوتاه برام بساز');
+  });
 });

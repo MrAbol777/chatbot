@@ -6,7 +6,49 @@ import './Landing.css';
 type NoaPublicConfig = {
   tomanPerNoa: string;
   pricingConfigs: Array<{ actionKey: string; unit: string; unitPriceNoa: string; isActive: boolean }>;
+  dailyFree?: { enabled: boolean; dailyNoa: string; eligibleActions: string[] };
 };
+
+type PublicConfigState = { config: NoaPublicConfig | null; loading: boolean; loadError: string };
+
+/** One request feeds the hero, the pricing ledger and the FAQ. */
+function usePublicNoaConfig(): PublicConfigState {
+  const [state, setState] = useState<PublicConfigState>({ config: null, loading: true, loadError: '' });
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const response = await fetch('/api/noa/config');
+        if (!response.ok) throw new Error('NOA_CONFIG_UNAVAILABLE');
+        const payload = await response.json() as NoaPublicConfig;
+        if (typeof payload?.tomanPerNoa !== 'string' || !Array.isArray(payload?.pricingConfigs)) throw new Error('NOA_CONFIG_INVALID');
+        if (!cancelled) setState({ config: payload, loading: false, loadError: '' });
+      } catch {
+        if (!cancelled) setState({ config: null, loading: false, loadError: 'قیمت‌های لحظه‌ای نوآ اکنون در دسترس نیست؛ دوباره تلاش کنید.' });
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, []);
+  return state;
+}
+
+/**
+ * How many chat messages today's free allowance covers. Zero whenever the server
+ * does not confirm an allowance, so the page never promises a free start it cannot keep.
+ */
+export function freeDailyMessages(config: NoaPublicConfig | null): number {
+  const free = config?.dailyFree;
+  if (!free?.enabled || !free.eligibleActions.includes('text_chat')) return 0;
+  const chat = config?.pricingConfigs.find((item) => item.actionKey === 'text_chat' && item.isActive);
+  const daily = Number(free.dailyNoa);
+  const price = Number(chat?.unitPriceNoa);
+  if (!Number.isFinite(daily) || !Number.isFinite(price) || price <= 0) return 0;
+  // Integer micro-noa math avoids 0.6 / 0.12 === 4.999….
+  return Math.floor(Math.round(daily * 1e6) / Math.round(price * 1e6));
+}
+
+const faNumber = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
 
 const SIGNUP_URL = '/chat?auth=signup';
 const LOGIN_URL = '/chat?auth=login';
@@ -44,11 +86,14 @@ const weCannot = [
   'جایگزین شما شدن. دانوآ دستیار است، نه مربی یا مشاور؛ در مسئله‌های جدی کنار بچه باشید.',
 ];
 
+const START_ANSWER_PAID = 'با شماره موبایل ثبت‌نام کنید و از بخش کیف پول، نوآ بخرید. بعد از آن بچه می‌تواند گفتگو کند و بسازد.';
+const startAnswerFree = (messages: number) => `با شماره موبایل ثبت‌نام کنید؛ بچه همان لحظه می‌تواند گفتگو را شروع کند، چون هر روز ${faNumber(messages)} پیام گفت‌وگو رایگان است. برای ساخت تصویر و ویدیو یا پیام‌های بیشتر، از بخش کیف پول نوآ بخرید.`;
+
 const faqs = [
   { q: 'دانوآ برای چه سنی است؟', a: 'برای بچه‌های سن مدرسه، حدود ۷ تا ۱۳ سال. پاسخ‌ها بر اساس سنی که ثبت می‌کنید ساده‌تر یا کامل‌تر می‌شوند.' },
   { q: 'دانوآ تکلیف را جای بچه انجام می‌دهد؟', a: 'دانوآ برای فهمیدن ساخته شده: مسئله را قدم‌به‌قدم توضیح می‌دهد و مثال می‌زند. اگر بچه جواب نهایی را بخواهد، راه رسیدن به آن را هم کوتاه نشان می‌دهد؛ پس بهتر است اولین بار کنارش بنشینید.' },
   { q: 'چقدر امن است؟', a: 'پاسخ‌ها با قوانین ایمنی متناسب با سن ساخته می‌شوند: درخواست‌های نامناسب رد می‌شوند و در موضوع‌های حساس، بچه به صحبت با یک بزرگ‌تر راهنمایی می‌شود. با این حال هوش مصنوعی ممکن است اشتباه کند و نمی‌توانیم بی‌خطا بودنش را تضمین کنیم.' },
-  { q: 'چطور شروع کنم؟', a: 'با شماره موبایل ثبت‌نام کنید و از بخش کیف پول، نوآ بخرید. بعد از آن بچه می‌تواند گفتگو کند و بسازد.' },
+  { q: 'چطور شروع کنم؟', a: START_ANSWER_PAID },
   { q: 'هزینه چطور حساب می‌شود؟', a: 'اشتراک ماهانه ندارد. هر کار قیمت مشخصی دارد که در همین صفحه می‌بینید. اگر پیش از ساخت خروجی خطایی رخ دهد، هزینه‌ای کسر نمی‌شود.' },
   { q: 'اگر مشکلی پیش آمد چه کنم؟', a: 'از مرکز پشتیبانی داخل برنامه مشکل را بنویسید. یک کد پیگیری می‌گیرید و جواب را همان‌جا می‌بینید.' },
 ];
@@ -72,11 +117,11 @@ function Icon({ name, className = '' }: { name: string; className?: string }) {
   }
 }
 
-type CtaLinkProps = { href: string; event: string; className?: string; variant?: 'primary' | 'ghost' | 'ink'; children: ReactNode };
+type CtaLinkProps = { href: string; event: string; className?: string; variant?: 'primary' | 'ghost' | 'ink'; tabIndex?: number; children: ReactNode };
 
 /** A real link styled as a button: it opens in a new tab, can be crawled, and reports the click. */
-function CtaLink({ href, event, className = '', variant = 'primary', children }: CtaLinkProps) {
-  return <a href={href} className={`lp-btn lp-btn--${variant} ${className}`.trim()} onClick={() => trackEvent(event)}>{children}</a>;
+function CtaLink({ href, event, className = '', variant = 'primary', tabIndex, children }: CtaLinkProps) {
+  return <a href={href} className={`lp-btn lp-btn--${variant} ${className}`.trim()} tabIndex={tabIndex} onClick={() => trackEvent(event)}>{children}</a>;
 }
 
 const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -117,36 +162,80 @@ function MobileMenu({ menuOpen, scrollTo }: { menuOpen: boolean; scrollTo: (href
   );
 }
 
-/** The one orchestrated moment: a real exchange gets written onto a school notebook page. */
+type DemoExchange = { id: string; ask: string; replies: string[]; cta?: boolean };
+
+const DEMO_START: DemoExchange = {
+  id: 'sky',
+  ask: 'چرا آسمون آبیه؟',
+  replies: [
+    'چون نور خورشید همه‌ی رنگ‌ها رو داره، ولی هوا نور آبی رو بیشتر پخش می‌کنه. برای همین از هر طرف که نگاه کنی، آسمون آبی دیده می‌شه.',
+    'می‌خوای یه آزمایش ساده با یه لیوان آب و چراغ‌قوه بکنیم؟',
+  ],
+};
+
+// Scripted follow-ups: the visitor feels the conversation without an anonymous AI call.
+const DEMO_FOLLOW_UPS: DemoExchange[] = [
+  {
+    id: 'sunset',
+    ask: 'چرا غروب قرمزه؟',
+    replies: ['موقع غروب، نور خورشید راه خیلی درازتری توی هوا می‌ره. توی این راه نور آبی پخش می‌شه و کم می‌شه، ولی نور قرمز و نارنجی تا چشم ما می‌رسه.'],
+  },
+  {
+    id: 'experiment',
+    ask: 'آزمایش رو بگو',
+    replies: ['یه لیوان آب بردار و چند قطره شیر توش بریز. توی اتاق تاریک، چراغ‌قوه رو از بغل بتابون: آب کمی آبی می‌شه! از روبه‌رو که نگاه کنی، نارنجی دیده می‌شه؛ درست مثل غروب.'],
+  },
+  {
+    id: 'image',
+    ask: 'یه تصویرش رو بساز',
+    replies: ['حتماً! برای ساختن تصویر کافیه وارد دانوآ بشی؛ بعد همین رو بنویس تا نقاشیش رو برات بکشم.'],
+    cta: true,
+  },
+];
+
+/** The one orchestrated moment: a real exchange gets written onto a school notebook page, and the chips answer back. */
 function Notebook() {
+  const [exchange, setExchange] = useState<DemoExchange>(DEMO_START);
   const step = (index: number) => ({ '--i': index } as CSSProperties);
+  const choose = (next: DemoExchange) => {
+    setExchange(next);
+    trackEvent(`landing_demo_${next.id}`);
+  };
+
   return (
     <figure className="lp-notebook-wrap">
       <span className="lp-sticker" aria-hidden="true">؟</span>
       <div className="lp-notebook">
-        <div className="lp-notebook-page lp-seq">
-          <p className="lp-ask" style={step(0)}><mark>چرا آسمون آبیه؟</mark></p>
-          <p className="lp-reply" style={step(1)}>چون نور خورشید همه‌ی رنگ‌ها رو داره، ولی هوا نور آبی رو بیشتر پخش می‌کنه. برای همین از هر طرف که نگاه کنی، آسمون آبی دیده می‌شه.</p>
-          <p className="lp-reply" style={step(2)}>می‌خوای یه آزمایش ساده با یه لیوان آب و چراغ‌قوه بکنیم؟</p>
-          <ul className="lp-chips" style={step(3)}>
-            <li>چرا غروب قرمزه؟</li>
-            <li>آزمایش رو بگو</li>
-            <li>یه تصویرش رو بساز</li>
+        <div key={exchange.id} className="lp-notebook-page lp-seq" aria-live="polite">
+          <p className="lp-ask" style={step(0)}><mark>{exchange.ask}</mark></p>
+          {exchange.replies.map((reply, index) => <p key={reply} className="lp-reply" style={step(index + 1)}>{reply}</p>)}
+          {exchange.cta ? (
+            <p style={step(exchange.replies.length + 1)}>
+              <CtaLink href={SIGNUP_URL} event="landing_cta_demo_signup" className="lp-demo-cta">شروع با دانوآ</CtaLink>
+            </p>
+          ) : null}
+          <ul className="lp-chips" style={step(exchange.replies.length + (exchange.cta ? 2 : 1))} aria-label="سؤال بعدی">
+            {DEMO_FOLLOW_UPS.map((item) => (
+              <li key={item.id}>
+                <button type="button" aria-pressed={exchange.id === item.id} onClick={() => choose(item)}>{item.ask}</button>
+              </li>
+            ))}
           </ul>
         </div>
       </div>
-      <figcaption>نمونه‌ی گفتگو با دانوآ</figcaption>
+      <figcaption>نمونه‌ی گفتگو با دانوآ؛ روی سؤال‌ها بزنید</figcaption>
     </figure>
   );
 }
 
-function Hero() {
+function Hero({ freeMessages, ctaRef }: { freeMessages: number; ctaRef: React.RefObject<HTMLDivElement> }) {
   return (
     <section id="main" className="lp-hero lp-wrap">
       <div className="lp-hero-copy">
         <h1>برای همه‌ی «چرا»های بچه‌ات</h1>
         <p className="lp-lead">دانوآ یک دستیار هوش مصنوعی فارسی است که به سؤال‌های بچه‌ها ساده و قدم‌به‌قدم جواب می‌دهد. با همین دستیار داستان می‌سازند و نقاشی می‌کشند.</p>
-        <div className="lp-hero-actions">
+        {freeMessages > 0 ? <p className="lp-free-badge"><Icon name="check" />هر روز {faNumber(freeMessages)} پیام گفت‌وگوی رایگان</p> : null}
+        <div className="lp-hero-actions" ref={ctaRef}>
           <CtaLink href={SIGNUP_URL} event="landing_cta_hero_signup">ساخت حساب</CtaLink>
           <CtaLink href={LOGIN_URL} event="landing_cta_hero_login" variant="ghost">ورود به حساب</CtaLink>
         </div>
@@ -246,27 +335,7 @@ const PRICING_GROUPS = [
 
 const PRICING_UNIT_LABELS: Record<string, string> = { message: 'برای هر پیام', image: 'برای هر تصویر', second: 'برای هر ثانیه' };
 
-function Pricing() {
-  const [config, setConfig] = useState<NoaPublicConfig | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const response = await fetch('/api/noa/config');
-        if (!response.ok) throw new Error('NOA_CONFIG_UNAVAILABLE');
-        const payload = await response.json() as NoaPublicConfig;
-        if (typeof payload?.tomanPerNoa !== 'string' || !Array.isArray(payload?.pricingConfigs)) throw new Error('NOA_CONFIG_INVALID');
-        if (!cancelled) { setConfig(payload); setLoadError(''); }
-      } catch { if (!cancelled) setLoadError('قیمت‌های لحظه‌ای نوآ اکنون در دسترس نیست؛ دوباره تلاش کنید.'); }
-      finally { if (!cancelled) setLoading(false); }
-    };
-    void load();
-    return () => { cancelled = true; };
-  }, []);
-
+function Pricing({ config, loading, loadError, freeMessages }: PublicConfigState & { freeMessages: number }) {
   const formatNumber = (value: string, maximumFractionDigits = 6) => { const numeric = Number(value); return Number.isFinite(numeric) ? new Intl.NumberFormat('fa-IR', { maximumFractionDigits }).format(numeric) : value; };
   const formatToman = (noa: string, multiplier = 1) => { const total = Number(noa) * Number(config?.tomanPerNoa) * multiplier; return Number.isFinite(total) ? new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(total) : '—'; };
   const active = config?.pricingConfigs.filter((item) => item.isActive) || [];
@@ -298,16 +367,17 @@ function Pricing() {
         ) : null}
         {config && chatPrice ? <p className="lp-ledger-example"><Icon name="wallet" /><span>مثال: ۳۰ پیام گفت‌وگو حدود {formatToman(chatPrice.unitPriceNoa, 30)} تومان می‌شود. هر ۱ نوآ برابر {formatNumber(config.tomanPerNoa, 0)} تومان است.</span></p> : config ? <p className="lp-ledger-example"><Icon name="wallet" /><span>هر ۱ نوآ برابر {formatNumber(config.tomanPerNoa, 0)} تومان است.</span></p> : null}
         <ul className="lp-ledger-notes">
+          {freeMessages > 0 ? <li><Icon name="check" />هر روز {faNumber(freeMessages)} پیام گفت‌وگوی رایگان، بدون شارژ کیف پول</li> : null}
           <li><Icon name="check" />فقط برای استفاده‌ی واقعی پرداخت می‌شود</li>
           <li><Icon name="check" />اگر پیش از ساخت خروجی خطا رخ دهد، هزینه‌ای کسر نمی‌شود</li>
         </ul>
-        <CtaLink href={LOGIN_URL} event="landing_cta_pricing_login" variant="ink" className="lp-ledger-cta"><Icon name="wallet" />ورود و شارژ کیف پول</CtaLink>
+        <CtaLink href={SIGNUP_URL} event="landing_cta_pricing_signup" variant="ink" className="lp-ledger-cta">ساخت حساب و شروع</CtaLink>
       </div>
     </section>
   );
 }
 
-function Faq() {
+function Faq({ freeMessages }: { freeMessages: number }) {
   return (
     <section id="faq" className="lp-section lp-wrap lp-faq">
       <h2>پرسش‌های والدین</h2>
@@ -315,7 +385,7 @@ function Faq() {
         {faqs.map((faq) => (
           <details key={faq.q} name="lp-faq" className="lp-faq-item">
             <summary>{faq.q}</summary>
-            <div className="lp-faq-body"><p>{faq.a}</p></div>
+            <div className="lp-faq-body"><p>{faq.a === START_ANSWER_PAID && freeMessages > 0 ? startAnswerFree(freeMessages) : faq.a}</p></div>
           </details>
         ))}
       </div>
@@ -331,6 +401,16 @@ function FinalCta() {
         <CtaLink href={SIGNUP_URL} event="landing_cta_final_signup" variant="ink">ساخت حساب</CtaLink>
       </div>
     </section>
+  );
+}
+
+/** Phone-only bar that takes over once the hero buttons scroll out of view. */
+function StickyCta({ visible, freeMessages }: { visible: boolean; freeMessages: number }) {
+  return (
+    <div className={`lp-sticky-cta${visible ? ' is-visible' : ''}`} aria-hidden={!visible}>
+      <span>{freeMessages > 0 ? `هر روز ${faNumber(freeMessages)} پیام رایگان` : 'بدون اشتراک ماهانه'}</span>
+      <CtaLink href={SIGNUP_URL} event="landing_cta_sticky_signup" tabIndex={visible ? 0 : -1}>ساخت حساب</CtaLink>
+    </div>
   );
 }
 
@@ -357,6 +437,19 @@ function Footer({ scrollTo }: { scrollTo: (href: string) => void }) {
 function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const heroCtaRef = useRef<HTMLDivElement>(null);
+  const [heroCtaHidden, setHeroCtaHidden] = useState(false);
+  const publicConfig = usePublicNoaConfig();
+  const freeMessages = freeDailyMessages(publicConfig.config);
+
+  useEffect(() => {
+    const target = heroCtaRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    // Only once the buttons have left through the top; the bar never covers them on first paint.
+    const observer = new IntersectionObserver(([entry]) => setHeroCtaHidden(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -394,15 +487,16 @@ function LandingPage() {
       <a href="#main" className="lp-skip">رفتن به محتوای اصلی</a>
       <Header menuOpen={menuOpen} setMenuOpen={setMenuOpen} scrollTo={scrollTo} menuBtnRef={menuBtnRef} />
       <MobileMenu menuOpen={menuOpen} scrollTo={scrollTo} />
-      <Hero />
+      <Hero freeMessages={freeMessages} ctaRef={heroCtaRef} />
       <Facts />
       <How />
       <Uses />
       <Parents />
-      <Pricing />
-      <Faq />
+      <Pricing {...publicConfig} freeMessages={freeMessages} />
+      <Faq freeMessages={freeMessages} />
       <FinalCta />
       <Footer scrollTo={scrollTo} />
+      <StickyCta visible={heroCtaHidden && !menuOpen} freeMessages={freeMessages} />
     </main>
   );
 }

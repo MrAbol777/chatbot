@@ -275,14 +275,68 @@
 .lp-reply { font-size: 1rem; color: var(--lp-ink); }
 
 .lp-chips { display: flex; flex-wrap: wrap; gap: 8px; line-height: 1; padding-block-end: 6px; }
-.lp-chips li {
+.lp-chips button {
   padding: 9px 14px;
   border: 2px solid var(--lp-violet);
   border-radius: 999px;
   background: var(--lp-paper);
   color: var(--lp-violet);
+  font: inherit;
   font-size: 0.85rem;
   font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, translate 160ms ease;
+}
+.lp-chips button:hover { translate: 0 -2px; }
+.lp-chips button[aria-pressed='true'] { background: var(--lp-violet); color: #fff; }
+
+.lp-demo-cta { min-block-size: 44px; padding-block: 0; }
+
+.lp-free-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  padding: 6px 14px;
+  border: 2px solid var(--lp-ink);
+  border-radius: 999px;
+  background: var(--lp-sun);
+  color: var(--lp-ink);
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+/* Phone only: a bottom bar that keeps signup one thumb away after the hero. */
+.lp-sticky-cta { display: none; }
+@media (max-width: 719px) {
+  .lp-sticky-cta {
+    position: fixed;
+    inset-inline: 12px;
+    inset-block-end: max(12px, env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 10px;
+    padding-inline: 16px 10px;
+    border: 2px solid var(--lp-ink);
+    border-radius: 18px;
+    background: var(--lp-paper);
+    box-shadow: 6px 6px 0 var(--lp-violet);
+    font-weight: 800;
+    font-size: 0.92rem;
+    translate: 0 calc(100% + 24px);
+    visibility: hidden;
+    transition: translate 220ms ease, visibility 0s linear 220ms;
+  }
+  .lp-sticky-cta.is-visible { translate: 0 0; visibility: visible; transition: translate 220ms ease; }
+  .lp-sticky-cta .lp-btn { min-block-size: 44px; padding-block: 0; }
+  .lp-footer { padding-block-end: 96px; }
+}
+@media (max-width: 719px) and (prefers-reduced-motion: reduce) {
+  .lp-sticky-cta, .lp-sticky-cta.is-visible { transition: none; }
 }
 
 .lp-notebook-wrap figcaption {

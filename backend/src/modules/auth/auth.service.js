@@ -232,6 +232,18 @@ function createAuthService({
       return { statusCode: 400, body: { error: 'شماره موبایل معتبر نیست.' } };
     }
 
+    // Resolving the account here lets the client show login or signup copy
+    // without a separate /api/auth/phone-status round trip before every code.
+    const user = typeof authRepository.findUserByPhone === 'function'
+      ? await authRepository.findUserByPhone(phone)
+      : undefined;
+    if (user?.isBanned) {
+      return { statusCode: 403, body: { error: 'حساب شما مسدود شده است' } };
+    }
+    const phoneStatus = user === undefined
+      ? {}
+      : { exists: Boolean(user), recommendedMode: user ? 'login' : 'signup' };
+
     const requestState =
       typeof authRepository.checkAndRecordOtpRequest === 'function'
         ? await authRepository.checkAndRecordOtpRequest(phone)
@@ -291,7 +303,8 @@ function createAuthService({
           body: {
             success: true,
             deliveryStatus: 'uncertain',
-            expiresIn: saved.expiresIn
+            expiresIn: saved.expiresIn,
+            ...phoneStatus
           }
         };
       }
@@ -320,7 +333,7 @@ function createAuthService({
       createdAt: now()
     });
 
-    return { statusCode: 200, body: { success: true, expiresIn: saved.expiresIn } };
+    return { statusCode: 200, body: { success: true, expiresIn: saved.expiresIn, ...phoneStatus } };
   };
 
   const verifyCode = async ({ phone: rawPhone, code: rawCode, mode }) => {

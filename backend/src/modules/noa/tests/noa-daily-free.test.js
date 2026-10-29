@@ -358,3 +358,14 @@ test('a fully free reservation keeps the wallet ledger healthy', async () => {
   assert.deepEqual(analysis.issues, []);
   assert.equal(analysis.healthy, true);
 });
+
+test('the public daily-free view shows only whether it exists and its size', async () => {
+  const service = createNoaBillingService({ repository: createFakeRepository({ daily: '0.6', cap: '600' }) });
+  const view = await service.getPublicDailyFree();
+  assert.deepEqual(view, { enabled: true, dailyNoa: '0.600000', eligibleActions: ['text_chat', 'image_understanding'] });
+});
+
+test('the public daily-free view is disabled when the global cap is zero', async () => {
+  const service = createNoaBillingService({ repository: createFakeRepository({ daily: '0.6', cap: '0' }) });
+  assert.deepEqual(await service.getPublicDailyFree(), { enabled: false, dailyNoa: '0', eligibleActions: [] });
+});

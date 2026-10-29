@@ -95,3 +95,39 @@ test('sendVerificationCode stores OTP only after a successful send', async () =>
   assert.equal(result.statusCode, 200);
   assert.deepEqual(savedOtps, [{ phone: '09123456789', code: '12345' }]);
 });
+
+test('sendVerificationCode reports whether the number already has an account', async () => {
+  const createWithUser = (user) => createAuthService({
+    authRepository: {
+      findUserByPhone: async () => user,
+      checkAndRecordOtpRequest: async () => ({ allowed: true }),
+      saveOtp: async () => ({ expiresIn: 120 })
+    },
+    smsService: { generateOtp: () => '12345', sendVerificationCode: async () => ({ success: true, status: 200 }) },
+    logger: { log() {}, warn() {} }
+  });
+
+  const existing = await createWithUser({ id: 'u1' }).sendVerificationCode({ phone: '09123456789', mode: 'signup' });
+  assert.equal(existing.body.recommendedMode, 'login');
+  assert.equal(existing.body.exists, true);
+
+  const fresh = await createWithUser(null).sendVerificationCode({ phone: '09123456789', mode: 'login' });
+  assert.equal(fresh.body.recommendedMode, 'signup');
+});
+
+test('sendVerificationCode never texts a banned number', async () => {
+  let sent = false;
+  const service = createAuthService({
+    authRepository: {
+      findUserByPhone: async () => ({ id: 'u1', isBanned: true }),
+      checkAndRecordOtpRequest: async () => ({ allowed: true }),
+      saveOtp: async () => ({ expiresIn: 120 })
+    },
+    smsService: { generateOtp: () => '12345', sendVerificationCode: async () => { sent = true; return { success: true }; } },
+    logger: { log() {}, warn() {} }
+  });
+
+  const result = await service.sendVerificationCode({ phone: '09123456789', mode: 'login' });
+  assert.equal(result.statusCode, 403);
+  assert.equal(sent, false);
+});

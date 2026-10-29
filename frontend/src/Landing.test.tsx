@@ -45,10 +45,20 @@ describe('LandingPage structure', () => {
       .forEach((link) => expect(document.querySelector(link.getAttribute('href')!), link.getAttribute('href')!).not.toBeNull());
   });
 
+  it('answers a follow-up chip on the notebook without leaving the page', async () => {
+    render(<LandingPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'چرا غروب قرمزه؟' }));
+    expect(screen.getByText(/نور قرمز و نارنجی تا چشم ما می‌رسه/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'چرا غروب قرمزه؟' })).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'یه تصویرش رو بساز' }));
+    expect(screen.getByRole('link', { name: 'شروع با دانوآ' })).toHaveAttribute('href', '/chat?auth=signup');
+  });
+
   it('shows a real exchange on the notebook page', () => {
     render(<LandingPage />);
     expect(screen.getByText('چرا آسمون آبیه؟')).toBeInTheDocument();
-    expect(screen.getByText('نمونه‌ی گفتگو با دانوآ')).toBeInTheDocument();
+    expect(screen.getByText(/^نمونه‌ی گفتگو با دانوآ/)).toBeInTheDocument();
   });
 
   it('links both brand logos to the canonical landing URL', () => {
@@ -81,8 +91,23 @@ describe('LandingPage honesty', () => {
     expect(screen.getByText(/بی‌خطا بودن پاسخ‌ها/)).toBeInTheDocument();
   });
 
-  it('does not promise a free start while signup grants no credit', () => {
+  it('does not promise a free start while the server confirms no daily allowance', async () => {
     render(<LandingPage />);
+    await waitFor(() => expect(screen.getByText('گفت‌وگو و درک تصویر')).toBeInTheDocument());
+    expect(document.body.textContent).not.toMatch(/رایگان/);
+  });
+
+  it('states the daily free messages the server confirms', async () => {
+    stubPricing({ ...pricingPayload, dailyFree: { enabled: true, dailyNoa: '0.600000', eligibleActions: ['text_chat'] } });
+    render(<LandingPage />);
+    await waitFor(() => expect(screen.getByText(/هر روز ۵ پیام گفت‌وگوی رایگان$/)).toBeInTheDocument());
+    expect(screen.getByText(/چون هر روز ۵ پیام گفت‌وگو رایگان است/)).toBeInTheDocument();
+  });
+
+  it('keeps quiet about a free allowance that does not cover chat', async () => {
+    stubPricing({ ...pricingPayload, dailyFree: { enabled: true, dailyNoa: '0.600000', eligibleActions: ['image_understanding'] } });
+    render(<LandingPage />);
+    await waitFor(() => expect(screen.getByText('گفت‌وگو و درک تصویر')).toBeInTheDocument());
     expect(document.body.textContent).not.toMatch(/رایگان/);
   });
 });
@@ -94,7 +119,7 @@ describe('LandingPage calls to action', () => {
     expect(signup.length).toBeGreaterThanOrEqual(3);
     signup.forEach((link) => expect(link).toHaveAttribute('href', '/chat?auth=signup'));
     expect(screen.getByRole('link', { name: 'ورود به حساب' })).toHaveAttribute('href', '/chat?auth=login');
-    expect(screen.getByRole('link', { name: /ورود و شارژ کیف پول/ })).toHaveAttribute('href', '/chat?auth=login');
+    expect(screen.getByRole('link', { name: 'ساخت حساب و شروع' })).toHaveAttribute('href', '/chat?auth=signup');
   });
 
   it('reports which call to action was clicked', async () => {

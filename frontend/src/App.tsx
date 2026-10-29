@@ -63,9 +63,11 @@ import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
 import { ChatInputBar } from './components/chat/ChatInputBar';
 import { ChatWelcome } from './components/chat/ChatWelcome';
+import { DEFAULT_SUGGESTION_PROMPTS } from './components/chat/ChatSuggestions';
 import { saveCharacterScenarioHandoff } from './character-maker/characterScenarioHandoff';
 import BroadcastMessageLayer from './components/BroadcastMessageLayer';
 import { AuthForm } from './components/auth/AuthForm';
+import { AuthAside } from './components/auth/AuthAside';
 import NotFound from './NotFound';
 import RouteLoader from './components/RouteLoader';
 import {
@@ -108,10 +110,10 @@ const PROFILES_KEY = 'chat_profiles';
 const CONVERSATIONS_KEY = 'chat_conversations';
 const ACTIVE_CONVERSATION_KEY = 'chat_active_conversation_id';
 const WAITING_MESSAGES = [
-  'در حال یافتن پاسخ',
-  'در حال بررسی سوال شما',
-  'نزدیک به پایان',
-  'لحظاتی دیگر پاسخ می دهم'
+  'دارم فکر می‌کنم',
+  'دارم جواب رو آماده می‌کنم',
+  'تقریباً آماده‌ست',
+  'یه لحظه دیگه'
 ];
 const IMAGE_PROMPT_EXAMPLES = [
   'یک ربات مهربان در حال کمک به کودک برای حل تمرین، سبک کارتونی نرم',
@@ -285,7 +287,7 @@ const PUBLIC_SETTINGS_DEFAULTS = {
 };
 type PublicSettings = typeof PUBLIC_SETTINGS_DEFAULTS & Record<string, any>;
 
-type VerificationDeliveryResult = { deliveryStatus?: 'sent' | 'uncertain' };
+type VerificationDeliveryResult = { deliveryStatus?: 'sent' | 'uncertain'; recommendedMode?: AuthMode };
 
 const sendVerificationCode = async (phone: string, mode: AuthMode): Promise<VerificationDeliveryResult> => {
   const response = await safeFetch('/api/send-verification-code', {
@@ -313,7 +315,8 @@ const sendVerificationCode = async (phone: string, mode: AuthMode): Promise<Veri
 
   const payload = await response.json().catch(() => ({}));
   return {
-    deliveryStatus: payload?.deliveryStatus === 'uncertain' ? 'uncertain' : 'sent'
+    deliveryStatus: payload?.deliveryStatus === 'uncertain' ? 'uncertain' : 'sent',
+    recommendedMode: payload?.recommendedMode === 'login' || payload?.recommendedMode === 'signup' ? payload.recommendedMode : undefined
   };
 };
 const getStoryWorkspaceIdFromPath = (pathname: string) => {
@@ -2154,14 +2157,15 @@ function ChatApp() {
     setPhone(normalizedPhone);
     setSignupToken('');
     setIsSendingVerification(true);
-    setIsCheckingPhone(true);
 
     try {
-      const phoneStatus = await checkPhoneStatus(normalizedPhone, authMode);
-      const nextAuthMode = phoneStatus.recommendedMode || authMode;
+      // The send response says whether the number has an account; ask separately only if it did not.
+      const delivery = await sendVerificationCode(normalizedPhone, authMode);
+      const nextAuthMode = delivery.recommendedMode
+        || (await checkPhoneStatus(normalizedPhone, authMode)).recommendedMode
+        || authMode;
       setAuthMode(nextAuthMode);
       setLandingStep(nextAuthMode);
-      const delivery = await sendVerificationCode(normalizedPhone, nextAuthMode);
 
       setVerificationCode('');
       setVerificationRetrySeconds(60);
@@ -2820,7 +2824,6 @@ function ChatApp() {
           requiredNoa: requestError.payload?.requiredNoa,
           shortfallNoa: requestError.payload?.shortfallNoa
         });
-        notify.warning('موجودی نوآ برای این درخواست کافی نیست؛ جزئیات و راه‌حل در گفتگو نمایش داده شد.');
         void noaWallet.refresh();
         return;
       }
@@ -3443,13 +3446,11 @@ function ChatApp() {
 
   if (!profile) {
     return (
-      <div className="app-shell auth-shell">
-        <div className="bg-blob blob-pink" />
-        <div className="bg-blob blob-orange" />
-        <div className="bg-blob blob-yellow" />
-        <div className="bg-blob blob-purple" />
-
-        {renderAuthForm()}
+      <div className="app-shell auth-shell auth-shell--brand">
+        <div className="auth-stage">
+          <AuthAside />
+          {renderAuthForm()}
+        </div>
       </div>
     );
   }
@@ -4101,6 +4102,7 @@ function ChatApp() {
           billingError={insufficientBalance}
           onClose={() => setInsufficientBalance(null)}
           onOpenWallet={handleOpenNoaWalletFromInsufficientBalance}
+          dailyFree={noaWallet.wallet?.dailyFree ?? null}
         />
         <StarterIdeasDialog
           open={starterIdeasOpen}
@@ -4268,7 +4270,12 @@ function ChatApp() {
               <strong>در حال بارگذاری گفتگو...</strong>
             </div>
           ) : (
-            <ChatWelcome key={welcomeRevision} name={profile?.name} />
+            <ChatWelcome
+              key={welcomeRevision}
+              name={profile?.name}
+              ideas={DEFAULT_SUGGESTION_PROMPTS}
+              onPickIdea={(prompt) => void handleSendMessage(prompt)}
+            />
           )}
 
           {isSending && !visibleMessages.some((message) => message.streamStatus === 'streaming') ? (

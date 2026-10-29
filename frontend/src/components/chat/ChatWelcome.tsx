@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { PUBLIC_ASSETS } from '../../config/publicAssets';
 import { CHAT_WELCOME_STORAGE_KEY, getWelcomeName, pickWelcomeMessage } from '../../utils/chatWelcome';
+import type { SuggestionPrompt } from '../../types/chat.types';
+import Icon from '../Icon';
 
 function selectMessage() {
   let previousId: string | null = null;
@@ -12,7 +14,14 @@ function selectMessage() {
   return pickWelcomeMessage(new Date(), previousId);
 }
 
-export function ChatWelcome({ name }: { name?: string | null }) {
+type ChatWelcomeProps = {
+  name?: string | null;
+  /** One-tap first questions, so a child facing an empty chat never has to invent the first message. */
+  ideas?: ReadonlyArray<SuggestionPrompt>;
+  onPickIdea?: (prompt: string) => void;
+};
+
+export function ChatWelcome({ name, ideas = [], onPickIdea }: ChatWelcomeProps) {
   // A draft, theme change or sidebar toggle must not replace the greeting.
   const [message] = useState(selectMessage);
   const firstName = getWelcomeName(name);
@@ -35,6 +44,16 @@ export function ChatWelcome({ name }: { name?: string | null }) {
           {message.text}{firstName ? <>، <bdi dir="auto">{firstName}</bdi></> : null}{message.ending}
         </span>
       </h2>
+      {onPickIdea && ideas.length > 0 ? (
+        <div className="chat-welcome__ideas" role="group" aria-label="یک سؤال برای شروع">
+          {ideas.map((idea) => (
+            <button key={idea.prompt} type="button" className="chat-welcome__idea" onClick={() => onPickIdea(idea.prompt)}>
+              <Icon name={idea.icon} size="1.1em" aria-hidden="true" />
+              <span>{idea.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

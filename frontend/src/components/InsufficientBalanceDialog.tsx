@@ -2,6 +2,7 @@ import Icon from './Icon';
 import { Button, Dialog } from '../design-system/components';
 import { formatDecimalFa } from '../noa/decimal';
 import type { InsufficientBalanceDetails } from '../noa/insufficientBalance';
+import type { NoaDailyFree } from '../noa/noa.types';
 import './InsufficientBalanceDialog.css';
 
 type Props = {
@@ -9,9 +10,15 @@ type Props = {
   billingError: InsufficientBalanceDetails | null;
   onClose: () => void;
   onOpenWallet: () => void;
+  dailyFree?: NoaDailyFree | null;
 };
 
+// Chat and image reading are the actions the daily allowance covers.
+const FREE_ELIGIBLE_ACTIONS = new Set(['text_chat', 'image_understanding']);
+
 const actionLabels: Record<string, string> = {
+  text_chat: 'ادامه‌ی گفتگو',
+  image_understanding: 'خواندن تصویر',
   image_generation: 'ساخت تصویر',
   image_edit: 'ویرایش تصویر',
   image_to_image: 'ویرایش تصویر',
@@ -20,7 +27,12 @@ const actionLabels: Record<string, string> = {
 
 const formatNoa = (value?: string) => value ? `${formatDecimalFa(value)} نوآ` : '—';
 
-export default function InsufficientBalanceDialog({ open, billingError, onClose, onOpenWallet }: Props) {
+export default function InsufficientBalanceDialog({ open, billingError, onClose, onOpenWallet, dailyFree = null }: Props) {
+  const freeRefillsTomorrow = Boolean(
+    dailyFree?.enabled &&
+    Number(dailyFree.remainingNoa) <= 0 &&
+    FREE_ELIGIBLE_ACTIONS.has(billingError?.actionKey || 'text_chat')
+  );
   const actionLabel = actionLabels[billingError?.actionKey || ''] || 'این درخواست';
   const hasBreakdown = Boolean(
     billingError?.balanceNoa || billingError?.requiredNoa || billingError?.shortfallNoa
@@ -64,6 +76,16 @@ export default function InsufficientBalanceDialog({ open, billingError, onClose,
             برای ادامه، کیف پول نوآ را شارژ کن و دوباره درخواستت را ثبت کن.
           </p>
         )}
+
+        {freeRefillsTomorrow ? (
+          <p className="insufficient-balance-dialog__hint">
+            پیام‌های رایگان امروزت تموم شده؛ فردا دوباره پر می‌شن.
+          </p>
+        ) : null}
+
+        <p className="insufficient-balance-dialog__hint">
+          اگه خودت نمی‌تونی شارژ کنی، این صفحه رو به مامان یا بابات نشون بده.
+        </p>
 
         <p className="insufficient-balance-dialog__preserve" role="status">
           ایده و تنظیماتت حفظ شده‌اند.

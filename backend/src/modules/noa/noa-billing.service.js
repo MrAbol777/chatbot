@@ -1108,6 +1108,18 @@ function createNoaBillingService({ repository }) {
     };
   }
 
+  // The anonymous view for the public landing page: whether a daily allowance exists and its size.
+  // It never reveals the global cap or today's consumption.
+  async function getPublicDailyFree(options = {}) {
+    const { dailyUnits, capUnits } = await readFreeLimits(options.connection);
+    const enabled = dailyUnits > 0n && capUnits > 0n;
+    return {
+      enabled,
+      dailyNoa: enabled ? formatFixed(dailyUnits, NOA_SCALE) : '0',
+      eligibleActions: enabled ? [...NOA_FREE_ELIGIBLE_ACTIONS] : []
+    };
+  }
+
   // The admin view: both editable settings plus today's global consumption.
   async function getDailyFreeConfig(options = {}) {
     const { dailyRow, capRow } = await readFreeLimits(options.connection);
@@ -1258,6 +1270,7 @@ function createNoaBillingService({ repository }) {
     getConfig,
     getDailyFreeConfig,
     getDailyFreeStatus,
+    getPublicDailyFree,
     listTransactions,
     quote,
     release,

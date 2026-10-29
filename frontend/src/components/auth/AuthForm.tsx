@@ -138,6 +138,23 @@ export const AuthForm: React.FC<AuthFormProps> = ({
     return () => window.cancelAnimationFrame(frame);
   }, [registrationStep]);
 
+  // Android Chrome can read the code straight from the SMS once its last line is "@danoa.ir #12345".
+  useEffect(() => {
+    if (registrationStep !== 2 || typeof window === 'undefined' || !('OTPCredential' in window)) return;
+    const controller = new AbortController();
+    navigator.credentials
+      .get({ otp: { transport: ['sms'] }, signal: controller.signal } as CredentialRequestOptions)
+      .then((credential) => {
+        const code = (credential as (Credential & { code?: string }) | null)?.code;
+        if (code) onVerificationCodeChange(code);
+      })
+      .catch(() => {
+        // Aborted, denied or unsupported: the user simply types the code.
+      });
+    return () => controller.abort();
+    // onVerificationCodeChange is a fresh closure on every render; the request must live for the whole step.
+  }, [registrationStep]);
+
   // Submit as soon as a full code is in, but never resubmit the same code after it was rejected.
   const autoSubmittedCodeRef = useRef('');
   const normalizedCode = normalizeLocalizedDigits(verificationCode).replace(/\D/g, '');
