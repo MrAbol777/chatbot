@@ -2,7 +2,19 @@
 
 const { randomUUID, createHash } = require('node:crypto');
 
+const { normalizeTokenUsage } = require('../ai/token-usage');
+const { estimateTokensFromText } = require('../ai/usage-meter');
+
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest();
+
+// The durable reply's provider usage, or an output-only estimate from its text
+// when the provider never reported usage.
+function recoveredUsage(proof) {
+  const usage = normalizeTokenUsage(proof?.token_usage);
+  return usage
+    ? { model: proof?.model || 'unknown', inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, estimated: false, source: 'recovery' }
+    : { model: proof?.model || 'unknown', inputTokens: 0, outputTokens: estimateTokensFromText(proof?.content), estimated: true, source: 'recovery' };
+}
 const bounded = (value, fallback, minimum, maximum) => Number.isInteger(value) && value >= minimum && value <= maximum ? value : fallback;
 
 function stalePredicate(alias = '', legacyStaleSeconds = 900) {
@@ -76,13 +88,20 @@ async function recoverOne(db, turnId, options) {
     if (options.beforeApply) await options.beforeApply({ turn, wallet, reservation, proof, plan });
     if (plan.action !== 'none') {
       const billing = options.noaBillingService;
-      if (!billing || typeof billing[plan.action] !== 'function') throw Object.assign(new Error('NOA_BILLING_NOT_CONFIGURED'), { code: 'NOA_BILLING_NOT_CONFIGURED' });
-      const settled = await billing[plan.action](reservation.reservation_id, {
+      // A token reservation holds a ceiling, so it is settled from the durable
+      // reply's recorded usage instead of being captured whole. The usage of
+      // the turn's side calls was lost with the process and is not charged.
+      const tokenSettlement = plan.action === 'capture' && reservation.pricing_mode === 'token';
+      const method = tokenSettlement ? 'settle' : plan.action;
+      if (!billing || typeof billing[method] !== 'function') throw Object.assign(new Error('NOA_BILLING_NOT_CONFIGURED'), { code: 'NOA_BILLING_NOT_CONFIGURED' });
+      const settled = await billing[method](reservation.reservation_id, {
         connection, userId: turn.user_id, actorType: 'system', actorId: 'chat-execution-recovery',
         ...(plan.action === 'release' ? { reason: 'stale_chat_no_output' } : {}),
+        ...(tokenSettlement ? { usage: [recoveredUsage(proof)] } : {}),
         metadata: { turnId, source: 'chat_execution_recovery', proofMessageId: proof?.message_id || null }
       });
-      if (settled.status !== (plan.action === 'capture' ? 'captured' : 'released')) throw new Error('CHAT_RECOVERY_SETTLEMENT_FAILED');
+      const expected = plan.action === 'capture' ? ['captured', ...(tokenSettlement ? ['released'] : [])] : ['released'];
+      if (!expected.includes(settled.status)) throw new Error('CHAT_RECOVERY_SETTLEMENT_FAILED');
     }
     const tokenUsage = proof?.token_usage == null ? null : typeof proof.token_usage === 'string' ? proof.token_usage : JSON.stringify(proof.token_usage);
     const [updated] = await connection.query(`UPDATE app_chat_turns SET status = ?,

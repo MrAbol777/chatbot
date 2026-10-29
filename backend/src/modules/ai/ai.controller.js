@@ -9,6 +9,26 @@ const {
 const { publicVisionErrorMessage } = require('../image-understanding/image-understanding.controller');
 const { NOA_ACTIONS } = require('../noa/noa.constants');
 const { createImageStudioHandoffService } = require('./image-studio-handoff.service');
+const { estimateChatTurnTokens } = require('./chat-token-estimate');
+const { runWithUsageMeter } = require('./usage-meter');
+
+// A token-billed turn waits this long for the concurrent title generation so
+// its tokens are part of the turn's charge; a slower title is not charged.
+const TITLE_USAGE_WAIT_MS = 2500;
+
+// What the client is told a turn cost.
+// chargedNoa is the whole price; freeNoa is the part the daily allowance paid.
+const chargeSummary = (reservation) => {
+  if (!reservation) return null;
+  const pricingMode = reservation.pricingMode || 'unit';
+  if (reservation.status === 'released') return { pricingMode, chargedNoa: '0.000000', freeNoa: '0.000000' };
+  const token = pricingMode === 'token';
+  return {
+    pricingMode,
+    chargedNoa: (token ? reservation.settledTotalNoa : reservation.totalNoa) || '0.000000',
+    freeNoa: (token ? reservation.settledFreeNoa : reservation.freeNoa) || '0.000000'
+  };
+};
 
 const STREAM_CONTENT_TYPE = 'application/x-ndjson';
 const STREAM_ID_PATTERN = /^[0-9a-zA-Z][0-9a-zA-Z._:-]{7,63}$/;
@@ -318,8 +338,11 @@ function createAiController({
     message,
     conversationId,
     imageIds,
-    intent
+    intent,
+    tokenEstimate = null
   }) => requireNoaBillingService().reserve({
+    // Only a text turn can be token-priced; vision keeps its per-image price.
+    ...(tokenEstimate && intent !== 'image_understanding' ? { tokenEstimate } : {}),
     userId,
     actionKey: intent === 'image_understanding'
       ? NOA_ACTIONS.IMAGE_UNDERSTANDING
@@ -356,9 +379,41 @@ function createAiController({
       metadata
     });
 
-  const postChat = async (req, res) => {
+  // Every model call made while handling the turn is metered, so token-based
+  // billing can charge the turn's full provider cost.
+  const postChat = (req, res) => runWithUsageMeter((usageMeter) => handlePostChat(req, res, usageMeter));
+
+  const handlePostChat = async (req, res, usageMeter = null) => {
     let releaseTurnLock = null;
     let titleGenerationTask = null;
+    // Calls before the reservation (for example an image studio draft) are not
+    // part of the chat turn's charge.
+    let usageMark = 0;
+    let tokenReservationId = null;
+    let memoryDocumentChars = 0;
+    const turnUsage = () => (usageMeter ? usageMeter.snapshot().slice(usageMark) : []);
+    const waitForTitleUsage = async () => {
+      if (!titleGenerationTask) return;
+      let timer = null;
+      await Promise.race([
+        Promise.resolve(titleGenerationTask).catch(() => null),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, TITLE_USAGE_WAIT_MS);
+          timer.unref?.();
+        })
+      ]);
+      clearTimeout(timer);
+    };
+    // Shadow mode: record the token price of a unit-priced turn once its usage
+    // is complete. Advisory only; it never affects the charge or the reply.
+    const recordShadowUsage = (reservation) => {
+      if (!reservation || reservation.reservationId === tokenReservationId) return;
+      if (!noaBillingService || typeof noaBillingService.recordShadowUsage !== 'function') return;
+      void (async () => {
+        await waitForTitleUsage();
+        await noaBillingService.recordShadowUsage(reservation.reservationId, { usage: turnUsage() });
+      })().catch(() => undefined);
+    };
     let nonStreamReservation = null;
     let nonStreamOutputProduced = false;
     let nonStreamCaptured = false;
@@ -393,7 +448,20 @@ function createAiController({
     };
     const finishChatAttempt = (input) => chatTurnsRepository.finishAttempt({ ...input,
       turnId: executionLeaseTurnId || input.turnId, leaseOwner: executionLeaseOwner || undefined });
-    const captureChatNoa = async (...args) => { await assertExecutionLease(); return captureChatNoaUnchecked(...args); };
+    // A token-billed turn is settled from its metered usage; a unit-priced turn
+    // is captured at its fixed price.
+    const captureChatNoa = async (reservationId, metadata = {}) => {
+      await assertExecutionLease();
+      if (reservationId && reservationId === tokenReservationId) {
+        await waitForTitleUsage();
+        return requireNoaBillingService().settle(reservationId, {
+          usage: turnUsage(),
+          actorType: 'system',
+          metadata
+        });
+      }
+      return captureChatNoaUnchecked(reservationId, metadata);
+    };
     const releaseChatNoa = async (...args) => { await assertExecutionLease(); return releaseChatNoaUnchecked(...args); };
     const withPersistence = (work) => executionLeaseOwner
       ? chatTurnsRepository.withExecutionLease(executionLeaseTurnId, executionLeaseOwner, work)
@@ -443,6 +511,7 @@ function createAiController({
           .readForConversation(conversationId, { userId: authenticatedUserId }, { createIfMissing: true })
           .catch(() => null);
         if (memoryDocument?.content) {
+          memoryDocumentChars = String(memoryDocument.content).length;
           const documentRouteContext = conversationContextBuilder.buildRouterContext(memoryDocument.content);
           routeContext.currentTopic = documentRouteContext.currentTopic;
           routeContext.activeReferences = documentRouteContext.activeReferences;
@@ -633,6 +702,9 @@ function createAiController({
         const billingReferenceId = isTerminalRetry ? attemptId : operationTurnId;
         let reservation;
         try {
+          const billingProfile = typeof aiService?.getChatBillingProfile === 'function'
+            ? await aiService.getChatBillingProfile().catch(() => null)
+            : null;
           reservation = await reserveChatNoa({
             userId: authenticatedUserId,
             operationId: billingOperationId,
@@ -640,7 +712,14 @@ function createAiController({
             message: normalizedUserMessage,
             conversationId,
             imageIds,
-            intent: preliminaryIntent
+            intent: preliminaryIntent,
+            tokenEstimate: estimateChatTurnTokens({
+              profile: billingProfile,
+              message: rawMessage,
+              history: ownedMessages,
+              imageCount: Array.isArray(imageIds) ? imageIds.length : 0,
+              memoryChars: memoryDocumentChars
+            })
           });
           if (reservation.status === 'captured' || reservation.status === 'released') {
             const error = new Error('NOA_RESERVATION_NOT_EXECUTABLE');
@@ -651,6 +730,8 @@ function createAiController({
           if (typeof chatTurnsRepository.setNoaReservation === 'function') {
             await chatTurnsRepository.setNoaReservation(operationTurnId, reservation.reservationId, { leaseOwner: executionLeaseOwner || undefined });
           }
+          usageMark = usageMeter ? usageMeter.entries.length : 0;
+          if (reservation.pricingMode === 'token') tokenReservationId = reservation.reservationId;
         } catch (billingError) {
           if (wantsStream) {
             await finishChatAttempt({
@@ -899,9 +980,13 @@ function createAiController({
         await queueTitleGeneration();
         let streamOutputProduced = false;
         let streamCaptured = false;
+        let streamCharge = null;
         const captureStreamOutput = async () => {
           streamOutputProduced = true;
           if (streamCaptured) return;
+          // A token-billed turn is settled once, after the reply and its usage
+          // are complete; capturing at the first delta would fix the price early.
+          if (streamReservation.reservationId === tokenReservationId) return;
           const captured = await captureChatNoa(streamReservation.reservationId, {
             turnId,
             attemptId,
@@ -1026,6 +1111,19 @@ function createAiController({
             emptyError.code = 'EMPTY_UPSTREAM_REPLY';
             throw emptyError;
           }
+          if (streamReservation.reservationId === tokenReservationId && !streamCaptured) {
+            const settled = await captureChatNoa(streamReservation.reservationId, {
+              turnId,
+              attemptId,
+              output: 'complete'
+            });
+            streamCaptured = settled.status === 'captured';
+            streamPreflightSettled = settled.status === 'captured' || settled.status === 'released';
+            streamCharge = chargeSummary(settled);
+          } else {
+            streamCharge = chargeSummary({ ...streamReservation, status: 'captured' });
+            recordShadowUsage(streamReservation);
+          }
           await markChatTurn({
             turnId,
             status: 'completed',
@@ -1042,7 +1140,8 @@ function createAiController({
             intent: intentResult.intent,
             reply: streamResult.reply,
             conversationId: streamResult.conversationId || conversationId,
-            imageStudioRedirect: shouldRedirectToImageStudio
+            imageStudioRedirect: shouldRedirectToImageStudio,
+            noaCharge: streamCharge
           });
           return res.end();
         } catch (streamError) {
@@ -1175,6 +1274,8 @@ function createAiController({
             intent: 'image_understanding'
           });
           nonStreamCaptured = captured.status === 'captured';
+          const visionCharge = chargeSummary(captured);
+          recordShadowUsage(nonStreamReservation);
           const persisted = await aiService.persistVisionChatTurn({
             withPersistence,
             turnId: nonStreamTurnId,
@@ -1209,7 +1310,8 @@ function createAiController({
               finalResponseModel: composedResult.model || null,
               pipeline: 'vision_then_chat'
             },
-            intentRouter: intentResult.metadata || null
+            intentRouter: intentResult.metadata || null,
+            noaCharge: visionCharge
           });
         } catch (visionError) {
           const assistantText = publicVisionErrorMessage(visionError);
@@ -1283,6 +1385,7 @@ function createAiController({
         intent: 'chat'
       });
       nonStreamCaptured = captured.status === 'captured';
+      recordShadowUsage(nonStreamReservation);
       await markChatTurn({
         turnId: nonStreamTurnId,
         status: 'completed',
@@ -1294,7 +1397,8 @@ function createAiController({
       return res.json({
         ...result,
         imageStudioRedirect: shouldRedirectToImageStudio,
-        intentRouter: intentResult.metadata || null
+        intentRouter: intentResult.metadata || null,
+        noaCharge: chargeSummary(captured)
       });
     } catch (error) {
       if (executionLeaseLost || error?.code === 'CHAT_EXECUTION_LEASE_LOST') {

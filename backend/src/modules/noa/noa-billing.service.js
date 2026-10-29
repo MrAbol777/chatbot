@@ -1031,6 +1031,29 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
     });
   }
 
+  // Shadow mode: a unit reservation is captured as soon as output starts, so
+  // the full turn's usage is only known later. This records, outside the
+  // ledger, what the token price would have been. It never changes a balance.
+  async function recordShadowUsage(reservationIdInput, options = {}) {
+    const reservationId = requireText(reservationIdInput, 'reservationId', 64);
+    const usage = normalizeUsageEntries(options.usage);
+    if (!usage.length) return null;
+    return repository.inTransaction(options.connection, async (connection) => {
+      const reservation = await repository.findReservationById(reservationId, connection, true);
+      if (!reservation || String(reservation.pricing_mode || 'unit') !== 'unit') return null;
+      if (reservation.token_noa_per_usd === null || reservation.token_noa_per_usd === undefined) return null;
+      const costFor = await readCostResolver(connection);
+      const noaPerUsd = String(reservation.token_noa_per_usd);
+      const shadow = computeTokenNoa({ entries: usage, costFor, noaPerUsd });
+      await repository.setShadowTokenAmount(reservationId, shadow, usageSnapshot(usage, costFor, {
+        noaPerUsd,
+        tokenNoa: shadow,
+        mode: 'shadow'
+      }), connection);
+      return shadow;
+    });
+  }
+
   async function getBalance(userIdInput, options = {}) {
     const userId = requireText(
       typeof userIdInput === 'object' ? userIdInput?.userId : userIdInput,
@@ -1633,6 +1656,7 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
     getPublicDailyFree,
     listTransactions,
     quote,
+    recordShadowUsage,
     release,
     releaseExpiredReservations,
     reserve,

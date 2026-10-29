@@ -1399,6 +1399,19 @@ function createAiService({
       const runtime = await getChatSettings();
       return { model: runtime.model, temperature: runtime.temperature, engine: isGeminiModel(runtime.model) ? 'metis-gemini' : baseUrl };
     },
+    // What token billing needs to size a chat turn's reservation.
+    getChatBillingProfile: async () => {
+      const runtime = await getChatSettings();
+      const systemPrompt = await promptService.getSystemPrompt().catch(() => '');
+      return {
+        model: runtime.model,
+        maxOutputTokens: runtime.maxOutputTokens,
+        // Only models that accept a budget think within one; others are
+        // bounded by maxOutputTokens alone.
+        thinkingBudget: isGeminiModel(runtime.model) && acceptsThinkingBudget(runtime.model) ? runtime.thinkingBudget : 0,
+        systemPromptChars: String(systemPrompt || '').length
+      };
+    },
     callOpenAIStream,
     classifyIntent,
     enhanceImagePrompt,
