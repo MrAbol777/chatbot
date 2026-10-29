@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthForm } from './AuthForm';
 
@@ -36,11 +36,11 @@ const defaultProps = {
 };
 
 describe('AuthForm mode-specific flow', () => {
-  it('shows signup copy and truthful progress across all three steps', () => {
+  it('shares the phone step, then shows signup copy and truthful progress', () => {
     const { rerender } = render(<AuthForm {...defaultProps} />);
 
-    expect(screen.getByRole('heading', { name: 'ساخت حساب' })).toBeInTheDocument();
-    expect(screen.getByLabelText('مرحله ۱ از ۳')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ورود یا ساخت حساب' })).toBeInTheDocument();
+    expect(screen.queryByText(/مرحله/)).not.toBeInTheDocument();
 
     rerender(<AuthForm {...defaultProps} registrationStep={2} />);
     expect(screen.getByRole('heading', { name: 'تأیید شماره موبایل' })).toBeInTheDocument();
@@ -52,12 +52,12 @@ describe('AuthForm mode-specific flow', () => {
     expect(screen.getByLabelText('مرحله ۳ از ۳')).toBeInTheDocument();
   });
 
-  it('shows login copy and truthful progress across both login steps', () => {
+  it('shares the phone step, then shows login copy and truthful progress', () => {
     const loginProps = { ...defaultProps, authMode: 'login' as const, landingStep: 'login' as const };
     const { rerender } = render(<AuthForm {...loginProps} />);
 
-    expect(screen.getByRole('heading', { name: 'ورود به حساب' })).toBeInTheDocument();
-    expect(screen.getByLabelText('مرحله ۱ از ۲')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ورود یا ساخت حساب' })).toBeInTheDocument();
+    expect(screen.queryByText(/مرحله/)).not.toBeInTheDocument();
 
     rerender(<AuthForm {...loginProps} registrationStep={2} />);
     expect(screen.getByRole('heading', { name: 'کد ورود' })).toBeInTheDocument();
@@ -79,5 +79,35 @@ describe('AuthForm mode-specific flow', () => {
 
     expect(screen.getByRole('heading', { name: 'ورود یا ساخت حساب' })).toBeInTheDocument();
     expect(screen.queryByText(/مرحله/)).not.toBeInTheDocument();
+  });
+
+  it('normalizes an autofilled international number', () => {
+    const onPhoneChange = vi.fn();
+    render(<AuthForm {...defaultProps} phone="" onPhoneChange={onPhoneChange} />);
+
+    fireEvent.change(screen.getByPlaceholderText('۰۹۱۲ ۳۴۵ ۶۷۸۹'), { target: { value: '+98 912 345 6789' } });
+    expect(onPhoneChange).toHaveBeenLastCalledWith('09123456789');
+  });
+
+  it('submits the code automatically once all digits are in, only once per code', () => {
+    const onVerifyCode = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const { rerender } = render(<AuthForm {...defaultProps} registrationStep={2} verificationCode="1234" onVerifyCode={onVerifyCode} />);
+    expect(onVerifyCode).not.toHaveBeenCalled();
+
+    rerender(<AuthForm {...defaultProps} registrationStep={2} verificationCode="12345" onVerifyCode={onVerifyCode} />);
+    expect(onVerifyCode).toHaveBeenCalledTimes(1);
+
+    rerender(<AuthForm {...defaultProps} registrationStep={2} verificationCode="12345" errors={{ code: 'کد نادرست است' }} onVerifyCode={onVerifyCode} />);
+    expect(onVerifyCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('picks the child age from options and keeps name autofill off', () => {
+    const onAgeChange = vi.fn();
+    render(<AuthForm {...defaultProps} registrationStep={3} ageMin={7} age="9" onAgeChange={onAgeChange} />);
+
+    expect(screen.getByLabelText('اسم کودک')).toHaveAttribute('autocomplete', 'off');
+    expect(screen.getByRole('radio', { name: '۹' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('radio', { name: '۱۴+' }));
+    expect(onAgeChange).toHaveBeenCalledWith('14');
   });
 });

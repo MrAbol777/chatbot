@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Button, TextField, InlineMessage } from '../../design-system/components';
-import { filterLocalizedDigits, normalizeLocalizedDigits } from '../../utils/chatMessages';
+import { filterLocalizedDigits, normalizeLocalizedDigits, sanitizePhoneTyping } from '../../utils/chatMessages';
 import { AuthMode, LandingStep } from '../../types/chat.types';
 import { PUBLIC_ASSETS } from '../../config/publicAssets';
 import Icon from '../Icon';
@@ -19,6 +19,7 @@ interface AuthFormProps {
   isVerifyingCode: boolean;
   isCompletingProfile?: boolean;
   verificationRetrySeconds: number;
+  ageMin?: number;
   vianaEnabled: boolean;
   vianaRedirecting: boolean;
   vianaNotice?: string;
@@ -58,6 +59,15 @@ const authNoticeMessage = (notice?: string): { text: string; variant: 'info' | '
   return { text: notice, variant: 'warning' };
 };
 
+/** Room for "+98 912 345 6789"; the value is normalized to 09XXXXXXXXX while typing. */
+const PHONE_INPUT_MAX_CHARS = 17;
+/** Must match generateOtp in backend/src/modules/sms/sms.service.js. */
+const OTP_LENGTH = 5;
+/** The last age chip stands for "this age or older". */
+const AGE_OPTIONS_MAX = 14;
+
+const PHONE_STEP_SUBTITLE = 'شماره موبایل‌تان را وارد کنید. اگر حساب داشته باشید وارد می‌شوید، وگرنه حساب تازه‌ای ساخته می‌شود.';
+
 const toPersianDigits = (value: number | string) => String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
 
 export const AuthForm: React.FC<AuthFormProps> = ({
@@ -71,6 +81,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({
   isVerifyingCode,
   isCompletingProfile = false,
   verificationRetrySeconds,
+  ageMin = 8,
   vianaEnabled,
   vianaRedirecting,
   vianaNotice,
@@ -107,27 +118,35 @@ export const AuthForm: React.FC<AuthFormProps> = ({
   const notice = authNoticeMessage(vianaNotice);
   const isSignup = authMode === 'signup';
   const totalAuthSteps = isSignup ? 3 : 2;
+  // The phone step is shared: the server decides from the number whether this is a login or a signup.
   const authCopy = isSignup
     ? {
-        phoneTitle: 'ساخت حساب',
-        phoneSubtitle: 'برای ساخت حساب، شماره موبایلت را وارد کن تا کد تأیید را برایت ارسال کنیم.',
         codeTitle: 'تأیید شماره موبایل',
-        codeSubtitle: 'کد ارسال‌شده را وارد کن تا به مرحله ساخت پروفایل بروی.',
+        codeSubtitle: 'کد پیامک‌شده را وارد کنید تا حساب تازه‌تان ساخته شود.',
         codeAction: 'تأیید و ادامه'
       }
     : {
-        phoneTitle: 'ورود به حساب',
-        phoneSubtitle: 'شماره موبایلی را که با آن حساب ساخته‌ای وارد کن تا کد ورود را برایت ارسال کنیم.',
         codeTitle: 'کد ورود',
-        codeSubtitle: 'کد ارسال‌شده را وارد کن تا وارد حسابت شوی.',
+        codeSubtitle: 'کد پیامک‌شده را وارد کنید تا وارد حسابتان شوید.',
         codeAction: 'تأیید و ورود'
       };
+  const ageOptions = Array.from({ length: Math.max(0, AGE_OPTIONS_MAX - ageMin + 1) }, (_, index) => ageMin + index);
 
   useEffect(() => {
     if (registrationStep !== 2) return;
     const frame = window.requestAnimationFrame(() => verificationCodeInputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [registrationStep]);
+
+  // Submit as soon as a full code is in, but never resubmit the same code after it was rejected.
+  const autoSubmittedCodeRef = useRef('');
+  const normalizedCode = normalizeLocalizedDigits(verificationCode).replace(/\D/g, '');
+  useEffect(() => {
+    if (registrationStep !== 2 || isVerifyingCode || normalizedCode.length !== OTP_LENGTH) return;
+    if (autoSubmittedCodeRef.current === normalizedCode) return;
+    autoSubmittedCodeRef.current = normalizedCode;
+    verificationCodeInputRef.current?.form?.requestSubmit();
+  }, [registrationStep, isVerifyingCode, normalizedCode]);
 
   const maskPhone = (value: string) => {
     const normalized = normalizeLocalizedDigits(value).replace(/\D/g, '');
@@ -178,19 +197,18 @@ export const AuthForm: React.FC<AuthFormProps> = ({
               <h1>ورود یا ساخت حساب</h1>
             </div>
           </div>
-          <p className="subtitle">شماره موبایلت را وارد کن. کد تأیید را برایت پیامک می‌کنیم.</p>
+          <p className="subtitle">{PHONE_STEP_SUBTITLE}</p>
 
           <TextField
             label="شماره موبایل"
             value={phone}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onPhoneChange(filterLocalizedDigits(event.target.value))}
-            placeholder="مثال: ۰۹۱۲۳۴۵۶۷۸۹"
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onPhoneChange(sanitizePhoneTyping(event.target.value))}
+            placeholder="۰۹۱۲ ۳۴۵ ۶۷۸۹"
             type="tel"
             inputMode="numeric"
             enterKeyHint="next"
             dir="ltr"
-            pattern="[0-9۰-۹٠-٩]*"
-            maxLength={11}
+            maxLength={PHONE_INPUT_MAX_CHARS}
             autoComplete="tel"
             helperText="کد تأیید به همین شماره ارسال می‌شود."
             errorText={errors.phone}
@@ -228,26 +246,21 @@ export const AuthForm: React.FC<AuthFormProps> = ({
               <span>بازگشت</span>
             </button>
           ) : null}
-          <div className="auth-step-row" aria-label={progressLabel(1)}>
-            <span>۱</span>
-            <p>{progressLabel(1)}</p>
-          </div>
-          <h1>{authCopy.phoneTitle}</h1>
-          <p className="subtitle">{authCopy.phoneSubtitle}</p>
+          <h1>ورود یا ساخت حساب</h1>
+          <p className="subtitle">{PHONE_STEP_SUBTITLE}</p>
 
           <TextField
             label="شماره موبایل"
             value={phone}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onPhoneChange(filterLocalizedDigits(event.target.value))}
-            placeholder="مثال: ۰۹۱۲۳۴۵۶۷۸۹"
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onPhoneChange(sanitizePhoneTyping(event.target.value))}
+            placeholder="۰۹۱۲ ۳۴۵ ۶۷۸۹"
             type="tel"
             inputMode="numeric"
             enterKeyHint="next"
             dir="ltr"
-            pattern="[0-9۰-۹٠-٩]*"
-            maxLength={11}
+            maxLength={PHONE_INPUT_MAX_CHARS}
             autoComplete="tel"
-            helperText="شماره باید با ۰۹ شروع شود و ۱۱ رقم داشته باشد."
+            helperText="کد تأیید به همین شماره پیامک می‌شود."
             errorText={errors.phone}
           />
 
@@ -287,19 +300,20 @@ export const AuthForm: React.FC<AuthFormProps> = ({
             label="کد تایید"
             value={verificationCode}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) => onVerificationCodeChange(filterLocalizedDigits(event.target.value))}
-            placeholder="مثال: ۱۲۳۴۵"
+            className="auth-otp-input"
+            placeholder="•••••"
             type="tel"
             inputMode="numeric"
             enterKeyHint="done"
             dir="ltr"
             maxLength={6}
             autoComplete="one-time-code"
-            helperText="کد ۴ تا ۶ رقمی را بدون فاصله وارد کن."
+            helperText={`کد ${toPersianDigits(OTP_LENGTH)} رقمی را وارد کنید؛ بعد از کامل شدن، خودکار بررسی می‌شود.`}
             errorText={errors.code}
           />
 
           <div className="auth-resend-row" aria-live="polite">
-            <span>کد را دریافت نکردی؟</span>
+            <span>کد را دریافت نکردید؟</span>
             <Button
               type="button"
               variant="ghost"
@@ -335,12 +349,12 @@ export const AuthForm: React.FC<AuthFormProps> = ({
             <Icon name="chevron-right" size={18} aria-hidden="true" />
             <span>بازگشت</span>
           </button>
-          <div className="auth-step-row" aria-label="مرحله ۳ از ۳">
+          <div className="auth-step-row" aria-label={progressLabel(3)}>
             <span>۳</span>
-            <p>مرحله ۳ از ۳</p>
+            <p>{progressLabel(3)}</p>
           </div>
           <h1>ساخت حساب</h1>
-          <p className="subtitle">این شماره قبلاً در دانوآ ثبت نشده بود. برای ساخت حساب، اسم و سن کودک را وارد کن.</p>
+          <p className="subtitle">آخرین قدم: اسم و سن فرزندتان را بنویسید تا جواب‌ها متناسب با سن او باشد.</p>
           <div className="auth-phone-badge">
             <span>شماره تأییدشده</span>
             <bdi dir="ltr">{maskPhone(phone)}</bdi>
@@ -352,21 +366,31 @@ export const AuthForm: React.FC<AuthFormProps> = ({
             onChange={(event: React.ChangeEvent<HTMLInputElement>) => onNameChange(event.target.value)}
             placeholder="مثلاً: علی"
             type="text"
-            autoComplete="name"
+            autoComplete="off"
             errorText={errors.name}
           />
 
-          <TextField
-            label="سن کودک"
-            value={age}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onAgeChange(filterLocalizedDigits(event.target.value))}
-            placeholder="مثلاً: ۱۲"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9۰-۹٠-٩]*"
-            maxLength={2}
-            errorText={errors.age}
-          />
+          <fieldset className="auth-age-field" aria-describedby={errors.age ? 'auth-age-error' : undefined}>
+            <legend>سن کودک</legend>
+            <div className="auth-age-options" role="radiogroup" aria-label="سن کودک">
+              {ageOptions.map((option) => {
+                const selected = normalizeLocalizedDigits(age) === String(option);
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`auth-age-option${selected ? ' is-selected' : ''}`}
+                    onClick={() => onAgeChange(String(option))}
+                  >
+                    {option === AGE_OPTIONS_MAX ? `${toPersianDigits(option)}+` : toPersianDigits(option)}
+                  </button>
+                );
+              })}
+            </div>
+            {errors.age ? <p id="auth-age-error" className="ds-field__error" role="alert">{errors.age}</p> : null}
+          </fieldset>
 
           <Button type="submit" className="start-btn" disabled={isCompletingProfile} loading={isCompletingProfile}>
             ساخت حساب و ورود

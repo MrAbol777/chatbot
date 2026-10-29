@@ -75,8 +75,23 @@ export const normalizeLocalizedDigits = (value: string): string =>
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 1776))
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 1632));
 
-export const normalizePhoneInput = (value: string): string =>
-  normalizeLocalizedDigits(value).trim().replace(/[-\s]/g, '');
+/**
+ * Reduces any way an Iranian mobile number is commonly typed, pasted or autofilled
+ * (+98 912 …, 0098…, 98…, 912…) to the local 09XXXXXXXXX form.
+ */
+export const normalizePhoneInput = (value: string): string => {
+  const digits = normalizeLocalizedDigits(value).replace(/\D/g, '');
+  if (/^00989\d{9}$/.test(digits)) return `0${digits.slice(4)}`;
+  if (/^989\d{9}$/.test(digits)) return `0${digits.slice(2)}`;
+  if (/^9\d{9}$/.test(digits)) return `0${digits}`;
+  return digits;
+};
+
+/** Live-typing variant: normalizes, then caps length so an international prefix can still be completed. */
+export const sanitizePhoneTyping = (value: string): string => {
+  const normalized = normalizePhoneInput(value);
+  return normalized.slice(0, normalized.startsWith('09') ? 11 : 14);
+};
 
 export const parseAgeInput = (value: string): number => {
   const normalized = normalizeLocalizedDigits(value.trim());

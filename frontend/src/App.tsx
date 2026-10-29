@@ -2143,7 +2143,7 @@ function ChatApp() {
     const nextErrors: { phone?: string } = {};
 
     if (!PERSIAN_PHONE_REGEX.test(normalizedPhone)) {
-      nextErrors.phone = 'شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم داشته باشد.';
+      nextErrors.phone = 'شماره موبایل کامل نیست؛ باید ۱۱ رقم و با ۰۹ شروع شود، مثل ۰۹۱۲۳۴۵۶۷۸۹.';
     }
 
     setErrors(nextErrors);
@@ -2294,11 +2294,11 @@ function ChatApp() {
     const nextErrors: { name?: string; age?: string } = {};
 
     if (!name.trim()) {
-      nextErrors.name = 'اسم کودک را بنویس تا با هم آشنا شویم.';
+      nextErrors.name = 'اسم کودک را بنویسید.';
     }
 
     if (!age || Number.isNaN(numericAge) || numericAge < ageMin) {
-      nextErrors.age = `سن باید حداقل ${ageMin} سال باشد.`;
+      nextErrors.age = 'سن کودک را انتخاب کنید.';
     }
 
     setErrors(nextErrors);
@@ -3312,6 +3312,7 @@ function ChatApp() {
       isVerifyingCode={isVerifyingCode}
       isCompletingProfile={isVerifyingCode && registrationStep === 3}
       verificationRetrySeconds={verificationRetrySeconds}
+      ageMin={ageMin}
       vianaEnabled={vianaEnabled}
       vianaRedirecting={vianaRedirecting}
       vianaNotice={vianaNotice}
@@ -3330,7 +3331,10 @@ function ChatApp() {
         setVerificationNoticeVariant('info');
         setErrors((current) => ({ ...current, phone: undefined }));
       }}
-      onVerificationCodeChange={(val) => setVerificationCode(val)}
+      onVerificationCodeChange={(val) => {
+        setVerificationCode(val);
+        setErrors((current) => ({ ...current, code: undefined }));
+      }}
       onNameChange={(val) => setName(val)}
       onAgeChange={(val) => setAge(val)}
       onRegisterStepOne={handleRegisterStepOne}
