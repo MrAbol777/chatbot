@@ -1,1134 +1,247 @@
-.noa-page {
+/* Wallet shares chat tokens; portal dialogs receive the same local aliases. */
+html[data-color-mode] :is(.noa-page, .noa-wallet-dialog, .noa-success-notice) {
+  --color-bg: var(--chat-canvas);
+  --color-surface: var(--chat-surface);
+  --color-surface-2: var(--chat-sunken);
+  --color-surface-container-low: var(--chat-surface);
+  --color-text: var(--chat-text);
+  --color-muted: var(--chat-muted);
+  --color-border: var(--chat-border);
+  --color-primary: var(--chat-brand);
+  --color-primary-hover: var(--chat-brand-hover);
+  --color-primary-soft: var(--chat-brand-soft);
+  --color-primary-contrast: var(--chat-on-brand);
+  --color-on-primary: var(--chat-on-brand);
+  font-family: var(--chat-font);
+  color: var(--chat-text);
+  direction: rtl;
+}
+html[data-color-mode] .noa-page {
+  display: block;
   width: 100%;
   height: 100dvh;
   min-height: 0;
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: 76px minmax(0, 1fr);
-  gap: 16px;
-  padding: clamp(12px, 2vw, 24px) clamp(16px, 3vw, 48px) clamp(16px, 2vw, 24px);
-  background:
-    radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--color-primary-soft) 68%, transparent), transparent 28rem),
-    radial-gradient(circle at 4% 100%, color-mix(in srgb, var(--color-primary-soft) 38%, transparent), transparent 25rem),
-    var(--color-bg);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  background: var(--chat-canvas);
+  padding: 28px 32px 48px;
 }
-
-.noa-page__header {
-  width: min(1400px, 100%);
-  min-width: 0;
-  height: 76px;
-  min-height: 0;
-  margin-inline: auto;
-  padding: 10px 14px 10px 22px;
+html[data-color-mode] .noa-page__header {
+  width: min(1120px, 100%);
+  margin: 0 auto 28px;
+  padding: 0 0 22px;
   display: flex;
   align-items: center;
   gap: 14px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--color-surface-2) 94%, transparent);
-  box-shadow: var(--shadow-sm);
-}
-
-.noa-page__header > div {
-  min-width: 0;
-}
-
-.noa-page__header span,
-.noa-page__header h1 {
-  display: block;
-  margin: 0;
-}
-
-.noa-page__header span {
-  margin-bottom: 2px;
-  color: var(--color-primary);
-  font-size: var(--font-size-xs);
-  font-weight: 800;
-}
-
-.noa-page__header h1 {
-  color: var(--color-text);
-  font-size: clamp(1.1rem, 1.6vw, 1.4rem);
-  line-height: 1.2;
-}
-
-.noa-page__header .generate-page-back {
-  flex: 0 0 auto;
-}
-
-.noa-page__refresh {
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-  min-height: 44px;
-}
-
-.noa-page > .noa-wallet {
-  width: min(1240px, 100%);
-  height: 100%;
-  min-height: 0;
-  margin-inline: auto;
-}
-
-.noa-wallet {
-  display: grid;
-  grid-template-rows: 128px auto minmax(0, 1fr);
-  gap: 14px;
-  color: var(--color-text);
-  direction: rtl;
-}
-
-.noa-wallet__balance {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: clamp(16px, 2.2vw, 28px);
-  min-height: 0;
-  padding: clamp(18px, 2vw, 26px) clamp(20px, 2.5vw, 32px);
-  color: var(--color-primary-contrast);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 68%, var(--color-on-primary-fixed));
-  border-radius: var(--radius-xl);
-  background:
-    radial-gradient(circle at 6% 12%, color-mix(in srgb, var(--color-primary-fixed) 42%, transparent), transparent 15rem),
-    linear-gradient(118deg, color-mix(in srgb, var(--color-primary) 76%, var(--color-on-primary-fixed)), var(--color-primary));
-  box-shadow: 0 18px 38px color-mix(in srgb, var(--color-primary) 25%, transparent);
-}
-
-.noa-wallet__balance::before,
-.noa-wallet__balance::after {
-  position: absolute;
-  z-index: 0;
-  border: 1px solid color-mix(in srgb, var(--color-primary-fixed) 48%, transparent);
-  border-radius: 50%;
-  content: '';
-}
-
-.noa-wallet__balance::before {
-  width: 270px;
-  height: 270px;
-  inset: -164px -82px auto auto;
-}
-
-.noa-wallet__balance::after {
-  width: 180px;
-  height: 180px;
-  inset: auto 26% -126px auto;
-}
-
-.noa-wallet__balance > * {
-  position: relative;
-  z-index: 1;
-}
-
-.noa-wallet__balance-icon,
-.noa-wallet__section-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-}
-
-.noa-wallet__balance-icon {
-  width: 54px;
-  height: 54px;
-  color: var(--color-primary-fixed);
-  border: 1px solid color-mix(in srgb, var(--color-primary-fixed) 34%, transparent);
-  border-radius: 17px;
-  background: color-mix(in srgb, var(--color-on-primary-fixed) 28%, transparent);
-}
-
-.noa-wallet__balance-main {
-  min-width: 0;
-}
-
-.noa-wallet__balance-main span {
-  display: block;
-  margin-bottom: 5px;
-  color: color-mix(in srgb, var(--color-primary-fixed) 86%, var(--color-primary-contrast));
-  font-size: var(--font-size-sm);
-  font-weight: 650;
-}
-
-.noa-wallet__balance-main strong {
-  display: block;
-  font-size: clamp(1.75rem, 3vw, 2.7rem);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.055em;
-  line-height: 1.1;
-}
-
-.noa-wallet__balance-meta {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(132px, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-
-.noa-wallet__daily-free {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 9px 13px;
-  border: 1px solid color-mix(in srgb, var(--color-primary-fixed) 25%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-on-primary-fixed) 22%, transparent);
-  font-size: var(--font-size-sm);
-  font-weight: 650;
-}
-
-.noa-wallet__balance-meta.noa-wallet__balance-meta--single {
-  grid-template-columns: minmax(132px, 1fr);
-}
-
-.noa-wallet__balance-meta div {
-  min-width: 0;
-  padding: 11px 13px;
-  border: 1px solid color-mix(in srgb, var(--color-primary-fixed) 25%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-on-primary-fixed) 22%, transparent);
-  backdrop-filter: blur(8px);
-}
-
-.noa-wallet__balance-meta dt {
-  color: color-mix(in srgb, var(--color-primary-fixed) 86%, var(--color-primary-contrast));
-  font-size: var(--font-size-xs);
-}
-
-.noa-wallet__balance-meta dd {
-  margin: 4px 0 0;
-  color: var(--color-primary-contrast);
-  font-size: var(--font-size-sm);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.noa-wallet__live {
-  min-height: 0;
-}
-
-.noa-wallet__live:empty {
-  display: none;
-}
-
-.noa-wallet__live .ds-inline-message {
-  margin: 0;
-}
-
-.noa-success-notice {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px 12px;
-  position: fixed;
-  z-index: calc(var(--z-toast, 70) + 2);
-  inset: max(14px, env(safe-area-inset-top)) auto auto 50%;
-  width: min(540px, calc(100vw - 28px));
-  padding: 11px 12px 12px;
-  color: var(--color-text);
-  border: 1px solid color-mix(in srgb, var(--color-success) 25%, rgb(255 255 255 / 66%));
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--color-surface, #fff) 83%, rgb(238 255 248 / 93%));
-  box-shadow: 0 18px 45px rgb(16 24 40 / 18%), 0 2px 7px color-mix(in srgb, var(--color-success) 18%, transparent);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  transform: translateX(-50%);
-  animation: noa-success-notice-enter 260ms cubic-bezier(.2, .8, .2, 1) both;
-}
-
-.noa-success-notice__icon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  color: var(--color-success);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-success) 14%, var(--color-surface));
-}
-
-.noa-success-notice__content {
-  min-width: 0;
-}
-
-.noa-success-notice__content strong,
-.noa-success-notice__content p {
-  display: block;
-  margin: 0;
-}
-
-.noa-success-notice__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 2px;
-  color: var(--color-muted);
-  font-size: .7rem;
-  font-weight: 800;
-}
-
-.noa-success-notice__meta time {
-  font-weight: 600;
-}
-
-.noa-success-notice__content strong {
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: 850;
-}
-
-.noa-success-notice__content p {
-  margin-top: 2px;
-  color: var(--color-muted);
-  font-size: .76rem;
-  line-height: 1.6;
-}
-
-.noa-success-notice__action {
-  grid-column: 2 / -1;
-  min-height: 38px;
-  justify-self: start;
-  white-space: nowrap;
-}
-
-.noa-success-notice__dismiss {
-  width: 40px;
-  min-width: 40px;
-  min-height: 40px;
-  color: var(--color-muted);
-}
-
-.noa-wallet__grid {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.24fr) minmax(330px, .76fr);
-  gap: 14px;
-  align-items: stretch;
-}
-
-.noa-receipt-form,
-.noa-receipts {
-  min-width: 0;
-  min-height: 0;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 14%, var(--color-border));
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--color-surface-2) 97%, white);
-  box-shadow: 0 14px 32px color-mix(in srgb, var(--color-primary) 7%, transparent);
-}
-
-.noa-receipt-form {
-  position: relative;
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: auto auto auto auto;
-  gap: 12px;
-  padding: clamp(16px, 2vw, 22px);
-}
-
-.noa-receipt-form::before {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 4px;
-  border-radius: var(--radius-xl) 0 0 var(--radius-xl);
-  background: linear-gradient(var(--color-primary), color-mix(in srgb, var(--color-primary) 18%, transparent));
-  content: '';
-}
-
-.noa-receipt-form__header,
-.noa-receipts__header,
-.noa-receipt-item__header,
-.noa-receipt-item__link {
-  display: flex;
-  align-items: center;
-}
-
-.noa-receipt-form__header,
-.noa-receipts__header {
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.noa-wallet__section-title {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-
-.noa-wallet__section-title h2,
-.noa-wallet__section-title h3,
-.noa-wallet__section-title h4,
-.noa-wallet__section-title p {
-  margin: 0;
-}
-
-.noa-wallet__section-title h2,
-.noa-wallet__section-title h3 {
-  color: var(--color-text);
-  font-size: 1.08rem;
-  line-height: 1.35;
-}
-
-.noa-wallet__section-title p,
-.noa-bank-transfer__heading p,
-.noa-upload-card__heading p {
-  margin-top: 3px;
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  line-height: 1.55;
-}
-
-.noa-wallet__section-icon {
-  width: 40px;
-  height: 40px;
-  color: var(--color-primary);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, var(--color-border));
-  border-radius: 12px;
-  background: var(--color-primary-soft);
-}
-
-.noa-receipt-form__steps {
-  flex: 0 0 auto;
-  padding: 5px 9px;
-  color: var(--color-primary);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-primary-soft) 72%, var(--color-surface));
-  font-size: var(--font-size-xs);
-  font-weight: 800;
-}
-
-.noa-bank-transfer,
-.noa-upload-card {
-  min-width: 0;
-  border-radius: var(--radius-lg);
-}
-
-.noa-bank-transfer {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 32%, var(--color-border));
-  background: linear-gradient(115deg, color-mix(in srgb, var(--color-primary-soft) 72%, var(--color-surface)), var(--color-surface));
-}
-
-.noa-bank-transfer__heading,
-.noa-upload-card__heading {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.noa-bank-transfer__heading h4,
-.noa-upload-card__heading h3,
-.noa-bank-transfer__heading p,
-.noa-upload-card__heading p {
-  margin: 0;
-}
-
-.noa-bank-transfer__heading h4,
-.noa-upload-card__heading h3 {
-  color: var(--color-text);
-  font-size: .95rem;
-}
-
-.noa-workflow-step {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  color: var(--color-primary-contrast);
-  border-radius: var(--radius-pill);
-  background: var(--color-primary);
-  font-size: var(--font-size-sm);
-  font-weight: 800;
-}
-
-.noa-bank-transfer__details {
-  display: block;
-}
-
-.noa-bank-transfer__details dl {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(120px, .5fr);
-  gap: 8px;
-  margin: 0;
-}
-
-.noa-bank-transfer__details dl > div {
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 10%, var(--color-border));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
-}
-
-.noa-bank-transfer__details dt {
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-}
-
-.noa-bank-transfer__details dd {
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
-  color: var(--color-text);
-  font-size: clamp(.95rem, 1.4vw, 1.08rem);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .012em;
-}
-
-.noa-card-number__copy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  width: 100%;
-  min-height: 100%;
-  gap: 4px;
-  padding: 10px 12px;
-  color: var(--color-primary);
-  border: 0;
-  border-radius: var(--radius-sm);
+  border-bottom: 1px solid var(--chat-border);
+  border-radius: 0;
   background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  touch-action: manipulation;
-  transition: color var(--motion-fast) var(--motion-ease-standard), transform var(--motion-fast) var(--motion-ease-standard);
-}
-
-.noa-card-number {
-  overflow: hidden;
-  padding: 0 !important;
-}
-
-.noa-card-number__label {
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 400;
-}
-
-.noa-card-number__value {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--color-text);
-  font-size: clamp(.95rem, 1.4vw, 1.08rem);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .012em;
-}
-
-.noa-card-number__value svg {
-  flex: 0 0 auto;
-  color: var(--color-primary);
-}
-
-.noa-card-number__copy:hover {
-  color: color-mix(in srgb, var(--color-primary) 74%, var(--color-text));
-}
-
-.noa-card-number__copy:active {
-  transform: scale(.98);
-}
-
-.noa-bank-transfer__pending {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-  line-height: 1.6;
-}
-
-.noa-upload-card {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--color-border) 85%, transparent);
-  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
-}
-
-.noa-file-field {
-  display: grid;
-  gap: 4px;
-}
-
-.noa-file-field input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.noa-file-field label {
-  display: grid;
-  place-items: center;
-  gap: 4px;
-  min-height: 64px;
-  padding: 8px 12px;
-  color: var(--color-primary);
-  border: 1.5px dashed var(--color-primary);
-  border-radius: var(--radius-md);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--color-primary-soft) 28%, transparent) 50%, transparent 50%) 0 0 / 14px 14px,
-    linear-gradient(color-mix(in srgb, var(--color-primary-soft) 28%, transparent) 50%, transparent 50%) 0 0 / 14px 14px,
-    var(--color-surface);
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  font-weight: 800;
-  text-align: center;
-  touch-action: manipulation;
-  transition: border-color var(--motion-fast) var(--motion-ease-standard), background-color var(--motion-fast) var(--motion-ease-standard), box-shadow var(--motion-fast) var(--motion-ease-standard), transform var(--motion-fast) var(--motion-ease-standard);
-}
-
-.noa-file-field label small {
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-
-.noa-file-field label:hover {
-  border-style: solid;
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 12%, transparent);
-}
-
-.noa-file-field label:active {
-  transform: scale(.99);
-}
-
-.noa-file-field input:focus-visible + label,
-.noa-card-number__copy:focus-visible,
-.noa-receipts__toggle:focus-visible,
-.noa-receipt-item__link:focus-visible {
-  outline: 3px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.noa-file-field input:disabled + label {
-  cursor: not-allowed;
-  opacity: .5;
-}
-
-.noa-upload-card__actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 2px;
-}
-
-.noa-upload-card__feedback {
-  min-width: 0;
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
-}
-
-.noa-upload-card__feedback small {
-  font: inherit;
-}
-
-.noa-upload-card__feedback [role='alert'] {
-  color: var(--color-danger);
-  font-size: var(--font-size-sm);
-}
-
-.noa-upload-card__review {
-  min-width: 212px;
-  min-height: 42px;
-  padding-inline: 16px;
-  font-weight: 800;
-  box-shadow: none;
-  white-space: nowrap;
-}
-
-.noa-upload-card__review.ds-button--primary:hover:not(:disabled) {
-  transform: none;
   box-shadow: none;
 }
-
-@media (min-width: 1024px) and (min-height: 681px) {
-  .noa-bank-transfer {
-    gap: 9px;
-    padding: 12px 14px;
-  }
-
-  .noa-bank-transfer__heading p,
-  .noa-upload-card__heading p {
-    display: none;
-  }
-
-  .noa-upload-card__heading {
-    align-items: center;
-  }
+.noa-page__header > div { min-width: 0; }
+.noa-page__header h1 { margin: 0; font-size: 24px; font-weight: 650; line-height: 1.6; color: var(--chat-text); }
+.noa-page__header p { margin: 2px 0 0; color: var(--chat-muted); font-size: 13px; line-height: 1.8; }
+html[data-color-mode] .chat-shell.view-noa .noa-page__header .generate-page-back {
+  width: 40px; height: 40px; min-width: 40px; padding: 0;
+  border: 1px solid var(--chat-border); border-radius: 12px;
+  color: var(--chat-text-secondary); background: var(--chat-surface); box-shadow: none;
 }
-
-.noa-file-field[data-invalid='true'] label {
-  border-color: var(--color-danger);
+html[data-color-mode] .chat-shell.view-noa .noa-page__header .generate-page-back:hover { background: var(--chat-hover); }
+.noa-page__refresh { margin-inline-start: auto; flex-shrink: 0; }
+.noa-page .ds-button, .noa-wallet-dialog .ds-button, .noa-success-notice .ds-button {
+  min-height: 42px; border-radius: 10px; box-shadow: none; font-family: inherit;
+  font-size: 13px; font-weight: 550; letter-spacing: normal; background-image: none;
 }
-
-.noa-receipt-submit-hint {
-  margin: 0;
-  padding: 8px 10px;
-  color: var(--color-warning);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 28%, var(--color-border));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
-  font-size: var(--font-size-xs);
-  font-weight: 650;
-  line-height: 1.55;
+.noa-page .ds-button--secondary, .noa-wallet-dialog .ds-button--secondary, .noa-success-notice .ds-button--secondary {
+  background: var(--chat-surface); color: var(--chat-text-secondary); border-color: var(--chat-border);
 }
-
-.noa-receipt-form > .ds-button {
-  width: 100%;
-  min-height: 52px;
-  box-shadow: 0 10px 20px color-mix(in srgb, var(--color-primary) 24%, transparent);
+.noa-page .ds-button--secondary:hover:not(:disabled), .noa-wallet-dialog .ds-button--secondary:hover:not(:disabled) { background: var(--chat-hover); }
+.noa-page .ds-button--primary, .noa-wallet-dialog .ds-button--primary {
+  color: var(--chat-on-brand); background: var(--chat-brand); border-color: transparent;
 }
+.noa-page .ds-button--primary:hover:not(:disabled), .noa-wallet-dialog .ds-button--primary:hover:not(:disabled) { background: var(--chat-brand-hover); }
+.noa-page .ds-button:disabled, .noa-wallet-dialog .ds-button:disabled { cursor: not-allowed; opacity: .55; }
 
-.noa-submit-dialog {
-  display: grid;
-  gap: 16px;
+.noa-wallet { width: min(1120px, 100%); margin-inline: auto; display: grid; gap: 24px; min-width: 0; }
+.noa-wallet__summary { display: grid; gap: 20px; min-width: 0; }
+.noa-wallet__summary--with-free { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.noa-wallet__balance, .noa-wallet__free, .noa-receipt-form, .noa-receipts {
+  min-width: 0; border: 1px solid var(--chat-border); border-radius: 16px;
+  background: var(--chat-surface); box-shadow: var(--chat-shadow);
 }
-
-.noa-submit-dialog > p {
-  margin: 0;
-  color: var(--color-muted);
-  line-height: 1.7;
+html[data-color-mode] .noa-wallet__balance { position: relative; padding: 24px 26px 20px; color: var(--chat-text); }
+.noa-wallet__balance-heading { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--chat-text-secondary); }
+.noa-wallet__balance-heading svg { color: var(--chat-brand); }
+.noa-wallet__balance-main { margin: 14px 0 20px; min-width: 0; }
+html[data-color-mode] .noa-wallet__balance-main strong {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 9px;
+  color: var(--chat-text); font-size: clamp(30px, 3.1vw, 42px); font-weight: 600;
+  font-variant-numeric: tabular-nums; line-height: 1.45; overflow-wrap: anywhere;
 }
+html[data-color-mode] .noa-wallet__balance-main strong > span { font-size: 16px; font-weight: 400; color: var(--chat-muted); }
+.noa-wallet__exact-balance { margin: 2px 0 0; font-size: 12px; line-height: 1.8; color: var(--chat-muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.noa-wallet__balance-meta { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0; padding-top: 14px; border-top: 1px solid var(--chat-border); }
+.noa-wallet__balance-meta > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+html[data-color-mode] .noa-wallet__balance-meta dt { font-size: 12px; color: var(--chat-muted); }
+html[data-color-mode] .noa-wallet__balance-meta dd { margin: 0; font-size: 12px; font-weight: 500; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; }
+.noa-wallet__top-up { position: absolute; inset-inline-end: 22px; top: 18px; }
 
-.noa-submit-dialog dl {
-  display: grid;
-  gap: 8px;
-  margin: 0;
+.noa-wallet__free { padding: 24px; display: flex; flex-direction: column; justify-content: center; }
+.noa-wallet__free-heading { display: flex; align-items: center; gap: 8px; }
+.noa-wallet__free-heading > svg { color: var(--chat-brand); }
+.noa-wallet__free-heading h2 { font-size: 13px; font-weight: 500; margin: 0; color: var(--chat-text-secondary); }
+.noa-wallet__free-heading > span { margin-inline-start: auto; padding: 2px 9px; border-radius: 6px; font-size: 11px; line-height: 1.8; color: var(--chat-brand); background: var(--chat-brand-soft); }
+.noa-wallet__free-amount { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 16px 0 12px; }
+.noa-wallet__free-amount strong { font-size: 28px; font-weight: 550; line-height: 1.3; color: var(--chat-text); font-variant-numeric: tabular-nums; }
+.noa-wallet__free-amount > span { font-size: 12px; color: var(--chat-muted); }
+.noa-wallet__free-progress { width: 100%; height: 5px; border: 0; border-radius: 10px; overflow: hidden; background: var(--chat-sunken); accent-color: var(--chat-brand); }
+.noa-wallet__free-progress::-webkit-progress-bar { border-radius: 10px; background: var(--chat-sunken); }
+.noa-wallet__free-progress::-webkit-progress-value { border-radius: 10px; background: var(--chat-brand); }
+.noa-wallet__free-progress::-moz-progress-bar { border-radius: 10px; background: var(--chat-brand); }
+.noa-wallet__free-caption { margin: 12px 0 0; color: var(--chat-muted); font-size: 12px; line-height: 1.8; }
+.noa-wallet__free-reset { margin-top: 2px; color: var(--chat-muted); font-size: 11px; line-height: 1.8; }
+.noa-wallet__live:empty { display: none; }
+.noa-wallet__live { display: grid; gap: 10px; }
+.noa-wallet__live .ds-inline-message { margin: 0; }
+
+.noa-wallet__grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; gap: 20px; min-width: 0; }
+.noa-receipt-form { padding: 24px 26px; display: grid; gap: 24px; }
+.noa-receipt-form__header, .noa-receipts__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.noa-wallet__section-title { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.noa-wallet__section-icon { color: var(--chat-muted); display: inline-flex; flex: 0 0 auto; }
+.noa-wallet__section-title h2 { margin: 0; color: var(--chat-text); font-size: 16px; font-weight: 600; line-height: 1.7; scroll-margin-top: 24px; }
+.noa-wallet__section-title p { margin: 2px 0 0; font-size: 12px; line-height: 1.8; color: var(--chat-muted); }
+.noa-bank-transfer, .noa-upload-card { min-width: 0; border: none; background: none; padding: 0; box-shadow: none; }
+.noa-bank-transfer__heading, .noa-upload-card__heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.noa-workflow-step { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border: 1px solid var(--chat-border); border-radius: 50%; color: var(--chat-text-secondary); font-size: 12px; font-weight: 500; line-height: 1; }
+.noa-bank-transfer__heading h3, .noa-upload-card__heading h3 { margin: 0; font-size: 14px; font-weight: 550; line-height: 1.8; color: var(--chat-text); }
+.noa-bank-transfer__heading p, .noa-upload-card__heading p { margin: 2px 0 0; color: var(--chat-muted); font-size: 12px; line-height: 1.8; }
+.noa-bank-transfer__details > dl { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border: 1px solid var(--chat-border); border-radius: 12px; background: var(--chat-canvas); }
+.noa-bank-transfer__details > dl > div:last-child { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--chat-border); }
+.noa-bank-transfer__details dt { color: var(--chat-muted); font-size: 12px; }
+.noa-bank-transfer__details dd { margin: 0; color: var(--chat-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+.noa-card-number__copy { display: block; width: 100%; min-height: 76px; padding: 12px 16px; text-align: start; color: var(--chat-text); background: transparent; border: 0; border-radius: 12px 12px 0 0; cursor: pointer; font-family: inherit; }
+.noa-card-number__copy:hover { background: var(--chat-hover); }
+.noa-card-number__label { display: block; color: var(--chat-muted); font-size: 11px; margin-bottom: 5px; }
+.noa-card-number__value { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: clamp(15px, 1.8vw, 21px); font-weight: 500; letter-spacing: .035em; font-variant-numeric: tabular-nums; }
+.noa-card-number__value svg { flex-shrink: 0; color: var(--chat-muted); }
+.noa-bank-transfer__pending { margin: 0; padding: 14px; border-radius: 10px; background: var(--chat-sunken); color: var(--chat-text-secondary); font-size: 12px; line-height: 1.9; }
+.noa-file-field { position: relative; min-width: 0; }
+.noa-file-field input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+.noa-file-field label { display: flex; min-height: 144px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 20px 16px; border: 1px dashed var(--chat-border-strong); border-radius: 12px; color: var(--chat-text-secondary); background: var(--chat-canvas); cursor: pointer; text-align: center; transition: background-color 140ms ease, border-color 140ms ease; }
+.noa-file-field label > svg { color: var(--chat-muted); margin-bottom: 3px; }
+.noa-file-field label > span { max-width: 100%; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.noa-file-field label small, .noa-file-field label em { font-size: 11px; font-style: normal; color: var(--chat-muted); line-height: 1.8; }
+.noa-file-field label > img { width: 70px; height: 58px; object-fit: contain; border-radius: 5px; margin-bottom: 4px; }
+.noa-file-field label:hover, .noa-file-field[data-dragging='true'] label { background: var(--chat-brand-soft); border-color: var(--chat-brand); }
+.noa-file-field[data-invalid='true'] label { border-color: var(--color-danger); }
+.noa-file-field input:disabled + label { cursor: not-allowed; opacity: .55; }
+.noa-file-remove { display: flex; align-items: center; justify-content: flex-start; gap: 5px; padding: 8px 0; min-height: 36px; color: var(--chat-muted); background: none; border: 0; font: inherit; font-size: 11px; cursor: pointer; }
+.noa-file-remove:hover { color: var(--chat-text); }
+.noa-upload-card__actions { margin-top: 16px; display: grid; gap: 14px; }
+.noa-upload-card__feedback { font-size: 11px; line-height: 1.9; color: var(--chat-muted); }
+.noa-upload-card__feedback small { font: inherit; }
+.noa-upload-card__feedback [role='alert'] { color: var(--color-danger); }
+.noa-upload-card__review { justify-self: stretch; min-height: 44px !important; }
+.noa-receipt-submit-hint { margin: 0; font-size: 12px; line-height: 1.9; color: var(--chat-muted); }
+
+.noa-wallet__aside { min-width: 0; display: grid; gap: 22px; }
+.noa-receipts { padding: 22px; }
+.noa-receipts__header .noa-wallet__section-icon { display: none; }
+.noa-receipts__toggle { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; min-height: 36px; margin-inline-end: -6px; padding: 5px 6px; color: var(--chat-text-secondary); background: transparent; border: 0; border-radius: 7px; font-family: inherit; font-size: 11px; cursor: pointer; }
+.noa-receipts__toggle:hover { background: var(--chat-hover); }
+.noa-receipts__content { margin-top: 18px; }
+.noa-receipts__list { display: grid; }
+.noa-receipts__empty, .noa-receipts__loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-height: 180px; padding: 20px 6px; text-align: center; font-size: 12px; color: var(--chat-muted); line-height: 1.9; }
+.noa-receipts__empty > svg { color: var(--chat-muted); margin-bottom: 5px; }
+.noa-receipts__empty strong { font-size: 13px; font-weight: 500; color: var(--chat-text-secondary); }
+.noa-receipt-item { padding: 16px 0; border: 0; border-top: 1px solid var(--chat-border); border-radius: 0; background: transparent; box-shadow: none; }
+.noa-receipt-item:first-child { padding-top: 0; border-top: 0; }
+.noa-receipt-item:last-child { padding-bottom: 0; }
+.noa-receipt-item__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.noa-wallet .noa-status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; line-height: 1.8; white-space: nowrap; }
+.noa-wallet .noa-status--pending { color: #8b620c; background: #fdf2d7; }
+.noa-wallet .noa-status--approved { color: #25664b; background: #eaf5ee; }
+.noa-wallet .noa-status--rejected { color: #aa3c35; background: #fbece9; }
+html[data-color-mode='dark'] .noa-wallet .noa-status--pending { color: #e7c073; background: #3b3223; }
+html[data-color-mode='dark'] .noa-wallet .noa-status--approved { color: #94ccad; background: #26372d; }
+html[data-color-mode='dark'] .noa-wallet .noa-status--rejected { color: #edaaa0; background: #412c29; }
+.noa-receipt-item__link { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; padding: 5px 4px; border: 0; border-radius: 7px; color: var(--chat-muted); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+.noa-receipt-item__link:hover { background: var(--chat-hover); color: var(--chat-text); }
+.noa-receipt-item dl { display: grid; gap: 7px; margin: 10px 0 0; }
+.noa-receipt-item dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.noa-receipt-item dt { font-size: 11px; color: var(--chat-muted); }
+.noa-receipt-item dd { margin: 0; font-size: 12px; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.noa-receipt-item__reason { margin: 9px 0 0; padding: 8px 10px; background: var(--chat-canvas); border-radius: 7px; color: var(--chat-text-secondary); font-size: 12px; line-height: 1.9; overflow-wrap: anywhere; }
+.noa-wallet__help { padding: 0 6px; }
+.noa-wallet__help h2 { display: flex; align-items: center; gap: 7px; margin: 0 0 9px; color: var(--chat-text-secondary); font-size: 13px; font-weight: 500; }
+.noa-wallet__help p { color: var(--chat-muted); font-size: 12px; line-height: 1.95; margin: 0; }
+.noa-wallet__help > p { margin-bottom: 12px; }
+.noa-wallet__help details { border-top: 1px solid var(--chat-border); }
+.noa-wallet__help summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 0; list-style: none; color: var(--chat-text-secondary); font-size: 12px; cursor: pointer; }
+.noa-wallet__help summary::-webkit-details-marker { display: none; }
+.noa-wallet__help details[open] summary > svg { transform: rotate(180deg); }
+.noa-wallet__help details > p { padding-bottom: 14px; }
+
+html[data-color-mode] .noa-wallet-dialog { width: min(520px, calc(100vw - 24px)); padding: 22px; border: 1px solid var(--chat-border); border-radius: 16px; background: var(--chat-surface); box-shadow: var(--chat-overlay-shadow); }
+.noa-wallet-dialog .ds-dialog-header h2 { font-size: 18px; font-weight: 600; }
+.noa-submit-dialog { display: grid; gap: 18px; }
+.noa-submit-dialog > p { margin: 0; font-size: 13px; color: var(--chat-text-secondary); line-height: 1.9; }
+.noa-submit-dialog__image { display: block; max-width: 100%; max-height: 210px; margin: 0 auto; object-fit: contain; border-radius: 8px; }
+.noa-submit-dialog dl { display: grid; gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-canvas); }
+.noa-submit-dialog dl > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.noa-submit-dialog dt { font-size: 12px; color: var(--chat-muted); }
+.noa-submit-dialog dd { margin: 0; font-size: 12px; color: var(--chat-text); overflow-wrap: anywhere; text-align: end; }
+.noa-submit-dialog__actions { display: flex; gap: 10px; justify-content: flex-end; }
+.noa-receipt-preview { display: grid; place-items: center; min-height: 160px; }
+.noa-receipt-preview > img { max-width: 100%; max-height: 65dvh; object-fit: contain; border-radius: 8px; }
+.noa-receipt-preview__loading { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--chat-muted); }
+.noa-success-notice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; position: fixed; z-index: calc(var(--z-toast, 70) + 2); inset: max(16px, env(safe-area-inset-top)) auto auto 50%; width: min(480px, calc(100vw - 24px)); padding: 16px; border: 1px solid var(--chat-border); border-radius: 14px; background: var(--chat-surface); box-shadow: var(--chat-overlay-shadow); transform: translateX(-50%); }
+.noa-success-notice__icon { display: grid; place-items: center; width: 32px; height: 32px; color: var(--color-success); }
+.noa-success-notice__meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 10px; color: var(--chat-muted); }
+.noa-success-notice__content strong { font-size: 13px; font-weight: 550; }
+.noa-success-notice__content p { margin: 3px 0 0; color: var(--chat-muted); font-size: 12px; line-height: 1.8; }
+.noa-success-notice__dismiss.ds-button { width: 32px; min-width: 32px; min-height: 32px; padding: 0; color: var(--chat-muted); background: transparent; }
+.noa-success-notice__action { grid-column: 2 / -1; justify-self: start; }
+.noa-spinner { animation: noa-spin .85s linear infinite; }
+@keyframes noa-spin { to { transform: rotate(360deg); } }
+
+.noa-page :is(button, summary):focus-visible, .noa-wallet-dialog button:focus-visible,
+.noa-file-field input:focus-visible + label, .noa-wallet__section-title h2:focus {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 4px;
 }
-
-.noa-submit-dialog dl > div {
-  display: grid;
-  gap: 3px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-primary-soft) 36%, var(--color-surface));
+@media (max-width: 767px) {
+  html[data-color-mode] .noa-page { padding: 20px 18px 32px; }
+  .noa-page__header { margin-bottom: 22px; gap: 10px; padding-bottom: 18px; }
+  .noa-page__header h1 { font-size: 21px; }
+  .noa-page__header p { font-size: 11px; max-width: 210px; }
+  .noa-page__refresh.ds-button { padding-inline: 10px; font-size: 12px; }
+  .noa-wallet { gap: 18px; }
+  .noa-wallet__summary--with-free, .noa-wallet__grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  html[data-color-mode] .noa-wallet__balance, .noa-wallet__free { padding: 20px; }
+  .noa-wallet__top-up { top: 14px; inset-inline-end: 16px; }
+  .noa-wallet__balance-main { margin-top: 20px; }
+  .noa-receipt-form, .noa-receipts { padding: 20px; }
+  .noa-wallet__free-amount { margin-top: 12px; }
+  .noa-wallet__aside { gap: 20px; }
+  .noa-card-number__value { font-size: 19px; letter-spacing: .01em; }
 }
-
-.noa-submit-dialog dt {
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
+@media (max-width: 390px) {
+  html[data-color-mode] .noa-page { padding-inline: 12px; }
+  .noa-page__header { flex-wrap: wrap; }
+  .noa-page__header p { max-width: 165px; }
+  .noa-page__refresh { min-width: 38px; }
+  .noa-page__refresh.ds-button > span:last-child { display: none; }
+  .noa-wallet__top-up.ds-button { font-size: 11px; padding-inline: 9px; min-height: 36px; }
+  .noa-wallet__balance-heading { font-size: 12px; gap: 6px; }
+  .noa-wallet__balance-main { margin-top: 26px; }
+  .noa-receipt-form, .noa-receipts { padding: 16px; }
+  .noa-card-number__value { font-size: 17px; }
+  .noa-submit-dialog__actions { flex-wrap: wrap; }
 }
-
-.noa-submit-dialog dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: 800;
-}
-
-.noa-submit-dialog__actions {
-  display: grid;
-  grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr);
-  gap: 8px;
-}
-
-.noa-submit-dialog__actions .ds-button {
-  min-height: 48px;
-}
-
-.noa-spinner {
-  animation: noa-spin 800ms linear infinite;
-}
-
-.noa-receipts {
-  display: grid;
-  grid-template-rows: auto 0fr;
-  align-self: start;
-  align-content: start;
-  overflow: hidden;
-  padding: clamp(16px, 2vw, 22px);
-  transition: grid-template-rows 280ms cubic-bezier(.2, .8, .2, 1), box-shadow var(--motion-fast) var(--motion-ease-standard);
-}
-
-.noa-receipts.is-open {
-  grid-template-rows: auto 1fr;
-}
-
-.noa-receipts__header {
-  min-height: 44px;
-}
-
-.noa-receipts__toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  gap: 6px;
-  min-width: 122px;
-  min-height: 44px;
-  padding: 0 12px;
-  color: var(--color-primary);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: 800;
-  touch-action: manipulation;
-  transition: background-color var(--motion-fast) var(--motion-ease-standard), border-color var(--motion-fast) var(--motion-ease-standard), box-shadow var(--motion-fast) var(--motion-ease-standard), transform var(--motion-fast) var(--motion-ease-standard);
-}
-
-.noa-receipts__toggle:hover {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  box-shadow: 0 6px 14px color-mix(in srgb, var(--color-primary) 10%, transparent);
-}
-
-.noa-receipts__toggle:active {
-  transform: scale(.98);
-}
-
-.noa-receipts__content-shell {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.noa-receipts__content {
-  min-height: 0;
-  display: grid;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid color-mix(in srgb, var(--color-border) 84%, transparent);
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity 160ms ease-out 20ms, transform 220ms cubic-bezier(.2, .8, .2, 1), visibility 0s linear 280ms;
-  visibility: hidden;
-}
-
-.noa-receipts.is-open .noa-receipts__content {
-  opacity: 1;
-  transform: translateY(0);
-  transition: opacity 180ms ease-out 80ms, transform 280ms cubic-bezier(.2, .8, .2, 1) 40ms, visibility 0s;
-  visibility: visible;
-}
-
-.noa-receipts__loading,
-.noa-receipts__empty {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 8px;
-  min-height: 156px;
-  padding: 18px;
-  color: var(--color-muted);
-  text-align: center;
-}
-
-.noa-receipts__empty strong {
-  color: var(--color-text);
-}
-
-.noa-receipts__list {
-  min-height: 0;
-  display: grid;
-  align-content: start;
-  gap: 9px;
-  overflow: auto;
-  padding-inline-end: 3px;
-}
-
-.noa-receipt-item {
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  transition: border-color var(--motion-fast) var(--motion-ease-standard), box-shadow var(--motion-fast) var(--motion-ease-standard), transform var(--motion-fast) var(--motion-ease-standard);
-}
-
-.noa-receipt-item:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 8%, transparent);
-  transform: translateY(-1px);
-}
-
-.noa-receipt-item__header {
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.noa-receipt-item__header strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.noa-status {
-  flex: 0 0 auto;
-  padding: 3px 8px;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-xs);
-  font-weight: 800;
-}
-
-.noa-status--pending { color: var(--color-warning); background: color-mix(in srgb, var(--color-warning) 10%, transparent); }
-.noa-status--approved { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 10%, transparent); }
-.noa-status--rejected { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 10%, transparent); }
-
-.noa-receipt-item dl {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-  margin: 10px 0;
-}
-
-.noa-receipt-item dt {
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-}
-
-.noa-receipt-item dd {
-  margin: 3px 0 0;
-  overflow-wrap: anywhere;
-  font-size: var(--font-size-xs);
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-}
-
-.noa-receipt-item__reason {
-  margin: 7px 0;
-  padding: 7px 9px;
-  color: var(--color-danger);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
-  font-size: var(--font-size-sm);
-}
-
-.noa-receipt-item__link {
-  justify-content: flex-start;
-  gap: 6px;
-  min-height: 40px;
-  width: fit-content;
-  padding: 0;
-  color: var(--color-primary);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  font-weight: 800;
-  text-decoration: none;
-}
-
-.noa-receipt-preview {
-  display: grid;
-  place-items: center;
-  min-height: 220px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 14%, var(--color-border));
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-surface-2) 88%, var(--color-primary-soft));
-}
-
-.noa-receipt-preview > img {
-  display: block;
-  width: 100%;
-  max-height: min(62dvh, 560px);
-  object-fit: contain;
-}
-
-.noa-receipt-preview__loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-
-.noa-receipt-preview .ds-inline-message {
-  width: calc(100% - 24px);
-  margin: 12px;
-}
-
-@keyframes noa-spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes noa-success-notice-enter {
-  from { opacity: 0; transform: translate(-50%, -28px) scale(.98); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
-
-@media (max-width: 1023px) {
-  .noa-page {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-    grid-template-rows: auto auto;
-  }
-
-  .noa-page > .noa-wallet,
-  .noa-wallet {
-    height: auto;
-  }
-
-  .noa-wallet {
-    grid-template-rows: auto auto auto;
-  }
-
-  .noa-wallet__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .noa-receipt-form,
-  .noa-receipts {
-    min-height: auto;
-  }
-
-  /* On tablet widths the page can scroll naturally, so never compress the
-     upload step beneath the submit action. */
-  .noa-receipt-form {
-    grid-template-rows: auto auto auto auto;
-  }
-
-  .noa-receipts__list {
-    max-height: 420px;
-  }
-
-  .noa-success-notice {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .noa-success-notice__dismiss {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
-  .noa-success-notice__action {
-    grid-column: 2 / -1;
-    justify-self: start;
-  }
-}
-
-@media (max-width: 640px) {
-  .noa-page {
-    gap: 12px;
-    padding: 10px 12px 24px;
-  }
-
-  .noa-page__header {
-    min-height: 64px;
-    padding: 8px 10px 8px 14px;
-    border-radius: var(--radius-lg);
-  }
-
-  .noa-page__header h1 { font-size: 1rem; }
-  .noa-page__header .generate-page-back { width: 44px; min-width: 44px; }
-  .noa-page__refresh { min-width: 44px; padding-inline: 10px; }
-  .noa-page__refresh > span:not([aria-hidden='true']) { display: none; }
-
-  .noa-wallet { gap: 12px; }
-
-  .noa-wallet__balance {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px;
-    padding: 16px;
-  }
-
-  .noa-wallet__balance-icon {
-    width: 46px;
-    height: 46px;
-    border-radius: 14px;
-  }
-
-  .noa-wallet__balance-main strong { font-size: clamp(1.5rem, 7vw, 2rem); }
-
-  .noa-wallet__balance-meta {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .noa-wallet__balance-meta div { padding: 9px; }
-  .noa-wallet__balance-meta dd { font-size: var(--font-size-xs); }
-
-  .noa-success-notice {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: start;
-  }
-
-  .noa-success-notice__dismiss {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
-  .noa-success-notice__action {
-    grid-column: 1 / -1;
-    width: 100%;
-  }
-
-  .noa-receipt-form,
-  .noa-receipts { padding: 14px; }
-
-  .noa-receipt-form { grid-template-rows: auto auto auto auto; }
-  .noa-receipt-form__header { align-items: flex-start; }
-  .noa-receipt-form__steps { margin-top: 3px; }
-
-  .noa-bank-transfer,
-  .noa-upload-card { padding: 12px; }
-
-  .noa-upload-card__actions {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .noa-upload-card__review {
-    width: 100%;
-  }
-
-  .noa-bank-transfer__details {
-    grid-template-columns: 1fr;
-  }
-
-  .noa-bank-transfer__details dl {
-    grid-template-columns: minmax(0, 1.4fr) minmax(94px, .6fr);
-    gap: 6px;
-  }
-
-  .noa-bank-transfer__details dl > div { padding: 9px; }
-  .noa-bank-transfer__details dd { font-size: .82rem; }
-  .noa-file-field label { min-height: 82px; }
-
-  .noa-receipts__header { align-items: flex-start; }
-  .noa-receipts__toggle { min-width: 44px; padding: 0 10px; }
-  .noa-receipts__toggle span { display: none; }
-  .noa-receipt-item dl { grid-template-columns: 1fr; }
-}
-
-@media (min-width: 1024px) and (max-height: 680px) {
-  .noa-page {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-
-  .noa-page > .noa-wallet,
-  .noa-wallet { height: auto; }
-
-  .noa-wallet { grid-template-rows: auto auto auto; }
-    .noa-receipts__list { max-height: 340px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .noa-wallet *,
-  .noa-wallet *::before,
-  .noa-wallet *::after {
-    scroll-behavior: auto !important;
-    transition-duration: .01ms !important;
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-  }
+  .noa-page *, .noa-wallet-dialog *, .noa-success-notice * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

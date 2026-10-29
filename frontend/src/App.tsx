@@ -4067,11 +4067,12 @@ function ChatApp() {
                 <Icon name="chevron-left" size={24} aria-hidden="true" />
               </button>
               <div>
-                <span>مدیریت اعتبار</span>
                 <h1>کیف پول نوآ</h1>
+                <p>موجودی، سهمیه و وضعیت واریزها در یک‌جا</p>
               </div>
               <Button
                 className="noa-page__refresh"
+                aria-label="بروزرسانی کیف پول و رسیدها"
                 type="button"
                 variant="secondary"
                 size="sm"

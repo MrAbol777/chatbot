@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../components/Icon';
 import { Button, Dialog, InlineMessage } from '../design-system/components';
-import { formatDecimalFa, formatTomanFa, normalizePositiveDecimal } from './decimal';
+import { formatDecimalFa, formatTomanFa, formatWalletBalanceCompactFa, formatWalletBalanceExactFa, normalizePositiveDecimal } from './decimal';
 import { createIdempotencyKey, fetchNoaReceiptImage, listNoaReceipts, submitNoaReceipt } from './noa.service';
 import type { NoaReceipt, NoaWallet } from './noa.types';
 import './NoaWalletPanel.css';
@@ -52,6 +52,8 @@ function formatCardNumber(cardNumber: string): string {
 function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, refreshVersion = 0 }: Props) {
   const receiptId = useId();
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState('');
+  const [dragging, setDragging] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [receipts, setReceipts] = useState<NoaReceipt[]>([]);
   const [receiptsLoading, setReceiptsLoading] = useState(true);
@@ -66,7 +68,27 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
-  const receiptsContentRef = useRef<HTMLDivElement>(null);
+  const receiptsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const topUpRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!receiptFile || validateFile(receiptFile) || typeof URL.createObjectURL !== 'function') {
+      setReceiptPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(receiptFile);
+    setReceiptPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [receiptFile]);
+
+  const selectReceipt = (file: File | null) => {
+    setReceiptFile(file);
+    setErrors({ receipt: file ? validateFile(file) : undefined });
+    setFeedback(null);
+    // File state owns the selection, so a picker/drop change can reselect the same file.
+    const input = document.getElementById(receiptId) as HTMLInputElement | null;
+    if (input) input.value = '';
+  };
 
   const refreshReceipts = async () => {
     setReceiptsLoading(true);
@@ -93,11 +115,6 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
     const timeoutId = window.setTimeout(() => setFeedback(null), 6500);
     return () => window.clearTimeout(timeoutId);
   }, [feedback?.kind]);
-
-  useEffect(() => {
-    const content = receiptsContentRef.current as (HTMLDivElement & { inert?: boolean }) | null;
-    if (content) content.inert = !receiptsOpen;
-  }, [receiptsOpen]);
 
   useEffect(() => {
     if (!previewReceipt) return;
@@ -197,20 +214,32 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
     }
   };
 
-  const bankTransferUnavailable = !walletLoading && wallet?.bankTransferAccount === null;
+  const bankTransferUnavailable = !walletLoading && !wallet?.bankTransferAccount;
   const hasReservedBalance = wallet
     ? normalizePositiveDecimal(wallet.reservedBalance) !== null
     : false;
+  const exactBalance = formatWalletBalanceExactFa(wallet?.availableBalance);
+  const displayBalance = wallet && Math.abs(Number(wallet.availableBalance)) >= 1_000_000
+    ? formatWalletBalanceCompactFa(wallet.availableBalance) : exactBalance;
+  const dailyFree = wallet?.dailyFree?.enabled ? wallet.dailyFree : null;
+  const freeRemaining = dailyFree?.globalCapReached ? 0 : Number(dailyFree?.remainingNoa || 0);
+  const freeTotal = Number(dailyFree?.dailyNoa || 0);
+  const freeRatio = freeTotal > 0 ? Math.max(0, Math.min(1, freeRemaining / freeTotal)) : 0;
+  const pendingCount = receipts.filter((receipt) => receipt.status === 'pending').length;
+  const visibleReceipts = receiptsOpen ? receipts : receipts.slice(0, 3);
+  const scrollToTopUp = () => {
+    topUpRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    topUpRef.current?.focus({ preventScroll: true });
+  };
 
   return (
     <section className="noa-wallet" aria-label="مدیریت اعتبار نوآ">
-      <div className="noa-wallet__balance" aria-busy={walletLoading}>
-        <span className="noa-wallet__balance-icon" aria-hidden="true">
-          <Icon name="credit-card" size={26} />
-        </span>
+      <div className={`noa-wallet__summary${dailyFree ? ' noa-wallet__summary--with-free' : ''}`}>
+      <section className="noa-wallet__balance" aria-label="موجودی کیف پول" aria-busy={walletLoading}>
+        <div className="noa-wallet__balance-heading"><Icon name="wallet" size={20} aria-hidden="true" /><span>موجودی قابل استفاده</span></div>
         <div className="noa-wallet__balance-main">
-          <span>موجودی قابل استفاده شما</span>
-          <strong>{walletLoading && !wallet ? 'در حال دریافت…' : `${formatDecimalFa(wallet?.availableBalance)} نوآ`}</strong>
+          <strong><bdi>{walletLoading && !wallet ? 'در حال دریافت…' : displayBalance}</bdi><span>نوآ</span></strong>
+          {displayBalance !== exactBalance ? <p className="noa-wallet__exact-balance">موجودی دقیق: <bdi>{exactBalance}</bdi> نوآ</p> : null}
         </div>
         {wallet ? (
           <dl className={`noa-wallet__balance-meta${hasReservedBalance ? '' : ' noa-wallet__balance-meta--single'}`}>
@@ -221,18 +250,22 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
             {hasReservedBalance ? (
               <div>
                 <dt>اعتبار رزروشده</dt>
-                <dd>{formatDecimalFa(wallet.reservedBalance)} نوآ</dd>
+                <dd>{formatWalletBalanceExactFa(wallet.reservedBalance)} نوآ</dd>
               </div>
             ) : null}
           </dl>
         ) : null}
-        {wallet?.dailyFree?.enabled ? (
-          <p className="noa-wallet__daily-free" aria-live="polite">
-            {wallet.dailyFree.globalCapReached
-              ? 'سهمیه رایگان امروز برای همه کاربران تمام شده است؛ فردا دوباره فعال می‌شود.'
-              : `سهمیه رایگان امروز: ${formatDecimalFa(wallet.dailyFree.remainingNoa)} از ${formatDecimalFa(wallet.dailyFree.dailyNoa)} نوآ باقی مانده است (برای گفتگو و تحلیل تصویر).`}
-          </p>
-        ) : null}
+        <Button className="noa-wallet__top-up" type="button" variant="secondary" startIcon={<Icon name="plus" size={18} aria-hidden="true" />} onClick={scrollToTopUp}>افزایش موجودی</Button>
+      </section>
+      {dailyFree ? (
+        <section className="noa-wallet__free" aria-labelledby={`${receiptId}-free-title`}>
+          <div className="noa-wallet__free-heading"><Icon name="sparkles" size={20} aria-hidden="true" /><h2 id={`${receiptId}-free-title`}>سهمیه رایگان امروز</h2><span>روزانه</span></div>
+          <p className="noa-wallet__free-amount"><strong>{formatDecimalFa(String(freeRemaining))}</strong><span>از {formatDecimalFa(dailyFree.dailyNoa)} نوآ باقی مانده</span></p>
+          <progress className="noa-wallet__free-progress" max={1} value={freeRatio} aria-label="سهمیه رایگان باقی‌مانده" aria-valuetext={`${formatDecimalFa(String(freeRemaining))} از ${formatDecimalFa(dailyFree.dailyNoa)} نوآ`} />
+          <p className="noa-wallet__free-caption">{dailyFree.globalCapReached ? 'سهمیه رایگان امروز برای همه کاربران تمام شده است.' : 'برای گفتگو و تحلیل تصویر؛ جدا از موجودی کیف پول.'}</p>
+          {dailyFree.resetsAt ? <span className="noa-wallet__free-reset">نوبت بعد: {formatDate(dailyFree.resetsAt)}</span> : null}
+        </section>
+      ) : null}
       </div>
 
       {feedback?.kind === 'success' && typeof document !== 'undefined' ? createPortal(
@@ -261,6 +294,8 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
             onClick={() => {
               setReceiptsOpen(true);
               setFeedback(null);
+              receiptsHeadingRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+              receiptsHeadingRef.current?.focus({ preventScroll: true });
             }}
           >
             مشاهده وضعیت رسید
@@ -280,19 +315,18 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
             <div className="noa-wallet__section-title">
               <span className="noa-wallet__section-icon" aria-hidden="true"><Icon name="upload" size={20} /></span>
               <div>
-                <h2>افزایش موجودی نوآ</h2>
-                <p>دو گام کوتاه تا ثبت درخواست واریز</p>
+                <h2 ref={topUpRef} tabIndex={-1}>افزایش موجودی نوآ</h2>
+                <p>واریز بانکی و ثبت رسید، در دو مرحله</p>
               </div>
             </div>
-            <span className="noa-receipt-form__steps" aria-label="فرآیند دو مرحله‌ای">۲ گام</span>
           </header>
 
           <section className="noa-bank-transfer" aria-labelledby="noa-bank-transfer-title">
             <div className="noa-bank-transfer__heading">
               <span className="noa-workflow-step" aria-hidden="true">۱</span>
               <div>
-                <h4 id="noa-bank-transfer-title">کارت مقصد واریز</h4>
-                <p>به این کارت واریز کنید؛ هر نوآ با نرخ نمایش‌داده‌شده در بالا محاسبه می‌شود.</p>
+                <h3 id="noa-bank-transfer-title">واریز به کارت مقصد</h3>
+                <p>مبلغ دلخواه را به کارت زیر واریز کنید.</p>
               </div>
             </div>
             {wallet?.bankTransferAccount ? (
@@ -320,7 +354,7 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
                   </dl>
                 </div>
             ) : (
-              <p className="noa-bank-transfer__pending" role="status">اطلاعات کارت واریز هنوز توسط مدیریت ثبت نشده است.</p>
+              <p className="noa-bank-transfer__pending" role="status">{walletLoading ? 'در حال دریافت اطلاعات کارت مقصد…' : 'اطلاعات کارت واریز در دسترس نیست. پیش از واریز، دوباره تلاش کنید.'}</p>
             )}
           </section>
 
@@ -328,7 +362,7 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
             <div className="noa-upload-card__heading">
                 <span className="noa-workflow-step" aria-hidden="true">۲</span>
                 <div>
-                  <h3 id={`${receiptId}-upload-title`}>بارگذاری رسید واریز</h3>
+                  <h3 id={`${receiptId}-upload-title`}>تصویر رسید را بفرستید</h3>
                   <p>
                     {receiptFile
                       ? 'رسید انتخاب شد؛ پیش از ثبت نهایی، جزئیات آن را بررسی کنید.'
@@ -336,27 +370,28 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
                   </p>
                 </div>
             </div>
-            <div className="noa-file-field" data-invalid={Boolean(errors.receipt)}>
+            <div className="noa-file-field" data-invalid={Boolean(errors.receipt)} data-dragging={dragging}
+              onDragOver={(event) => { event.preventDefault(); if (!submitting) setDragging(true); }}
+              onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
+              onDrop={(event) => { event.preventDefault(); setDragging(false); if (!submitting) selectReceipt(event.dataTransfer.files[0] || null); }}>
               <input
                 id={receiptId}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 aria-label="انتخاب تصویر رسید"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] || null;
-                  setReceiptFile(file);
-                  setErrors((current) => ({ ...current, receipt: validateFile(file) }));
-                }}
+                onChange={(event) => selectReceipt(event.target.files?.[0] || null)}
                 aria-invalid={Boolean(errors.receipt)}
                 aria-describedby={`${receiptId}-${errors.receipt ? 'error' : 'help'}`}
                 disabled={submitting}
               />
               <label htmlFor={receiptId}>
-                <Icon name="attach-image" size={22} aria-hidden="true" />
+                {receiptPreviewUrl ? <img src={receiptPreviewUrl} alt="پیش‌نمایش رسید انتخاب‌شده" /> : <Icon name="upload" size={24} aria-hidden="true" />}
                 <span>{receiptFile ? receiptFile.name : 'انتخاب تصویر رسید'}</span>
                 <small>JPEG، PNG یا WebP · حداکثر ۵ مگابایت</small>
+                <em>{receiptFile ? 'برای تغییر تصویر بزنید' : 'یا تصویر را اینجا رها کنید'}</em>
               </label>
             </div>
+            {receiptFile ? <button className="noa-file-remove" type="button" disabled={submitting} onClick={() => selectReceipt(null)}><Icon name="x-close" size={15} aria-hidden="true" />حذف تصویر انتخاب‌شده</button> : null}
             <div className="noa-upload-card__actions">
               <div className="noa-upload-card__feedback">
                 {errors.receipt ? (
@@ -382,15 +417,16 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
 
           {bankTransferUnavailable ? (
             <p className="noa-receipt-submit-hint" id={`${receiptId}-bank-transfer-hint`} role="status">
-              برای ثبت رسید، ابتدا باید اطلاعات کارت مقصد توسط مدیریت فعال شود.
+              پس از دریافت اطلاعات کارت مقصد، می‌توانید رسید را ثبت کنید.
             </p>
           ) : null}
 
         </form>
 
-          <Dialog open={reviewOpen} title="تأیید ثبت رسید" onClose={() => setReviewOpen(false)} showFooter={false}>
+          <Dialog open={reviewOpen} title="تأیید ثبت رسید" panelClassName="noa-wallet-dialog" onClose={() => setReviewOpen(false)} showFooter={false}>
           <div className="noa-submit-dialog">
             <p>رسید شما برای بررسی مالی آماده است. پس از تأیید، اعتبار نوآ به کیف پول اضافه می‌شود.</p>
+            {receiptPreviewUrl ? <img className="noa-submit-dialog__image" src={receiptPreviewUrl} alt="تصویر رسید پیش از ثبت نهایی" /> : null}
             <dl>
               <div><dt>فایل انتخاب‌شده</dt><dd>{receiptFile?.name || '—'}</dd></div>
               <div><dt>نرخ فعلی</dt><dd>{wallet ? `هر نوآ ${formatTomanFa(wallet.exchangeRate.tomanPerNoa)}` : '—'}</dd></div>
@@ -410,7 +446,7 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
           </div>
           </Dialog>
 
-          <Dialog open={Boolean(previewReceipt)} title="تصویر رسید واریز" onClose={closeReceiptPreview} showFooter={false}>
+          <Dialog open={Boolean(previewReceipt)} title="تصویر رسید واریز" panelClassName="noa-wallet-dialog" onClose={closeReceiptPreview} showFooter={false}>
             <div className="noa-receipt-preview">
               {previewImageLoading ? (
                 <div className="noa-receipt-preview__loading" role="status">
@@ -430,38 +466,37 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
             </div>
           </Dialog>
 
-        <section className={`noa-receipts ${receiptsOpen ? 'is-open' : ''}`} aria-labelledby="noa-receipts-title" aria-busy={receiptsLoading}>
+        <aside className="noa-wallet__aside">
+        <section className="noa-receipts" aria-labelledby="noa-receipts-title" aria-busy={receiptsLoading}>
           <div className="noa-receipts__header">
             <div className="noa-wallet__section-title">
               <span className="noa-wallet__section-icon" aria-hidden="true"><Icon name="book" size={20} /></span>
               <div>
-                <h3 id="noa-receipts-title">پیگیری رسیدها</h3>
-                <p>{receiptsLoading ? 'در حال دریافت وضعیت رسیدها…' : receipts.length ? `${formatDecimalFa(String(receipts.length))} رسید ثبت‌شده دارید` : 'هنوز رسیدی ثبت نشده است'}</p>
+                <h2 id="noa-receipts-title" ref={receiptsHeadingRef} tabIndex={-1}>رسیدهای اخیر</h2>
+                <p>{receiptsLoading ? 'در حال دریافت وضعیت رسیدها…' : pendingCount ? `${formatDecimalFa(String(pendingCount))} رسید در انتظار بررسی` : 'وضعیت واریزها را اینجا پیگیری کنید'}</p>
               </div>
             </div>
-            <button
+            {receipts.length > 3 ? <button
               className="noa-receipts__toggle"
               type="button"
               onClick={() => setReceiptsOpen((current) => !current)}
               aria-expanded={receiptsOpen}
               aria-controls="noa-receipts-content"
             >
-              <span>{receiptsOpen ? 'بستن پیگیری' : 'مشاهده رسیدها'}</span>
-              <Icon name={receiptsOpen ? 'chevron-right' : 'chevron-left'} size={18} aria-hidden="true" />
-            </button>
+              <span>{receiptsOpen ? 'نمایش کمتر' : 'مشاهده همه'}</span>
+              <Icon name={receiptsOpen ? 'chevron-up' : 'chevron-down'} size={18} aria-hidden="true" />
+            </button> : null}
           </div>
 
           <div className="noa-receipts__content-shell">
             <div
               id="noa-receipts-content"
               className="noa-receipts__content"
-              ref={receiptsContentRef}
-              aria-hidden={!receiptsOpen}
             >
               {receiptsError ? <InlineMessage text={receiptsError} variant="error" /> : null}
               {receiptsLoading ? (
                 <div className="noa-receipts__loading" role="status">در حال دریافت رسیدها…</div>
-              ) : receipts.length === 0 ? (
+              ) : receipts.length === 0 ? receiptsError ? null : (
                 <div className="noa-receipts__empty">
                   <Icon name="credit-card" size={28} aria-hidden="true" />
                   <strong>هنوز رسیدی ثبت نشده است</strong>
@@ -469,26 +504,17 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
                 </div>
               ) : (
                 <div className="noa-receipts__list">
-                  {receipts.map((receipt) => (
+                  {visibleReceipts.map((receipt) => (
                     <article className="noa-receipt-item" key={receipt.receiptId}>
                       <div className="noa-receipt-item__header">
-                        <strong>رسید واریز بانکی</strong>
-                        <span className={`noa-status noa-status--${receipt.status}`}>{statusLabels[receipt.status]}</span>
+                        <span className={`noa-status noa-status--${receipt.status}`}><Icon name={receipt.status === 'pending' ? 'clock' : receipt.status === 'approved' ? 'check-circle' : 'alert-triangle'} size={14} aria-hidden="true" />{statusLabels[receipt.status]}</span>
+                        <button className="noa-receipt-item__link" type="button" onClick={() => openReceiptPreview(receipt)} aria-label={`مشاهده تصویر رسید${receipt.submittedAt ? ` ثبت‌شده در ${formatDate(receipt.submittedAt)}` : ''}`}><Icon name="attach-image" size={17} aria-hidden="true" /><span>تصویر رسید</span></button>
                       </div>
                       <dl>
-                        <div><dt>مبلغ تأییدشده</dt><dd>{formatTomanFa(receipt.verifiedToman)}</dd></div>
-                        <div><dt>اعتبار</dt><dd>{formatDecimalFa(receipt.approvedNoa || receipt.calculatedNoa)} نوآ</dd></div>
+                        {receipt.status === 'approved' ? <><div><dt>مبلغ تأییدشده</dt><dd>{formatTomanFa(receipt.verifiedToman)}</dd></div><div><dt>اعتبار افزوده‌شده</dt><dd>{formatWalletBalanceExactFa(receipt.approvedNoa || receipt.calculatedNoa)} نوآ</dd></div></> : null}
                         <div><dt>زمان ثبت</dt><dd>{formatDate(receipt.submittedAt)}</dd></div>
                       </dl>
                       {receipt.reviewReason ? <p className="noa-receipt-item__reason">{receipt.reviewReason}</p> : null}
-                      <button
-                        className="noa-receipt-item__link"
-                        type="button"
-                        onClick={() => openReceiptPreview(receipt)}
-                      >
-                        مشاهده تصویر رسید
-                        <Icon name="attach-image" size={16} aria-hidden="true" />
-                      </button>
                     </article>
                   ))}
                 </div>
@@ -496,6 +522,13 @@ function NoaWalletPanel({ wallet, walletLoading, walletError, onRefreshWallet, r
             </div>
           </div>
         </section>
+        <section className="noa-wallet__help" aria-labelledby={`${receiptId}-help-title`}>
+          <h2 id={`${receiptId}-help-title`}><Icon name="info-circle" size={18} aria-hidden="true" />درباره افزایش اعتبار</h2>
+          <p>واریز بانکی پس از بررسی رسید تأیید می‌شود؛ ارسال رسید به‌تنهایی موجودی را افزایش نمی‌دهد.</p>
+          <details><summary>نوآ چطور محاسبه می‌شود؟<Icon name="chevron-down" size={15} aria-hidden="true" /></summary><p>مبلغ تأییدشدهٔ واریز با نرخ تبدیل زمان ثبت رسید به نوآ تبدیل می‌شود. نرخ فعلی بالای همین صفحه نمایش داده شده است.</p></details>
+          <details><summary>اگر رسید تأیید نشد چه کنم؟<Icon name="chevron-down" size={15} aria-hidden="true" /></summary><p>دلیل بررسی را در بخش رسیدهای اخیر ببینید. اطلاعات و تصویر رسید را بررسی و در صورت نیاز رسید درست را ثبت کنید.</p></details>
+        </section>
+        </aside>
       </div>
     </section>
   );

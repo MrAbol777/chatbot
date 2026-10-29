@@ -90,8 +90,7 @@ h1, h2, h3 { text-wrap: balance; }
 .story-maker__header,
 .character-maker__header,
 .studio-header,
-.video-generation-page__header,
-.noa-page__header {
+.video-generation-page__header {
   min-height: 60px !important;
   height: auto !important;
   border-radius: 16px !important;
@@ -201,10 +200,6 @@ h1, h2, h3 { text-wrap: balance; }
 .video-settings-card { box-shadow: none !important; }
 
 /* Supporting product pages: prioritize the job over decorative summary blocks. */
-.noa-page { gap: 12px !important; }
-.noa-wallet { gap: 12px !important; }
-.noa-wallet__balance { min-height: 104px !important; padding: 18px 20px !important; box-shadow: var(--shadow-md) !important; }
-.noa-wallet__balance-main strong { font-size: clamp(1.5rem, 2.5vw, 2.2rem) !important; }
 .profile-page-header,
 .support-page__header { min-height: 60px !important; }
 .profile-page-header h1,
@@ -242,7 +237,6 @@ h1, h2, h3 { text-wrap: balance; }
   .story-maker__idea-form { padding: 16px !important; }
   .character-maker__hero { padding: 22px 18px !important; }
   .studio-tool-card { padding: 18px !important; }
-  .noa-page { height: auto !important; min-height: 100dvh; overflow: visible !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
