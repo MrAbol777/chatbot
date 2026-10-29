@@ -66,7 +66,7 @@ const OTP_LENGTH = 5;
 /** The last age chip stands for "this age or older". */
 const AGE_OPTIONS_MAX = 14;
 
-const PHONE_STEP_SUBTITLE = 'شماره موبایل‌تان را وارد کنید. اگر حساب داشته باشید وارد می‌شوید، وگرنه حساب تازه‌ای ساخته می‌شود.';
+const PHONE_STEP_SUBTITLE = 'اگر حساب نداشته باشید، همین‌جا ساخته می‌شود.';
 
 const toPersianDigits = (value: number | string) => String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
 
