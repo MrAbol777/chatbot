@@ -174,7 +174,8 @@ describe('NoaWalletPanel', () => {
     expect(screen.getByText('اعتبار رزروشده')).toBeInTheDocument();
   });
 
-  it('shows the remaining daily free allowance only while the free tier is enabled', () => {
+  it('shows the remaining daily free allowance and lets mobile users reveal its reset details', async () => {
+    const user = userEvent.setup();
     vi.mocked(fetch).mockResolvedValue(json({ items: [] }));
     const props = {
       walletLoading: false,
@@ -187,7 +188,7 @@ describe('NoaWalletPanel', () => {
       usedNoa: '0.240000',
       remainingNoa: '0.360000',
       globalCapReached: false,
-      resetsAt: null
+      resetsAt: '2026-10-30T00:00:00Z'
     };
     const { rerender } = render(<NoaWalletPanel {...props} wallet={wallet} />);
     expect(screen.queryByText(/سهمیه رایگان امروز/)).not.toBeInTheDocument();
@@ -197,11 +198,17 @@ describe('NoaWalletPanel', () => {
     const progress = screen.getByRole('progressbar', { name: 'سهمیه رایگان باقی‌مانده' }) as HTMLProgressElement;
     expect(progress.value).toBeCloseTo(0.6);
     expect(progress).toHaveAttribute('aria-valuetext', '۰٫۳۶ از ۰٫۶ نوآ');
+    const detailsToggle = screen.getByText('جزئیات سهمیه و زمان تمدید');
+    const details = detailsToggle.closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+    await user.click(detailsToggle);
+    expect(details).toHaveAttribute('open');
+    expect(within(details).getByText(/نوبت بعد:/)).toBeVisible();
 
     rerender(
       <NoaWalletPanel {...props} wallet={{ ...wallet, dailyFree: { ...dailyFree, globalCapReached: true, remainingNoa: '0.000000' } }} />
     );
-    expect(screen.getByText(/برای همه کاربران تمام شده/)).toBeInTheDocument();
+    expect(screen.getByText('سهمیه امروز تمام شده است')).toBeInTheDocument();
     expect(progress.value).toBe(0);
 
     rerender(<NoaWalletPanel {...props} wallet={{ ...wallet, dailyFree: { ...dailyFree, enabled: false } }} />);
@@ -261,6 +268,25 @@ describe('NoaWalletPanel', () => {
     await user.click(reviewButton);
     expect(screen.getByRole('dialog', { name: 'تأیید ثبت رسید' })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    const enlarge = screen.getByRole('button', { name: 'بزرگ‌نمایی رسید' });
+    await user.click(enlarge);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'تصویر رسید انتخاب‌شده' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'تصویر بزرگ رسید انتخاب‌شده' })).toHaveAttribute('src', 'blob:receipt-preview-1');
+    expect(screen.queryByRole('button', { name: 'ثبت رسید برای بررسی' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'نمایش اندازه اصلی' }));
+    expect(screen.getByRole('button', { name: 'جا دادن تصویر در قاب' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'جا دادن تصویر در قاب' }));
+    expect(screen.getByRole('button', { name: 'نمایش اندازه اصلی' })).toHaveAttribute('aria-pressed', 'false');
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'تأیید ثبت رسید' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'بزرگ‌نمایی رسید' })).toHaveFocus();
+    expect(within(screen.getByRole('dialog', { name: 'تأیید ثبت رسید' })).getByText('receipt.png')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(reviewButton).toHaveFocus();
+    await user.click(reviewButton);
     await user.click(screen.getByRole('button', { name: 'ثبت رسید برای بررسی' }));
 
     await waitFor(() => expect(screen.getByRole('status', { name: 'ثبت موفق رسید' })).toBeInTheDocument());

@@ -52,7 +52,7 @@ html[data-color-mode] .chat-shell.view-noa .noa-page__header .generate-page-back
 .noa-page__refresh { margin-inline-start: auto; flex-shrink: 0; }
 .noa-page .ds-button, .noa-wallet-dialog .ds-button, .noa-success-notice .ds-button {
   min-height: 42px; border-radius: 10px; box-shadow: none; font-family: inherit;
-  font-size: 13px; font-weight: 550; letter-spacing: normal; background-image: none;
+  font-size: var(--font-size-sm); font-weight: 550; letter-spacing: normal; background-image: none;
 }
 .noa-page .ds-button--secondary, .noa-wallet-dialog .ds-button--secondary, .noa-success-notice .ds-button--secondary {
   background: var(--chat-surface); color: var(--chat-text-secondary); border-color: var(--chat-border);
@@ -74,6 +74,7 @@ html[data-color-mode] .chat-shell.view-noa .noa-page__header .generate-page-back
 html[data-color-mode] .noa-wallet__balance { position: relative; padding: 24px 26px 20px; color: var(--chat-text); }
 .noa-wallet__balance-heading { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--chat-text-secondary); }
 .noa-wallet__balance-heading svg { color: var(--chat-brand); }
+.noa-wallet__balance-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .noa-wallet__balance-main { margin: 14px 0 20px; min-width: 0; }
 html[data-color-mode] .noa-wallet__balance-main strong {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 9px;
@@ -81,27 +82,28 @@ html[data-color-mode] .noa-wallet__balance-main strong {
   font-variant-numeric: tabular-nums; line-height: 1.45; overflow-wrap: anywhere;
 }
 html[data-color-mode] .noa-wallet__balance-main strong > span { font-size: 16px; font-weight: 400; color: var(--chat-muted); }
-.noa-wallet__exact-balance { margin: 2px 0 0; font-size: 12px; line-height: 1.8; color: var(--chat-muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.noa-wallet__exact-balance { margin: 2px 0 0; font-size: 13px; line-height: 1.8; color: var(--chat-muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .noa-wallet__balance-meta { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0; padding-top: 14px; border-top: 1px solid var(--chat-border); }
 .noa-wallet__balance-meta > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 html[data-color-mode] .noa-wallet__balance-meta dt { font-size: 12px; color: var(--chat-muted); }
-html[data-color-mode] .noa-wallet__balance-meta dd { margin: 0; font-size: 12px; font-weight: 500; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; }
-.noa-wallet__top-up { position: absolute; inset-inline-end: 22px; top: 18px; }
+html[data-color-mode] .noa-wallet__balance-meta dd { margin: 0; font-size: 13px; font-weight: 500; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; }
+.noa-wallet__top-up { flex-shrink: 0; }
 
 .noa-wallet__free { padding: 24px; display: flex; flex-direction: column; justify-content: center; }
 .noa-wallet__free-heading { display: flex; align-items: center; gap: 8px; }
 .noa-wallet__free-heading > svg { color: var(--chat-brand); }
-.noa-wallet__free-heading h2 { font-size: 13px; font-weight: 500; margin: 0; color: var(--chat-text-secondary); }
-.noa-wallet__free-heading > span { margin-inline-start: auto; padding: 2px 9px; border-radius: 6px; font-size: 11px; line-height: 1.8; color: var(--chat-brand); background: var(--chat-brand-soft); }
+.noa-wallet__free-heading h2 { font-size: var(--font-size-sm); font-weight: 500; margin: 0; color: var(--chat-text-secondary); }
+.noa-wallet__free-heading > span { margin-inline-start: auto; padding: 2px 9px; border-radius: 6px; font-size: var(--font-size-xs); line-height: 1.8; color: var(--chat-brand); background: var(--chat-brand-soft); }
 .noa-wallet__free-amount { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 16px 0 12px; }
 .noa-wallet__free-amount strong { font-size: 28px; font-weight: 550; line-height: 1.3; color: var(--chat-text); font-variant-numeric: tabular-nums; }
-.noa-wallet__free-amount > span { font-size: 12px; color: var(--chat-muted); }
+.noa-wallet__free-amount > span { font-size: 13px; color: var(--chat-muted); }
 .noa-wallet__free-progress { width: 100%; height: 5px; border: 0; border-radius: 10px; overflow: hidden; background: var(--chat-sunken); accent-color: var(--chat-brand); }
 .noa-wallet__free-progress::-webkit-progress-bar { border-radius: 10px; background: var(--chat-sunken); }
 .noa-wallet__free-progress::-webkit-progress-value { border-radius: 10px; background: var(--chat-brand); }
 .noa-wallet__free-progress::-moz-progress-bar { border-radius: 10px; background: var(--chat-brand); }
-.noa-wallet__free-caption { margin: 12px 0 0; color: var(--chat-muted); font-size: 12px; line-height: 1.8; }
-.noa-wallet__free-reset { margin-top: 2px; color: var(--chat-muted); font-size: 11px; line-height: 1.8; }
+.noa-wallet__free-caption { margin: 12px 0 0; color: var(--chat-muted); font-size: 13px; line-height: 1.8; }
+.noa-wallet__free-reset { margin-top: 2px; color: var(--chat-muted); font-size: var(--font-size-xs); line-height: 1.8; }
+.noa-wallet__free-details { display: none; }
 .noa-wallet__live:empty { display: none; }
 .noa-wallet__live { display: grid; gap: 10px; }
 .noa-wallet__live .ds-inline-message { margin: 0; }
@@ -111,20 +113,20 @@ html[data-color-mode] .noa-wallet__balance-meta dd { margin: 0; font-size: 12px;
 .noa-receipt-form__header, .noa-receipts__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .noa-wallet__section-title { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .noa-wallet__section-icon { color: var(--chat-muted); display: inline-flex; flex: 0 0 auto; }
-.noa-wallet__section-title h2 { margin: 0; color: var(--chat-text); font-size: 16px; font-weight: 600; line-height: 1.7; scroll-margin-top: 24px; }
-.noa-wallet__section-title p { margin: 2px 0 0; font-size: 12px; line-height: 1.8; color: var(--chat-muted); }
+.noa-wallet__section-title h2 { margin: 0; color: var(--chat-text); font-size: var(--font-size-lg); font-weight: 600; line-height: 1.7; scroll-margin-top: 24px; }
+.noa-wallet__section-title p { margin: 2px 0 0; font-size: var(--font-size-sm); line-height: 1.8; color: var(--chat-muted); text-wrap: pretty; }
 .noa-bank-transfer, .noa-upload-card { min-width: 0; border: none; background: none; padding: 0; box-shadow: none; }
 .noa-bank-transfer__heading, .noa-upload-card__heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
 .noa-workflow-step { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border: 1px solid var(--chat-border); border-radius: 50%; color: var(--chat-text-secondary); font-size: 12px; font-weight: 500; line-height: 1; }
-.noa-bank-transfer__heading h3, .noa-upload-card__heading h3 { margin: 0; font-size: 14px; font-weight: 550; line-height: 1.8; color: var(--chat-text); }
-.noa-bank-transfer__heading p, .noa-upload-card__heading p { margin: 2px 0 0; color: var(--chat-muted); font-size: 12px; line-height: 1.8; }
+.noa-bank-transfer__heading h3, .noa-upload-card__heading h3 { margin: 0; font-size: var(--font-size-md); font-weight: 550; line-height: 1.8; color: var(--chat-text); }
+.noa-bank-transfer__heading p, .noa-upload-card__heading p { margin: 2px 0 0; color: var(--chat-muted); font-size: var(--font-size-sm); line-height: 1.8; text-wrap: pretty; }
 .noa-bank-transfer__details > dl { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border: 1px solid var(--chat-border); border-radius: 12px; background: var(--chat-canvas); }
 .noa-bank-transfer__details > dl > div:last-child { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--chat-border); }
 .noa-bank-transfer__details dt { color: var(--chat-muted); font-size: 12px; }
 .noa-bank-transfer__details dd { margin: 0; color: var(--chat-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
 .noa-card-number__copy { display: block; width: 100%; min-height: 76px; padding: 12px 16px; text-align: start; color: var(--chat-text); background: transparent; border: 0; border-radius: 12px 12px 0 0; cursor: pointer; font-family: inherit; }
 .noa-card-number__copy:hover { background: var(--chat-hover); }
-.noa-card-number__label { display: block; color: var(--chat-muted); font-size: 11px; margin-bottom: 5px; }
+.noa-card-number__label { display: block; color: var(--chat-muted); font-size: var(--font-size-xs); margin-bottom: 5px; }
 .noa-card-number__value { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: clamp(15px, 1.8vw, 21px); font-weight: 500; letter-spacing: .035em; font-variant-numeric: tabular-nums; }
 .noa-card-number__value svg { flex-shrink: 0; color: var(--chat-muted); }
 .noa-bank-transfer__pending { margin: 0; padding: 14px; border-radius: 10px; background: var(--chat-sunken); color: var(--chat-text-secondary); font-size: 12px; line-height: 1.9; }
@@ -132,16 +134,16 @@ html[data-color-mode] .noa-wallet__balance-meta dd { margin: 0; font-size: 12px;
 .noa-file-field input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
 .noa-file-field label { display: flex; min-height: 144px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 20px 16px; border: 1px dashed var(--chat-border-strong); border-radius: 12px; color: var(--chat-text-secondary); background: var(--chat-canvas); cursor: pointer; text-align: center; transition: background-color 140ms ease, border-color 140ms ease; }
 .noa-file-field label > svg { color: var(--chat-muted); margin-bottom: 3px; }
-.noa-file-field label > span { max-width: 100%; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
-.noa-file-field label small, .noa-file-field label em { font-size: 11px; font-style: normal; color: var(--chat-muted); line-height: 1.8; }
+.noa-file-field label > span { max-width: 100%; font-size: var(--font-size-sm); font-weight: 500; overflow-wrap: anywhere; }
+.noa-file-field label small, .noa-file-field label em { font-size: var(--font-size-xs); font-style: normal; color: var(--chat-muted); line-height: 1.8; }
 .noa-file-field label > img { width: 70px; height: 58px; object-fit: contain; border-radius: 5px; margin-bottom: 4px; }
 .noa-file-field label:hover, .noa-file-field[data-dragging='true'] label { background: var(--chat-brand-soft); border-color: var(--chat-brand); }
 .noa-file-field[data-invalid='true'] label { border-color: var(--color-danger); }
 .noa-file-field input:disabled + label { cursor: not-allowed; opacity: .55; }
-.noa-file-remove { display: flex; align-items: center; justify-content: flex-start; gap: 5px; padding: 8px 0; min-height: 36px; color: var(--chat-muted); background: none; border: 0; font: inherit; font-size: 11px; cursor: pointer; }
+.noa-file-remove { display: flex; align-items: center; justify-content: flex-start; gap: 5px; padding: 8px 0; min-height: 36px; color: var(--chat-muted); background: none; border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .noa-file-remove:hover { color: var(--chat-text); }
 .noa-upload-card__actions { margin-top: 16px; display: grid; gap: 14px; }
-.noa-upload-card__feedback { font-size: 11px; line-height: 1.9; color: var(--chat-muted); }
+.noa-upload-card__feedback { font-size: var(--font-size-sm); line-height: 1.9; color: var(--chat-muted); }
 .noa-upload-card__feedback small { font: inherit; }
 .noa-upload-card__feedback [role='alert'] { color: var(--color-danger); }
 .noa-upload-card__review { justify-self: stretch; min-height: 44px !important; }
@@ -161,40 +163,54 @@ html[data-color-mode] .noa-wallet__balance-meta dd { margin: 0; font-size: 12px;
 .noa-receipt-item:first-child { padding-top: 0; border-top: 0; }
 .noa-receipt-item:last-child { padding-bottom: 0; }
 .noa-receipt-item__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.noa-wallet .noa-status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; line-height: 1.8; white-space: nowrap; }
+.noa-wallet .noa-status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: var(--font-size-xs); font-weight: 500; line-height: 1.8; white-space: nowrap; }
 .noa-wallet .noa-status--pending { color: #8b620c; background: #fdf2d7; }
 .noa-wallet .noa-status--approved { color: #25664b; background: #eaf5ee; }
 .noa-wallet .noa-status--rejected { color: #aa3c35; background: #fbece9; }
 html[data-color-mode='dark'] .noa-wallet .noa-status--pending { color: #e7c073; background: #3b3223; }
 html[data-color-mode='dark'] .noa-wallet .noa-status--approved { color: #94ccad; background: #26372d; }
 html[data-color-mode='dark'] .noa-wallet .noa-status--rejected { color: #edaaa0; background: #412c29; }
-.noa-receipt-item__link { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; padding: 5px 4px; border: 0; border-radius: 7px; color: var(--chat-muted); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+.noa-receipt-item__link { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; padding: 5px 4px; border: 0; border-radius: 7px; color: var(--chat-muted); background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
 .noa-receipt-item__link:hover { background: var(--chat-hover); color: var(--chat-text); }
 .noa-receipt-item dl { display: grid; gap: 7px; margin: 10px 0 0; }
 .noa-receipt-item dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.noa-receipt-item dt { font-size: 11px; color: var(--chat-muted); }
-.noa-receipt-item dd { margin: 0; font-size: 12px; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
-.noa-receipt-item__reason { margin: 9px 0 0; padding: 8px 10px; background: var(--chat-canvas); border-radius: 7px; color: var(--chat-text-secondary); font-size: 12px; line-height: 1.9; overflow-wrap: anywhere; }
+.noa-receipt-item dt { font-size: var(--font-size-xs); color: var(--chat-muted); }
+.noa-receipt-item dd { margin: 0; font-size: 13px; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.noa-receipt-item dl > div:not(:last-child) dd { font-size: var(--font-size-sm); font-weight: 500; }
+.noa-receipt-item__reason { margin: 9px 0 0; padding: 8px 10px; background: var(--chat-canvas); border-radius: 7px; color: var(--chat-text-secondary); font-size: var(--font-size-sm); line-height: 1.9; overflow-wrap: anywhere; }
 .noa-wallet__help { padding: 0 6px; }
 .noa-wallet__help h2 { display: flex; align-items: center; gap: 7px; margin: 0 0 9px; color: var(--chat-text-secondary); font-size: 13px; font-weight: 500; }
-.noa-wallet__help p { color: var(--chat-muted); font-size: 12px; line-height: 1.95; margin: 0; }
+.noa-wallet__help p { color: var(--chat-muted); font-size: var(--font-size-sm); line-height: 1.95; margin: 0; text-wrap: pretty; }
 .noa-wallet__help > p { margin-bottom: 12px; }
 .noa-wallet__help details { border-top: 1px solid var(--chat-border); }
-.noa-wallet__help summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 0; list-style: none; color: var(--chat-text-secondary); font-size: 12px; cursor: pointer; }
+.noa-wallet__help summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 0; list-style: none; color: var(--chat-text-secondary); font-size: var(--font-size-sm); cursor: pointer; }
 .noa-wallet__help summary::-webkit-details-marker { display: none; }
 .noa-wallet__help details[open] summary > svg { transform: rotate(180deg); }
 .noa-wallet__help details > p { padding-bottom: 14px; }
 
 html[data-color-mode] .noa-wallet-dialog { width: min(520px, calc(100vw - 24px)); padding: 22px; border: 1px solid var(--chat-border); border-radius: 16px; background: var(--chat-surface); box-shadow: var(--chat-overlay-shadow); }
 .noa-wallet-dialog .ds-dialog-header h2 { font-size: 18px; font-weight: 600; }
-.noa-submit-dialog { display: grid; gap: 18px; }
-.noa-submit-dialog > p { margin: 0; font-size: 13px; color: var(--chat-text-secondary); line-height: 1.9; }
+html[data-color-mode] :is(.noa-wallet-dialog--review, .noa-wallet-dialog--receipt-expanded) { display: flex; flex-direction: column; gap: 18px; max-height: calc(100dvh - 32px); overflow: hidden; }
+.noa-wallet-dialog--review .ds-dialog-header, .noa-wallet-dialog--receipt-expanded .ds-dialog-header { flex-shrink: 0; margin-bottom: 0; }
+.noa-submit-dialog { display: flex; flex-direction: column; min-height: 0; gap: 18px; }
+.noa-submit-dialog__body { display: grid; gap: 18px; min-height: 0; padding: 6px; margin: -6px; overflow-y: auto; }
+.noa-submit-dialog__body > p { margin: 0; font-size: var(--font-size-sm); color: var(--chat-text-secondary); line-height: 1.9; text-wrap: pretty; }
+.noa-submit-dialog__enlarge { display: grid; justify-items: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-canvas); color: var(--chat-text-secondary); font: inherit; cursor: zoom-in; }
+.noa-submit-dialog__enlarge:hover { border-color: var(--chat-border-strong); }
+.noa-submit-dialog__enlarge > span { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-size-sm); }
 .noa-submit-dialog__image { display: block; max-width: 100%; max-height: 210px; margin: 0 auto; object-fit: contain; border-radius: 8px; }
 .noa-submit-dialog dl { display: grid; gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-canvas); }
 .noa-submit-dialog dl > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-.noa-submit-dialog dt { font-size: 12px; color: var(--chat-muted); }
-.noa-submit-dialog dd { margin: 0; font-size: 12px; color: var(--chat-text); overflow-wrap: anywhere; text-align: end; }
-.noa-submit-dialog__actions { display: flex; gap: 10px; justify-content: flex-end; }
+.noa-submit-dialog dt { flex-shrink: 0; font-size: var(--font-size-xs); color: var(--chat-muted); }
+.noa-submit-dialog dd { margin: 0; font-size: 13px; color: var(--chat-text); overflow-wrap: anywhere; text-align: end; min-width: 0; }
+.noa-submit-dialog__actions { display: flex; gap: 10px; justify-content: flex-end; flex-shrink: 0; }
+html[data-color-mode] .noa-wallet-dialog--receipt-expanded { width: min(960px, calc(100vw - 24px)); }
+.noa-receipt-zoom { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.noa-receipt-zoom > p { margin: 0; color: var(--chat-muted); font-size: 13px; line-height: 1.8; }
+.noa-receipt-zoom__canvas { overflow: auto; min-height: 0; max-height: 65dvh; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-canvas); overscroll-behavior: contain; direction: ltr; }
+.noa-receipt-zoom__canvas img { display: block; width: auto; max-width: 100%; max-height: 65dvh; height: auto; margin-inline: auto; }
+.noa-receipt-zoom__canvas--original img { max-width: none; max-height: none; }
+.noa-receipt-zoom__actions { display: flex; flex-shrink: 0; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
 .noa-receipt-preview { display: grid; place-items: center; min-height: 160px; }
 .noa-receipt-preview > img { max-width: 100%; max-height: 65dvh; object-fit: contain; border-radius: 8px; }
 .noa-receipt-preview__loading { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--chat-muted); }
@@ -208,7 +224,7 @@ html[data-color-mode] .noa-wallet-dialog { width: min(520px, calc(100vw - 24px))
 .noa-spinner { animation: noa-spin .85s linear infinite; }
 @keyframes noa-spin { to { transform: rotate(360deg); } }
 
-.noa-page :is(button, summary):focus-visible, .noa-wallet-dialog button:focus-visible,
+.noa-page :is(button, summary):focus-visible, .noa-wallet-dialog :is(button, [tabindex]):focus-visible,
 .noa-file-field input:focus-visible + label, .noa-wallet__section-title h2:focus {
   outline: 2px solid var(--chat-brand);
   outline-offset: 4px;
@@ -217,15 +233,36 @@ html[data-color-mode] .noa-wallet-dialog { width: min(520px, calc(100vw - 24px))
   html[data-color-mode] .noa-page { padding: 20px 18px 32px; }
   .noa-page__header { margin-bottom: 22px; gap: 10px; padding-bottom: 18px; }
   .noa-page__header h1 { font-size: 21px; }
-  .noa-page__header p { font-size: 11px; max-width: 210px; }
+  .noa-page__header p { display: none; }
   .noa-page__refresh.ds-button { padding-inline: 10px; font-size: 12px; }
   .noa-wallet { gap: 18px; }
   .noa-wallet__summary--with-free, .noa-wallet__grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  html[data-color-mode] .noa-wallet__balance, .noa-wallet__free { padding: 20px; }
-  .noa-wallet__top-up { top: 14px; inset-inline-end: 16px; }
-  .noa-wallet__balance-main { margin-top: 20px; }
+  html[data-color-mode] .noa-wallet__balance { padding: 16px; }
+  .noa-wallet__top-up.ds-button { width: 36px; min-height: 36px; padding: 0; justify-content: center; }
+  .noa-wallet__top-up.ds-button > span:last-child { display: none; }
+  .noa-wallet__balance-main { margin: 10px 0 12px; }
+  .noa-wallet__balance-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding-top: 10px; }
+  .noa-wallet__balance-meta > div { display: grid; align-content: start; gap: 2px; }
+  .noa-wallet__balance-meta--single { grid-template-columns: minmax(0, 1fr); }
   .noa-receipt-form, .noa-receipts { padding: 20px; }
-  .noa-wallet__free-amount { margin-top: 12px; }
+  .noa-wallet__free { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; padding: 14px 16px; }
+  .noa-wallet__free-heading { gap: 6px; }
+  .noa-wallet__free-heading > svg { flex-shrink: 0; width: 18px; }
+  .noa-wallet__free-heading > span { display: none; }
+  .noa-wallet__free-amount { display: block; margin: 0; text-align: end; }
+  .noa-wallet__free-amount strong { font-size: 22px; }
+  .noa-wallet__free-amount > span { display: block; font-size: var(--font-size-xs); }
+  .noa-wallet__free-progress, .noa-wallet__free-details { grid-column: 1 / -1; }
+  .noa-wallet__free > :is(.noa-wallet__free-caption, .noa-wallet__free-reset) { display: none; }
+  .noa-wallet__free-details { display: block; font-size: var(--font-size-xs); color: var(--chat-muted); line-height: 1.8; }
+  .noa-wallet__free-details summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; cursor: pointer; list-style: none; }
+  .noa-wallet__free-details summary::-webkit-details-marker { display: none; }
+  .noa-wallet__free-details[open] summary > svg { transform: rotate(180deg); }
+  .noa-wallet__free-details p { margin: 6px 0 0; font-size: 13px; }
+  .noa-wallet__free-details > span { display: block; margin-top: 4px; }
+  .noa-submit-dialog__actions { flex-direction: column-reverse; }
+  .noa-submit-dialog__actions .ds-button { width: 100%; min-height: 44px; }
+  .noa-receipt-zoom__actions .ds-button { width: 100%; }
   .noa-wallet__aside { gap: 20px; }
   .noa-card-number__value { font-size: 19px; letter-spacing: .01em; }
 }
@@ -235,9 +272,7 @@ html[data-color-mode] .noa-wallet-dialog { width: min(520px, calc(100vw - 24px))
   .noa-page__header p { max-width: 165px; }
   .noa-page__refresh { min-width: 38px; }
   .noa-page__refresh.ds-button > span:last-child { display: none; }
-  .noa-wallet__top-up.ds-button { font-size: 11px; padding-inline: 9px; min-height: 36px; }
-  .noa-wallet__balance-heading { font-size: 12px; gap: 6px; }
-  .noa-wallet__balance-main { margin-top: 26px; }
+  .noa-wallet__balance-heading { font-size: 13px; gap: 6px; }
   .noa-receipt-form, .noa-receipts { padding: 16px; }
   .noa-card-number__value { font-size: 17px; }
   .noa-submit-dialog__actions { flex-wrap: wrap; }
