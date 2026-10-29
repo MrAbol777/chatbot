@@ -110,14 +110,29 @@ function analyzeWalletLedger({ wallet, logs = [], reservations, reservedAmount }
       const captureEntries = entries.filter((item) => item.row.entry_type === 'capture');
       const releaseEntries = entries.filter((item) => item.row.entry_type === 'release');
       // A reservation fully covered by the daily free allowance has amount 0.
-      let valid = value >= 0n && reserveEntries.length === 1 && entries.every((item) => item.value === value)
-        && entries.length === reserveEntries.length + captureEntries.length + releaseEntries.length;
-      valid = valid && reserveEntries.every((item) => item.delta === -value && item.reservedDelta === value)
-        && captureEntries.every((item) => item.delta === 0n && item.reservedDelta === -value)
-        && releaseEntries.every((item) => item.delta === value && item.reservedDelta === -value);
-      valid = valid && (reservation.status === 'reserved' ? captureEntries.length === 0 && releaseEntries.length === 0
-        : reservation.status === 'captured' ? captureEntries.length === 1 && releaseEntries.length === 0
-          : reservation.status === 'released' && captureEntries.length === 0 && releaseEntries.length === 1);
+      let valid = value >= 0n && reserveEntries.length === 1
+        && entries.length === reserveEntries.length + captureEntries.length + releaseEntries.length
+        && reserveEntries.every((item) => item.value === value && item.delta === -value && item.reservedDelta === value);
+      const tokenSettled = reservation.pricing_mode === 'token' && reservation.status === 'captured';
+      if (tokenSettled) {
+        // A settled token reservation spends its used part (capture) and returns
+        // the rest (release, omitted when nothing was left).
+        let spent = -1n;
+        try { spent = decimal(reservation.settled_amount); } catch { spent = -1n; }
+        const returned = value - spent;
+        valid = valid && spent >= 0n && returned >= 0n
+          && captureEntries.length === 1
+          && captureEntries.every((item) => item.value === spent && item.delta === 0n && item.reservedDelta === -spent)
+          && releaseEntries.length === (returned > 0n ? 1 : 0)
+          && releaseEntries.every((item) => item.value === returned && item.delta === returned && item.reservedDelta === -returned);
+      } else {
+        valid = valid && entries.every((item) => item.value === value)
+          && captureEntries.every((item) => item.delta === 0n && item.reservedDelta === -value)
+          && releaseEntries.every((item) => item.delta === value && item.reservedDelta === -value);
+        valid = valid && (reservation.status === 'reserved' ? captureEntries.length === 0 && releaseEntries.length === 0
+          : reservation.status === 'captured' ? captureEntries.length === 1 && releaseEntries.length === 0
+            : reservation.status === 'released' && captureEntries.length === 0 && releaseEntries.length === 1);
+      }
       if (!valid) issues.push({ code: 'RESERVATION_SETTLEMENT_MISMATCH', reservationId: id });
     }
     for (const id of byReservation.keys()) issues.push({ code: 'ORPHAN_RESERVATION_LOG', reservationId: id });
@@ -147,7 +162,7 @@ async function loadWalletSnapshot(connection, walletId, { forUpdate = false } = 
   const [wallets] = await connection.query(`SELECT * FROM app_noa_wallets WHERE wallet_id = ?${lock}`, [walletId]);
   if (!wallets[0]) throw Object.assign(new Error('Wallet not found.'), { code: 'NOA_WALLET_NOT_FOUND' });
   const [logs] = await connection.query(`SELECT *, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s.%f') ledger_order_at FROM app_noa_transaction_logs WHERE wallet_id = ? ORDER BY created_at ASC, transaction_id ASC${lock}`, [walletId]);
-  const [reservations] = await connection.query(`SELECT reservation_id, status, amount FROM app_noa_reservations WHERE wallet_id = ?${lock}`, [walletId]);
+  const [reservations] = await connection.query(`SELECT reservation_id, status, amount, pricing_mode, settled_amount FROM app_noa_reservations WHERE wallet_id = ?${lock}`, [walletId]);
   return { wallet: wallets[0], logs, reservations };
 }
 

@@ -164,7 +164,10 @@ function createNoaRepository(db) {
               unit_price_snapshot, pricing_version, amount, idempotency_key_hash,
               payload_hash, reference_type, reference_id, status, expires_at,
               captured_at, released_at, release_reason, created_at, updated_at,
-              free_amount, DATE_FORMAT(free_usage_date, '%Y-%m-%d') AS free_usage_date
+              free_amount, DATE_FORMAT(free_usage_date, '%Y-%m-%d') AS free_usage_date,
+              pricing_mode, token_noa_per_usd, usd_rate_id, ceiling_amount, settled_total,
+              settled_amount, settled_free_amount, uncollected_amount, usage_snapshot,
+              shadow_token_amount
          FROM app_noa_reservations
         WHERE wallet_id = ? AND idempotency_key_hash = ?
         LIMIT 1
@@ -191,7 +194,10 @@ function createNoaRepository(db) {
               unit_price_snapshot, pricing_version, amount, idempotency_key_hash,
               payload_hash, reference_type, reference_id, status, expires_at,
               captured_at, released_at, release_reason, created_at, updated_at,
-              free_amount, DATE_FORMAT(free_usage_date, '%Y-%m-%d') AS free_usage_date
+              free_amount, DATE_FORMAT(free_usage_date, '%Y-%m-%d') AS free_usage_date,
+              pricing_mode, token_noa_per_usd, usd_rate_id, ceiling_amount, settled_total,
+              settled_amount, settled_free_amount, uncollected_amount, usage_snapshot,
+              shadow_token_amount
          FROM app_noa_reservations
         WHERE reservation_id = ?
         LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
@@ -206,8 +212,9 @@ function createNoaRepository(db) {
         (reservation_id, wallet_id, user_id, action_key, unit, quantity,
          unit_price_snapshot, pricing_version, amount, idempotency_key_hash,
          payload_hash, reference_type, reference_id, status, expires_at,
-         free_amount, free_usage_date, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?, ?,
+         free_amount, free_usage_date, pricing_mode, token_noa_per_usd, usd_rate_id,
+         ceiling_amount, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?, ?, ?,
                CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))`,
       [
         record.reservationId,
@@ -225,7 +232,11 @@ function createNoaRepository(db) {
         record.referenceId,
         record.expiresAt,
         record.freeAmount || '0.000000',
-        record.freeUsageDate || null
+        record.freeUsageDate || null,
+        record.pricingMode || 'unit',
+        record.tokenNoaPerUsd || null,
+        record.usdRateId || null,
+        record.ceilingAmount || null
       ]
     );
   }
@@ -340,6 +351,21 @@ function createNoaRepository(db) {
     return result.affectedRows === 1;
   }
 
+  // Finishes a partially used reservation: the whole reserved amount leaves
+  // reserved_balance, the used part is spent and the rest returns to available.
+  async function settleWallet(walletId, reservedAmount, refundAmount, connection) {
+    const [result] = await connection.query(
+      `UPDATE app_noa_wallets
+          SET available_balance = available_balance + ?,
+              reserved_balance = reserved_balance - ?,
+              version = version + 1,
+              updated_at = CURRENT_TIMESTAMP(6)
+        WHERE wallet_id = ? AND reserved_balance >= ?`,
+      [refundAmount, reservedAmount, walletId, reservedAmount]
+    );
+    return result.affectedRows === 1;
+  }
+
   async function creditWallet(walletId, amount, connection) {
     const [result] = await connection.query(
       `UPDATE app_noa_wallets
@@ -403,6 +429,34 @@ function createNoaRepository(db) {
       [toStatus, toStatus === 'released' ? reason : null, reservationId, fromStatus]
     );
     return result.affectedRows === 1;
+  }
+
+  async function settleReservation(reservationId, settlement, connection) {
+    const [result] = await connection.query(
+      `UPDATE app_noa_reservations
+          SET status = 'captured', captured_at = CURRENT_TIMESTAMP(6), release_reason = NULL,
+              settled_total = ?, settled_amount = ?, settled_free_amount = ?,
+              uncollected_amount = ?, usage_snapshot = ?, updated_at = CURRENT_TIMESTAMP(6)
+        WHERE reservation_id = ? AND status = 'reserved' AND pricing_mode = 'token'`,
+      [
+        settlement.settledTotal,
+        settlement.settledAmount,
+        settlement.settledFreeAmount,
+        settlement.uncollectedAmount,
+        settlement.usageSnapshot,
+        reservationId
+      ]
+    );
+    return result.affectedRows === 1;
+  }
+
+  async function setShadowTokenAmount(reservationId, amount, usageSnapshot, connection) {
+    await connection.query(
+      `UPDATE app_noa_reservations
+          SET shadow_token_amount = ?, usage_snapshot = ?, updated_at = CURRENT_TIMESTAMP(6)
+        WHERE reservation_id = ? AND pricing_mode = 'unit'`,
+      [amount, usageSnapshot, reservationId]
+    );
   }
 
   async function findLogByIdempotency(walletId, idempotencyHash, entryType, connection) {
@@ -690,7 +744,10 @@ function createNoaRepository(db) {
     createBankTransferAccount,
     updateBankTransferAccount,
     findActiveReceiptByFileHash,
-    countPendingReceipts
+    countPendingReceipts,
+    settleWallet,
+    settleReservation,
+    setShadowTokenAmount
   };
 }
 

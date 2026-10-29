@@ -27,6 +27,79 @@ const {
 } = require('./noa.crypto');
 const { noaError } = require('./noa.errors');
 const { PAYMENT_GATEWAY_ENABLED } = require('./payment-gateway');
+const { computeTokenNoa } = require('./token-pricing');
+
+// Bounds on what a caller may claim for one chat turn's token estimate.
+const MAX_TOKEN_ESTIMATE = 2_000_000;
+// Usage snapshots keep at most this many model calls.
+const MAX_USAGE_ENTRIES = 40;
+
+const tokenCount = (value, field) => {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 0 || number > MAX_TOKEN_ESTIMATE) {
+    throw noaError('NOA_INVALID_TOKEN_ESTIMATE', `${field} معتبر نیست.`, 400, { field });
+  }
+  return number;
+};
+
+// A token reservation is sized between the cost of a minimal reply and the
+// cost of the longest possible turn.
+function normalizeTokenEstimate(value) {
+  if (!value || typeof value !== 'object') return null;
+  const model = requireText(String(value.model ?? ''), 'tokenEstimate.model');
+  const estimate = {
+    model,
+    ceilingInputTokens: tokenCount(value.ceilingInputTokens, 'ceilingInputTokens'),
+    ceilingOutputTokens: tokenCount(value.ceilingOutputTokens, 'ceilingOutputTokens'),
+    minimumInputTokens: tokenCount(value.minimumInputTokens, 'minimumInputTokens'),
+    minimumOutputTokens: tokenCount(value.minimumOutputTokens, 'minimumOutputTokens')
+  };
+  if (
+    estimate.minimumInputTokens > estimate.ceilingInputTokens ||
+    estimate.minimumOutputTokens > estimate.ceilingOutputTokens ||
+    estimate.ceilingInputTokens + estimate.ceilingOutputTokens === 0
+  ) {
+    throw noaError('NOA_INVALID_TOKEN_ESTIMATE', 'برآورد توکن معتبر نیست.', 400);
+  }
+  return estimate;
+}
+
+function normalizeUsageEntries(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 500).map((entry) => ({
+    model: String(entry?.model || 'unknown').slice(0, 191),
+    inputTokens: Math.max(0, Math.min(MAX_TOKEN_ESTIMATE, Math.floor(Number(entry?.inputTokens) || 0))),
+    outputTokens: Math.max(0, Math.min(MAX_TOKEN_ESTIMATE, Math.floor(Number(entry?.outputTokens) || 0))),
+    thinkingTokens: Math.max(0, Math.floor(Number(entry?.thinkingTokens) || 0)),
+    estimated: Boolean(entry?.estimated),
+    source: entry?.source ? String(entry.source).slice(0, 32) : null
+  }));
+}
+
+// Totals per model plus the prices used, so a settlement can be audited later
+// without the meter that produced it.
+function usageSnapshot(entries, costFor, extras) {
+  const prices = {};
+  for (const entry of entries) {
+    if (prices[entry.model]) continue;
+    const cost = costFor(entry.model);
+    prices[entry.model] = {
+      inputUsdPerMillion: cost.inputUsdPerMillion,
+      outputUsdPerMillion: cost.outputUsdPerMillion,
+      priced: cost.priced !== false
+    };
+  }
+  return JSON.stringify({
+    version: 1,
+    calls: entries.length,
+    estimatedCalls: entries.filter((entry) => entry.estimated).length,
+    inputTokens: entries.reduce((sum, entry) => sum + entry.inputTokens, 0),
+    outputTokens: entries.reduce((sum, entry) => sum + entry.outputTokens, 0),
+    entries: entries.slice(0, MAX_USAGE_ENTRIES),
+    prices,
+    ...extras
+  });
+}
 
 const ACTOR_TYPES = new Set(['user', 'admin', 'system', 'gateway']);
 const RESERVATION_STATUSES = new Set(['reserved', 'captured', 'released']);
@@ -201,6 +274,9 @@ function reservationDto(row, extras = {}) {
   // daily free allowance. Together they equal quantity * unit price.
   const wallet = decimal(String(row.amount), 'amountNoa', { allowZero: true });
   const free = decimal(String(row.free_amount ?? '0'), 'freeNoa', { allowZero: true });
+  const optional = (value, field) => (value === null || value === undefined
+    ? null
+    : decimal(String(value), field, { allowZero: true }).value);
   return {
     reservationId: String(row.reservation_id),
     userId: String(row.user_id),
@@ -221,6 +297,13 @@ function reservationDto(row, extras = {}) {
     capturedAt: row.captured_at || null,
     releasedAt: row.released_at || null,
     releaseReason: row.release_reason || null,
+    pricingMode: row.pricing_mode ? String(row.pricing_mode) : 'unit',
+    ceilingNoa: optional(row.ceiling_amount, 'ceilingNoa'),
+    settledTotalNoa: optional(row.settled_total, 'settledTotalNoa'),
+    settledAmountNoa: optional(row.settled_amount, 'settledAmountNoa'),
+    settledFreeNoa: optional(row.settled_free_amount, 'settledFreeNoa'),
+    uncollectedNoa: optional(row.uncollected_amount, 'uncollectedNoa'),
+    shadowTokenNoa: optional(row.shadow_token_amount, 'shadowTokenNoa'),
     ...extras
   };
 }
@@ -234,9 +317,28 @@ function parseExpectedVersion(value) {
   return parsed;
 }
 
-function createNoaBillingService({ repository }) {
+function createNoaBillingService({ repository, tokenPricing = null }) {
   if (!repository || typeof repository.inTransaction !== 'function') {
     throw new TypeError('Noa billing service requires a Noa repository');
+  }
+
+  // Token pricing is optional and fails safe: without an accepted USD rate or a
+  // readable policy, chat is charged its fixed unit price.
+  async function readTokenRates(actionKey, tokenEstimate, connection) {
+    if (actionKey !== NOA_ACTIONS.TEXT_CHAT || !tokenEstimate) return null;
+    if (!tokenPricing || typeof tokenPricing.getTokenRates !== 'function') return null;
+    try {
+      return await tokenPricing.getTokenRates({ connection });
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  async function readCostResolver(connection) {
+    if (!tokenPricing || typeof tokenPricing.getCostResolver !== 'function') {
+      throw noaError('NOA_TOKEN_PRICING_UNAVAILABLE', 'هزینهٔ مدل‌ها برای تسویه در دسترس نیست.', 503);
+    }
+    return tokenPricing.getCostResolver({ connection });
   }
 
   async function readActivePricing(actionKey, options = {}) {
@@ -331,6 +433,9 @@ function createNoaBillingService({ repository }) {
       ? requireText(String(input.actorId), 'actorId')
       : (actorType === 'user' ? userId : null);
     const baseMetadata = normalizeMetadata(input?.metadata);
+    const tokenEstimate = actionKey === NOA_ACTIONS.TEXT_CHAT
+      ? normalizeTokenEstimate(input?.tokenEstimate)
+      : null;
 
     return repository.inTransaction(options.connection, async (connection) => {
       const wallet = await lockUserWallet(userId, connection);
@@ -361,10 +466,28 @@ function createNoaBillingService({ repository }) {
         connection,
         forUpdate: true
       });
-      const unitPrice = decimal(String(pricing.unit_price), 'unitPriceNoa', {
+      const fixedUnitPrice = decimal(String(pricing.unit_price), 'unitPriceNoa', {
         allowZero: false
       });
-      const amount = multiplyFixed(unitPrice, quantity, NOA_SCALE);
+      const rates = await readTokenRates(actionKey, tokenEstimate, connection);
+      const tokenMode = Boolean(rates && rates.chatPricingMode === 'token');
+      let amount;
+      let minimumUnits;
+      if (tokenMode) {
+        const price = (inputTokens, outputTokens) => decimal(computeTokenNoa({
+          entries: [{ model: tokenEstimate.model, inputTokens, outputTokens }],
+          costFor: rates.costFor,
+          noaPerUsd: rates.noaPerUsd
+        }), 'tokenNoa', { allowZero: true });
+        amount = price(tokenEstimate.ceilingInputTokens, tokenEstimate.ceilingOutputTokens);
+        const minimum = price(tokenEstimate.minimumInputTokens, tokenEstimate.minimumOutputTokens);
+        // A reservation must hold something; the smallest reply still costs.
+        minimumUnits = minimum.units > 0n ? minimum.units : 1n;
+        if (amount.units < minimumUnits) amount = decimal(formatFixed(minimumUnits, NOA_SCALE), 'tokenNoa');
+      } else {
+        amount = multiplyFixed(fixedUnitPrice, quantity, NOA_SCALE);
+        minimumUnits = amount.units;
+      }
       const availableBefore = decimal(
         String(wallet.available_balance),
         'availableBalance'
@@ -382,22 +505,35 @@ function createNoaBillingService({ repository }) {
         actionKey,
         totalUnits: amount.units
       });
-      const walletUnits = amount.units - freePlan.units;
+      // A unit price is reserved in full. A token turn needs at least its
+      // minimum and holds up to its ceiling, limited by the balance; any cost
+      // above what was held is written off at settlement.
+      const walletMinimumUnits = minimumUnits > freePlan.units ? minimumUnits - freePlan.units : 0n;
+      const spendable = availableBefore.units > 0n ? availableBefore.units : 0n;
+      const walletCeilingUnits = amount.units - freePlan.units;
+      const walletUnits = tokenMode
+        ? (walletCeilingUnits < spendable ? walletCeilingUnits : spendable)
+        : walletCeilingUnits;
       const walletAmount = formatFixed(walletUnits, NOA_SCALE);
       const freeAmount = formatFixed(freePlan.units, NOA_SCALE);
 
-      if (availableBefore.units < walletUnits) {
+      if (availableBefore.units < walletMinimumUnits || walletUnits < walletMinimumUnits) {
         throw noaError(
           'NOA_INSUFFICIENT_FUNDS',
           'موجودی Noa برای انجام این عملیات کافی نیست.',
           402,
           {
             balanceNoa: availableBefore.value,
-            requiredNoa: walletAmount,
-            shortfallNoa: formatFixed(walletUnits - availableBefore.units, NOA_SCALE)
+            requiredNoa: formatFixed(walletMinimumUnits, NOA_SCALE),
+            shortfallNoa: formatFixed(walletMinimumUnits - availableBefore.units, NOA_SCALE)
           }
         );
       }
+      const heldTotal = formatFixed(walletUnits + freePlan.units, NOA_SCALE);
+      const unitPrice = tokenMode ? decimal(heldTotal, 'unitPriceNoa') : fixedUnitPrice;
+      // Shadow mode keeps the fixed price but snapshots the rate so settlement
+      // can record what the token price would have been.
+      const snapshotRates = rates && (tokenMode || rates.chatPricingMode === 'shadow') ? rates : null;
 
       const reservationId = randomUUID();
       if (walletUnits > 0n) {
@@ -435,7 +571,11 @@ function createNoaBillingService({ repository }) {
         payloadHash,
         referenceType,
         referenceId,
-        expiresAt
+        expiresAt,
+        pricingMode: tokenMode ? 'token' : 'unit',
+        tokenNoaPerUsd: snapshotRates ? snapshotRates.noaPerUsd : null,
+        usdRateId: snapshotRates ? snapshotRates.usdRateId : null,
+        ceilingAmount: tokenMode ? amount.value : null
       }, connection);
 
       const availableAfter = formatFixed(
@@ -446,11 +586,18 @@ function createNoaBillingService({ repository }) {
         reservedBefore.units + walletUnits,
         NOA_SCALE
       );
-      const metadata = freePlan.units > 0n
+      const metadata = freePlan.units > 0n || tokenMode
         ? normalizeMetadata({
           ...(baseMetadata ? JSON.parse(baseMetadata) : {}),
-          dailyFreeNoa: freeAmount,
-          totalNoa: amount.value
+          ...(freePlan.units > 0n ? { dailyFreeNoa: freeAmount } : {}),
+          totalNoa: heldTotal,
+          ...(tokenMode ? {
+            pricingMode: 'token',
+            ceilingNoa: amount.value,
+            noaPerUsd: snapshotRates.noaPerUsd,
+            usdRateId: snapshotRates.usdRateId,
+            model: tokenEstimate.model
+          } : {})
         })
         : baseMetadata;
       await repository.insertLog({
@@ -485,7 +632,7 @@ function createNoaBillingService({ repository }) {
         pricingVersion: Number(pricing.version),
         amountNoa: walletAmount,
         freeNoa: freeAmount,
-        totalNoa: amount.value,
+        totalNoa: heldTotal,
         status: 'reserved',
         referenceType,
         referenceId,
@@ -493,6 +640,13 @@ function createNoaBillingService({ repository }) {
         capturedAt: null,
         releasedAt: null,
         releaseReason: null,
+        pricingMode: tokenMode ? 'token' : 'unit',
+        ceilingNoa: tokenMode ? amount.value : null,
+        settledTotalNoa: null,
+        settledAmountNoa: null,
+        settledFreeNoa: null,
+        uncollectedNoa: null,
+        shadowTokenNoa: null,
         replayed: false,
         changed: true
       };
@@ -568,6 +722,15 @@ function createNoaBillingService({ repository }) {
           `رزرو قبلاً ${reservation.status} شده است.`,
           409,
           { reservationStatus: reservation.status }
+        );
+      }
+      // A token reservation holds a ceiling, not a price; capturing it whole
+      // would overcharge. It is finished with settle(), which knows the usage.
+      if (targetStatus === 'captured' && String(reservation.pricing_mode || 'unit') === 'token') {
+        throw noaError(
+          'NOA_TOKEN_RESERVATION_REQUIRES_SETTLE',
+          'رزرو توکنی فقط با مصرف واقعی تسویه می‌شود.',
+          409
         );
       }
 
@@ -670,6 +833,203 @@ function createNoaBillingService({ repository }) {
 
   const release = (reservationOrInput, options = {}) =>
     transitionReservation(reservationOrInput, options, 'released');
+
+  // Finishes a successful operation from the provider usage it consumed.
+  //
+  // Token reservations are charged their actual cost (capped at what was held)
+  // and the unused part goes back to the wallet and the daily free allowance.
+  // Unit reservations are captured at their fixed price; in shadow mode their
+  // token price is recorded alongside for comparison.
+  async function settle(reservationOrInput, rawOptions = {}) {
+    const normalized = normalizeTransitionArgs(reservationOrInput, rawOptions);
+    const reservationId = normalized.reservationId;
+    const options = normalized.options;
+    const usage = normalizeUsageEntries(options.usage);
+    const actorType = normalizeActor(options.actorType, 'system');
+    const actorId = options.actorId ? requireText(String(options.actorId), 'actorId') : null;
+    const baseMetadata = options.metadata && typeof options.metadata === 'object' ? options.metadata : {};
+
+    return repository.inTransaction(options.connection, async (connection) => {
+      const locator = await repository.findReservationLocator(reservationId, connection);
+      if (!locator) throw noaError('NOA_RESERVATION_NOT_FOUND', 'رزرو Noa پیدا نشد.', 404);
+      const wallet = await repository.getWalletById(locator.wallet_id, { connection, forUpdate: true });
+      if (!wallet) throw noaError('NOA_WALLET_UNAVAILABLE', 'کیف پول رزرو پیدا نشد.', 500);
+      const reservation = await repository.findReservationById(reservationId, connection, true);
+      if (!reservation) throw noaError('NOA_RESERVATION_NOT_FOUND', 'رزرو Noa پیدا نشد.', 404);
+      if (options.userId && String(reservation.user_id) !== String(options.userId)) {
+        throw noaError('NOA_RESERVATION_FORBIDDEN', 'دسترسی به این رزرو مجاز نیست.', 403);
+      }
+      if (reservation.status === 'captured') {
+        return reservationDto(reservation, { replayed: true, changed: false });
+      }
+      if (reservation.status !== 'reserved') {
+        throw noaError('NOA_RESERVATION_FINALIZED', `رزرو قبلاً ${reservation.status} شده است.`, 409, {
+          reservationStatus: reservation.status
+        });
+      }
+
+      if (String(reservation.pricing_mode || 'unit') !== 'token') {
+        if (reservation.token_noa_per_usd !== null && reservation.token_noa_per_usd !== undefined && usage.length) {
+          try {
+            const costFor = await readCostResolver(connection);
+            const shadow = computeTokenNoa({ entries: usage, costFor, noaPerUsd: String(reservation.token_noa_per_usd) });
+            await repository.setShadowTokenAmount(reservationId, shadow, usageSnapshot(usage, costFor, {
+              noaPerUsd: String(reservation.token_noa_per_usd),
+              tokenNoa: shadow,
+              mode: 'shadow'
+            }), connection);
+          } catch (_error) {
+            // A shadow figure is advisory; it must never block the real charge.
+          }
+        }
+        return transitionReservation(reservationId, {
+          ...options,
+          connection,
+          actorType,
+          actorId,
+          metadata: baseMetadata
+        }, 'captured');
+      }
+
+      const costFor = await readCostResolver(connection);
+      const noaPerUsd = String(reservation.token_noa_per_usd);
+      const finalCost = decimal(computeTokenNoa({ entries: usage, costFor, noaPerUsd }), 'tokenNoa');
+      const heldWallet = decimal(String(reservation.amount), 'amountNoa', { allowZero: true });
+      const heldFree = decimal(String(reservation.free_amount ?? '0'), 'freeNoa', { allowZero: true });
+      const heldTotalUnits = heldWallet.units + heldFree.units;
+      if (finalCost.units === 0n) {
+        // Nothing billable was produced (for example every call failed before
+        // generating); the turn costs nothing.
+        return transitionReservation(reservationId, {
+          ...options,
+          connection,
+          actorType,
+          actorId,
+          reason: 'no_billable_usage',
+          metadata: baseMetadata
+        }, 'released');
+      }
+      const chargedUnits = finalCost.units < heldTotalUnits ? finalCost.units : heldTotalUnits;
+      const uncollectedUnits = finalCost.units - chargedUnits;
+      const freeUsedUnits = heldFree.units < chargedUnits ? heldFree.units : chargedUnits;
+      const walletUsedUnits = chargedUnits - freeUsedUnits;
+      const walletRefundUnits = heldWallet.units - walletUsedUnits;
+      const freeRefundUnits = heldFree.units - freeUsedUnits;
+
+      const availableBefore = decimal(String(wallet.available_balance), 'availableBalance', { allowNegative: true });
+      const reservedBefore = decimal(String(wallet.reserved_balance), 'reservedBalance');
+      if (reservedBefore.units < heldWallet.units) {
+        throw noaError('NOA_LEDGER_INVARIANT_VIOLATION', 'ماندهٔ رزروشده با دفتر تراکنش سازگار نیست.', 500);
+      }
+      if (heldWallet.units > 0n) {
+        const updated = await repository.settleWallet(
+          wallet.wallet_id,
+          heldWallet.value,
+          formatFixed(walletRefundUnits, NOA_SCALE),
+          connection
+        );
+        if (!updated) throw noaError('NOA_LEDGER_INVARIANT_VIOLATION', 'به‌روزرسانی اتمیک کیف پول انجام نشد.', 500);
+      }
+
+      const settledTotal = formatFixed(chargedUnits, NOA_SCALE);
+      const settledAmount = formatFixed(walletUsedUnits, NOA_SCALE);
+      const settledFree = formatFixed(freeUsedUnits, NOA_SCALE);
+      const uncollected = formatFixed(uncollectedUnits, NOA_SCALE);
+      const snapshot = usageSnapshot(usage, costFor, {
+        noaPerUsd,
+        tokenNoa: finalCost.value,
+        chargedNoa: settledTotal,
+        uncollectedNoa: uncollected,
+        mode: 'token'
+      });
+      const settled = await repository.settleReservation(reservationId, {
+        settledTotal,
+        settledAmount,
+        settledFreeAmount: settledFree,
+        uncollectedAmount: uncollected,
+        usageSnapshot: snapshot
+      }, connection);
+      if (!settled) throw noaError('NOA_RESERVATION_RACE', 'وضعیت رزرو همزمان تغییر کرده است.', 409);
+      if (freeRefundUnits > 0n && reservation.free_usage_date) {
+        await repository.refundDailyFreeUsed(
+          String(reservation.user_id),
+          String(reservation.free_usage_date),
+          formatFixed(freeRefundUnits, NOA_SCALE),
+          connection
+        );
+      }
+
+      const logMetadata = normalizeMetadata({
+        ...baseMetadata,
+        pricingMode: 'token',
+        tokenNoa: finalCost.value,
+        chargedNoa: settledTotal,
+        walletNoa: settledAmount,
+        dailyFreeNoa: settledFree,
+        uncollectedNoa: uncollected,
+        calls: usage.length,
+        estimatedCalls: usage.filter((entry) => entry.estimated).length
+      });
+      // Capture then release keeps each ledger entry a plain reserved→spent or
+      // reserved→available move, so balance chains and audits stay unchanged.
+      const reservedAfterCapture = reservedBefore.units - walletUsedUnits;
+      await repository.insertLog({
+        transactionId: randomUUID(),
+        walletId: wallet.wallet_id,
+        reservationId,
+        entryType: 'capture',
+        amount: settledAmount,
+        availableDelta: formatFixed(0n, NOA_SCALE),
+        reservedDelta: formatFixed(-walletUsedUnits, NOA_SCALE),
+        availableBefore: availableBefore.value,
+        availableAfter: availableBefore.value,
+        reservedBefore: reservedBefore.value,
+        reservedAfter: formatFixed(reservedAfterCapture, NOA_SCALE),
+        actionKey: reservation.action_key,
+        referenceType: reservation.reference_type,
+        referenceId: reservation.reference_id,
+        idempotencyHash: reservation.idempotency_key_hash,
+        payloadHash: reservation.payload_hash,
+        actorType,
+        actorId,
+        metadata: logMetadata
+      }, connection);
+      if (walletRefundUnits > 0n) {
+        await repository.insertLog({
+          transactionId: randomUUID(),
+          walletId: wallet.wallet_id,
+          reservationId,
+          entryType: 'release',
+          amount: formatFixed(walletRefundUnits, NOA_SCALE),
+          availableDelta: formatFixed(walletRefundUnits, NOA_SCALE),
+          reservedDelta: formatFixed(-walletRefundUnits, NOA_SCALE),
+          availableBefore: availableBefore.value,
+          availableAfter: formatFixed(availableBefore.units + walletRefundUnits, NOA_SCALE),
+          reservedBefore: formatFixed(reservedAfterCapture, NOA_SCALE),
+          reservedAfter: formatFixed(reservedAfterCapture - walletRefundUnits, NOA_SCALE),
+          actionKey: reservation.action_key,
+          referenceType: reservation.reference_type,
+          referenceId: reservation.reference_id,
+          idempotencyHash: reservation.idempotency_key_hash,
+          payloadHash: reservation.payload_hash,
+          actorType,
+          actorId,
+          metadata: normalizeMetadata({ ...baseMetadata, reason: 'unused_token_reservation' })
+        }, connection);
+      }
+
+      return reservationDto({
+        ...reservation,
+        status: 'captured',
+        captured_at: new Date(),
+        settled_total: settledTotal,
+        settled_amount: settledAmount,
+        settled_free_amount: settledFree,
+        uncollected_amount: uncollected,
+        usage_snapshot: snapshot
+      }, { replayed: false, changed: true });
+    });
+  }
 
   async function getBalance(userIdInput, options = {}) {
     const userId = requireText(
@@ -1276,6 +1636,7 @@ function createNoaBillingService({ repository }) {
     release,
     releaseExpiredReservations,
     reserve,
+    settle,
     takeUserNotifications,
     updateDailyFreeConfig,
     updatePricing,

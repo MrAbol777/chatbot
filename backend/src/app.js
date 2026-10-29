@@ -61,6 +61,8 @@ const {
   createNoaRepository,
   createNoaUserRouter
 } = require('./modules/noa');
+const { createNoaPricingRepository } = require('./modules/noa/noa-pricing.repository');
+const { createNoaPricingService } = require('./modules/noa/noa-pricing.service');
 const { createUserBroadcastMessagesRouter } = require('./modules/broadcast-messages/broadcast-messages.routes');
 const { createSupportUserRouter, createSupportAdminRouter, createSupportBodyParser } = require('./modules/support/support.routes');
 const { createRequireAdminRole, createAdminActionLimiter } = require('./modules/admin/common/auth');
@@ -245,7 +247,15 @@ function createApp({ repositories, runtimeConfig }) {
   const vianaRepository = createVianaRepository({ db: repositories.db });
   const vianaService = viana.enabled ? createVianaService({ config: viana }) : null;
   const noaRepository = createNoaRepository(repositories.db);
-  const noaBillingService = createNoaBillingService({ repository: noaRepository });
+  // Cost-based pricing (live USD rate, model costs, markup) feeds token-based
+  // chat billing and automatic unit prices.
+  const noaPricingService = createNoaPricingService({
+    pricingRepository: createNoaPricingRepository(repositories.db),
+    noaRepository,
+    logger: console
+  });
+  const noaBillingService = createNoaBillingService({ repository: noaRepository, tokenPricing: noaPricingService });
+  noaPricingService.attachBillingService(noaBillingService);
   const noaReceiptService = createNoaReceiptService({
     repository: noaRepository,
     billingService: noaBillingService
@@ -760,6 +770,7 @@ function createApp({ repositories, runtimeConfig }) {
   });
   app.use('/api/admin/noa', createNoaAdminRouter({
     billingService: noaBillingService,
+    pricingService: noaPricingService,
     receiptService: noaReceiptService,
     receiptStorage: noaReceiptStorage,
     usersRepository: repositories.users,
@@ -856,6 +867,7 @@ function createApp({ repositories, runtimeConfig }) {
   return {
     app,
     noaBillingService,
+    noaPricingService,
     conversationMemoryService,
     videoGenerationModule,
     setVideoWorkerRuntimeGetter: (getter) => {
