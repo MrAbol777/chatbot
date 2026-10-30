@@ -133,6 +133,15 @@
 | `VIDEO_INPUT_MAX_BYTES` | سقف ورودی |
 | `VIDEO_INPUT_RETENTION_MINUTES` | retention رسانه ورودی |
 
+## قیمت‌گذاری نوآ بر اساس هزینه
+
+| متغیر | کاربرد |
+| --- | --- |
+| `NOA_USD_RATE_REFRESH` | `off` خواندن خودکار نرخ دلار از ارزدیجیتال را خاموش می‌کند (پیش‌فرض: روشن) |
+| `NOA_USD_RATE_REFRESH_MS` | فاصلهٔ خواندن نرخ (پیش‌فرض ۹۰۰۰۰۰، حداقل ۳۰۰۰۰۰) |
+
+سود، حالت چت، بازهٔ نرخ و هزینهٔ مدل‌ها در پایگاه‌داده و پنل ادمین تنظیم می‌شوند؛ جزئیات در [noa-cost-pricing.md](noa-cost-pricing.md).
+
 ## پایش Bale و پرداخت
 
 - `BALE_BOT_TOKEN`، `BALE_WEBHOOK_PUBLIC_URL` و `BALE_WEBHOOK_PATH` برای monitor/integration Bale.
