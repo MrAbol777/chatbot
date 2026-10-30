@@ -544,11 +544,6 @@ export default function VideoGenerationsAdmin() {
   return (
     <div className="video-admin">
       <div className="video-admin__header">
-        <div>
-          <span className="video-admin__eyebrow">کتابخانه خروجی‌ها</span>
-          <h3>ویدیوهای ساخته‌شده</h3>
-          <p>مشاهده کاربر، پرامپت، تصویر ورودی، تنظیمات اجرا و خروجی نهایی هر درخواست.</p>
-        </div>
         <Button type="button" variant="secondary" disabled={loading} onClick={() => void load(page)}>
           {loading ? 'در حال بروزرسانی…' : 'بروزرسانی'}
         </Button>

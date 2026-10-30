@@ -45,19 +45,32 @@ describe('NoaCostPricingAdmin', () => {
   });
 
   it('shows the live rate, the Noa per dollar and a held rate awaiting review', async () => {
-    render(<NoaCostPricingAdmin />);
+    render(<NoaCostPricingAdmin part="rate" />);
     expect(await screen.findByText('۳۳۹')).toBeTruthy();
     expect(screen.getByText('یک تغییر بزرگ نرخ دلار منتظر تأیید شماست.')).toBeTruthy();
     expect(screen.getByRole('radio', { name: /آزمایشی \(سایه\)/ })).toHaveProperty('checked', true);
-    expect(screen.getByText(/۱۲ نمونه/)).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: 'پذیرش' }));
     await waitFor(() => expect(calls.some((call) => call.url === '/api/admin/noa/cost-pricing/usd-rates/8/review')).toBe(true));
     expect(calls.find((call) => call.url.endsWith('/review'))?.body).toEqual({ decision: 'accept' });
   });
 
+  it('shows the 7-day report only in the report view', async () => {
+    render(<NoaCostPricingAdmin part="report" />);
+    expect(await screen.findByText(/۱۲ نمونه/)).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(calls.some((call) => call.url.startsWith('/api/admin/noa/cost-pricing/margin-report'))).toBe(true);
+  });
+
+  it('does not fetch the report for the other views', async () => {
+    render(<NoaCostPricingAdmin part="models" />);
+    expect(await screen.findByText('gemini-2.5-flash')).toBeTruthy();
+    expect(calls.some((call) => call.url.includes('margin-report'))).toBe(false);
+    expect(screen.queryByText(/گزارش ۷ روز/)).toBeNull();
+  });
+
   it('switches chat to token pricing with the current policy version', async () => {
-    render(<NoaCostPricingAdmin />);
+    render(<NoaCostPricingAdmin part="rate" />);
     await userEvent.click(await screen.findByRole('radio', { name: /توکنی \(زنده\)/ }));
     await userEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ سیاست' }));
     await waitFor(() => expect(calls.some((call) => call.url === '/api/admin/noa/cost-pricing/policy')).toBe(true));

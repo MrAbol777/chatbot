@@ -59,7 +59,11 @@ function formatDate(value: string | null): string {
 
 const errorText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
-function NoaCostPricingAdmin() {
+export type CostPricingPart = 'rate' | 'models' | 'actions' | 'report';
+
+// One component, four independent views: the Noa page shows exactly one part
+// at a time, so each stays short instead of stacking into a single long page.
+function NoaCostPricingAdmin({ part }: { part: CostPricingPart }) {
   const [data, setData] = useState<AdminNoaCostPricing | null>(null);
   const [report, setReport] = useState<AdminNoaMarginReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,9 +79,12 @@ function NoaCostPricingAdmin() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [overview, margin] = await Promise.all([fetchAdminNoaCostPricing(), fetchAdminNoaMarginReport(7)]);
+      const [overview, margin] = await Promise.all([
+        fetchAdminNoaCostPricing(),
+        part === 'report' ? fetchAdminNoaMarginReport(7) : Promise.resolve(null)
+      ]);
       setData(overview);
-      setReport(margin);
+      if (margin) setReport(margin);
       setPolicyDraft(overview.policy);
       setModelDrafts(Object.fromEntries(overview.modelCosts.map((item) => [item.modelKey, item])));
       setActionDrafts(Object.fromEntries(overview.actionCosts.map((item) => [item.actionKey, item])));
@@ -86,7 +93,7 @@ function NoaCostPricingAdmin() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [part]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -136,21 +143,15 @@ function NoaCostPricingAdmin() {
   const pendingRates = data?.recentRates.filter((rate) => rate.status === 'pending_review') || [];
 
   return (
-    <section className="noa-finance__section noa-cost-pricing" aria-labelledby="noa-cost-pricing-title" aria-busy={loading}>
-      <div className="noa-finance__section-heading">
-        <div>
-          <h4 id="noa-cost-pricing-title">قیمت‌گذاری خودکار بر اساس هزینه</h4>
-          <p>نرخ دلار هر ۱۵ دقیقه از ارزدیجیتال خوانده می‌شود؛ قیمت نوآ = هزینهٔ دلاری × نرخ × (۱ + سود) ÷ تومان هر نوآ.</p>
-        </div>
-        <Button type="button" size="sm" variant="secondary" onClick={() => void load()} disabled={loading}>
-          {loading ? 'در حال دریافت…' : 'بروزرسانی'}
-        </Button>
-      </div>
-
+    <div className="noa-cost-pricing" aria-busy={loading}>
       <div role="status" aria-live="polite">
         {feedback ? <InlineMessage text={feedback.text} variant={feedback.kind} /> : null}
       </div>
 
+      {part === 'rate' ? (<>
+      <p className="noa-cost-pricing__hint">
+        نرخ دلار هر ۱۵ دقیقه از ارزدیجیتال خوانده می‌شود؛ قیمت نوآ = هزینهٔ دلاری × نرخ × (۱ + سود) ÷ تومان هر نوآ.
+      </p>
       {data?.alerts.map((alert) => {
         const text = alert.code === 'NO_ACCEPTED_RATE' ? 'هنوز هیچ نرخ دلار پذیرفته‌ای ثبت نشده؛ چت با قیمت ثابت حساب می‌شود.'
           : alert.code === 'RATE_STALE' ? `آخرین نرخ دلار ${formatDecimalFa(String(alert.ageMinutes ?? 0))} دقیقه پیش ثبت شده و کهنه است.`
@@ -279,7 +280,10 @@ function NoaCostPricingAdmin() {
         </form>
       ) : null}
 
-      <h5>هزینهٔ مدل‌ها (دلار برای هر یک میلیون توکن)</h5>
+      </>) : null}
+
+      {part === 'models' ? (<>
+      <h4>هزینهٔ مدل‌ها <small>(دلار برای هر یک میلیون توکن)</small></h4>
       <div className="noa-cost-pricing__table-wrap">
         <table className="noa-cost-pricing__table">
           <thead><tr><th scope="col">مدل</th><th scope="col">ورودی</th><th scope="col">خروجی</th><th scope="col">فعال</th><th scope="col"><span className="sr-only">ذخیره</span></th></tr></thead>
@@ -319,7 +323,10 @@ function NoaCostPricingAdmin() {
         </table>
       </div>
 
-      <h5>هزینهٔ هر واحد عملیات (دلار)</h5>
+      </>) : null}
+
+      {part === 'actions' ? (<>
+      <h4>هزینهٔ دلاری هر واحد عملیات</h4>
       <p className="noa-cost-pricing__hint">با روشن کردن «خودکار»، قیمت نوآی آن عملیات با هر تغییر نرخ دلار یا سود دوباره محاسبه می‌شود.</p>
       <div className="noa-pricing-grid">
         {Object.values(actionDrafts).map((action) => (
@@ -349,7 +356,10 @@ function NoaCostPricingAdmin() {
         ))}
       </div>
 
-      <h5>گزارش ۷ روز اخیر</h5>
+      </>) : null}
+
+      {part === 'report' ? (<>
+      <h4>گزارش ۷ روز اخیر</h4>
       <div className="noa-cost-pricing__table-wrap">
         <table className="noa-cost-pricing__table">
           <thead>
@@ -373,7 +383,10 @@ function NoaCostPricingAdmin() {
         </table>
       </div>
 
-      <h5>آخرین نرخ‌های خوانده‌شده</h5>
+      </>) : null}
+
+      {part === 'rate' ? (<>
+      <h4>آخرین نرخ‌های خوانده‌شده</h4>
       <ul className="noa-cost-pricing__rates">
         {data?.recentRates.slice(0, 8).map((rate) => (
           <li key={rate.rateId}>
@@ -383,7 +396,8 @@ function NoaCostPricingAdmin() {
           </li>
         ))}
       </ul>
-    </section>
+      </>) : null}
+    </div>
   );
 }
 

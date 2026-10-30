@@ -17,6 +17,9 @@ import type { AdminTab, DashboardStats, MonitoringRange, MonitoringStatus } from
 import { handleAdminResponse } from '../admin.types';
 import { useAdminCachedData } from '../adminCache';
 import './DashboardTab.css';
+import SubTabs, { subPanelId, subTabId } from '../ui/SubTabs';
+import { useAdminView } from '../ui/adminRoute';
+import { ViewOnly } from '../ui/ViewOnly';
 
 const RANGE_OPTIONS: Array<{ value: MonitoringRange; label: string }> = [
   { value: '1h', label: '۱ ساعت' },
@@ -123,8 +126,17 @@ function KpiCard({ label, value, change = 0, tone, inverseTrend = false, helper 
   );
 }
 
+const DASHBOARD_VIEWS = ['overview', 'users', 'performance', 'services'] as const;
+const DASHBOARD_VIEW_LABELS: Record<(typeof DASHBOARD_VIEWS)[number], string> = {
+  overview: 'نمای کلی',
+  users: 'کاربران',
+  performance: 'عملکرد',
+  services: 'سرویس‌ها و صف‌ها'
+};
+
 export default function DashboardTab({ onNavigate }: DashboardTabProps) {
   const [range, setRange] = useState<MonitoringRange>('24h');
+  const [view, setView] = useAdminView(DASHBOARD_VIEWS);
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(30);
 
   const fetchDashboard = useCallback(async () => {
@@ -184,13 +196,23 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
 
   return (
     <div className="monitoring-center" aria-busy={loading}>
+      <SubTabs
+        idPrefix="dashboard"
+        label="بخش‌های داشبورد"
+        tabs={DASHBOARD_VIEWS.map((id) => ({
+          id,
+          label: DASHBOARD_VIEW_LABELS[id],
+          badge: id === 'overview' && dashboard ? dashboard.alerts.length : null,
+          tone: 'attention' as const
+        }))}
+        value={view}
+        onChange={setView}
+      />
+
       <section className="monitoring-toolbar" aria-label="کنترل‌های مرکز پایش">
         <div className="monitoring-toolbar__intro">
           <span className="monitoring-live-dot" aria-hidden="true" />
-          <div>
-            <h3>مرکز پایش دانوآ</h3>
-            <p>سلامت سرویس‌ها، کیفیت AI، صف عملیات و مصرف مالی در یک نما</p>
-          </div>
+          <strong>پایش زنده</strong>
         </div>
         <div className="monitoring-toolbar__controls">
           <label>
@@ -211,6 +233,7 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
         </div>
       </section>
 
+      <div className="admin-subpanel" role="tabpanel" id={subPanelId('dashboard', view)} aria-labelledby={subTabId('dashboard', view)} tabIndex={0}>
       {error ? <InlineMessage text={error} variant="error" /> : null}
 
       {loading && !dashboard ? (
@@ -229,6 +252,7 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
             {dashboard.meta.requestMetricsSampled ? <span className="monitoring-sample-note">نمایش نمونه ۵۰هزار درخواست اخیر</span> : null}
           </div>
 
+          <ViewOnly view={view} show="overview">
           <section className="monitoring-health-grid" aria-label="سلامت سرویس‌ها">
             {dashboard.health.map((item) => (
               <article key={item.key} className="monitoring-health-card">
@@ -251,6 +275,8 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
             <KpiCard label="مصرف نوآ" value={faNumber(dashboard.kpis.noaSpent.value, 2)} change={dashboard.kpis.noaSpent.changePct} tone="primary" inverseTrend helper={`${faNumber(dashboard.kpis.tokens.value)} توکن ثبت‌شده`} />
           </section>
 
+          </ViewOnly>
+          <ViewOnly view={view} show="users">
           <section className="monitoring-users-section" aria-labelledby="monitoring-users-heading">
             <div className="monitoring-section-heading">
               <div>
@@ -282,6 +308,8 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
             </div>
           </section>
 
+          </ViewOnly>
+          <ViewOnly view={view} show="performance">
           <section className="monitoring-chart-grid">
             <article className="monitoring-card monitoring-card--wide">
               <div className="monitoring-card__header">
@@ -353,6 +381,8 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
             </article>
           </section>
 
+          </ViewOnly>
+          <ViewOnly view={view} show="services">
           <section className="monitoring-operations-grid">
             <article className="monitoring-card monitoring-card--providers">
               <div className="monitoring-card__header">
@@ -406,6 +436,8 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
             </article>
           </section>
 
+          </ViewOnly>
+          <ViewOnly view={view} show="overview">
           <section className="monitoring-bottom-grid">
             <article className="monitoring-card">
               <div className="monitoring-card__header"><div><h4>هشدارهای فعال</h4><p>مواردی که به اقدام مدیریتی نیاز دارند</p></div><span className="monitoring-alert-count">{faNumber(dashboard.alerts.length)}</span></div>
@@ -436,6 +468,8 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
             </article>
           </section>
 
+          </ViewOnly>
+          <ViewOnly view={view} show="services">
           <footer className="monitoring-runtime">
             <span>Node {dashboard.process.nodeVersion}</span>
             <span>RSS: {faNumber(dashboard.process.rssMb, 1)} MB</span>
@@ -444,8 +478,10 @@ export default function DashboardTab({ onNavigate }: DashboardTabProps) {
             <span>Event Loop: {faNumber(dashboard.process.eventLoopUtilizationPercent, 1)}%</span>
             <span>Uptime: {formatDuration(dashboard.process.uptimeSeconds * 1000)}</span>
           </footer>
+          </ViewOnly>
         </>
       ) : null}
+      </div>
     </div>
   );
 }

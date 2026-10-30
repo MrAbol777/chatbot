@@ -476,14 +476,25 @@ export const TAB_DESCRIPTIONS: Record<AdminTab, string> = {
   support: 'مشاهده گزارش خطاها و پاسخ‌گویی مستقیم به کاربران'
 };
 
-export const TAB_GROUPS: Array<{ label: string; items: AdminTab[] }> = [
-  { label: 'مانیتورینگ', items: ['dashboard', 'errors', 'userTimeline'] },
-  { label: 'محصول و کاربران', items: ['users', 'broadcastMessages', 'moderation', 'imageGenerations', 'videoGenerations'] },
-  { label: 'نوآ و پرداخت', items: ['noaFinance'] },
-  { label: 'هوش مصنوعی', items: ['aiRouting', 'videoPromptProfiles'] },
-  { label: 'سیستم و امنیت', items: ['siteSettings', 'supervisedOtp', 'config', 'audit'] },
-  { label: 'ارتباط با کاربران', items: ['support'] }
+// Sidebar structure: pages are grouped by the job an admin is doing, not by
+// the module that implements them. Order inside a group is most-used first.
+export const TAB_GROUPS: Array<{ id: string; label: string; items: AdminTab[] }> = [
+  { id: 'overview', label: 'نمای کلی', items: ['dashboard'] },
+  { id: 'people', label: 'کاربران و ارتباط', items: ['users', 'userTimeline', 'support', 'broadcastMessages'] },
+  { id: 'content', label: 'محتوا و ایمنی', items: ['moderation', 'imageGenerations', 'videoGenerations'] },
+  { id: 'finance', label: 'مالی', items: ['noaFinance'] },
+  { id: 'ai', label: 'هوش مصنوعی', items: ['aiRouting', 'videoPromptProfiles'] },
+  { id: 'system', label: 'سیستم', items: ['errors', 'siteSettings', 'config', 'supervisedOtp', 'audit'] }
 ];
+
+export const ROLE_LABELS: Record<AdminRole, string> = {
+  superadmin: 'مدیر ارشد',
+  admin: 'مدیر',
+  finance: 'مالی',
+  moderator: 'ناظر محتوا',
+  developer: 'توسعه‌دهنده',
+  support: 'پشتیبان'
+};
 
 export const ROLE_ALLOWED_TABS: Record<AdminRole, AdminTab[]> = {
   superadmin: [

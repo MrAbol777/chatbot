@@ -1,0 +1,533 @@
+/*
+ * Admin shell: sidebar, top bar, mobile drawer and the shared page primitives
+ * (sub-tabs, panels). Everything is built on the design-system semantic tokens,
+ * so both themes and dark mode work without per-page overrides.
+ *
+ * The legacy --admin-* variables below are aliases of those tokens: pages that
+ * still use them (users, settings, audit, ...) follow the theme automatically.
+ */
+
+.admin-panel {
+  --admin-surface: var(--color-surface);
+  --admin-card: var(--color-surface-container-lowest);
+  --admin-card-muted: var(--color-surface-container-low);
+  --admin-border: var(--color-outline-variant);
+  --admin-border-strong: var(--color-outline);
+  --admin-text: var(--color-on-surface);
+  --admin-text-soft: var(--color-on-surface-variant);
+  --admin-highlight: var(--color-primary);
+  --admin-highlight-strong: var(--color-on-primary-fixed-variant);
+  --admin-accent-cool: var(--color-secondary);
+  --admin-danger: var(--color-error);
+
+  --admin-sidebar-width: 248px;
+  --admin-radius: var(--radius-md);
+  --admin-focus: 0 0 0 3px var(--color-focus-ring-soft);
+
+  display: grid;
+  grid-template-columns: var(--admin-sidebar-width) minmax(0, 1fr);
+  min-height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font-family: var(--font-family-base);
+}
+
+.admin-panel :focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---- skip link ---- */
+
+.admin-skip-link {
+  position: fixed;
+  inset-inline-start: 16px;
+  top: 8px;
+  z-index: var(--z-toast);
+  padding: 10px 14px;
+  border-radius: var(--radius-default);
+  background: var(--color-inverse-surface);
+  color: var(--color-inverse-on-surface);
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform var(--motion-fast) ease;
+}
+
+.admin-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* ---- sidebar ---- */
+
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  border-inline-end: 1px solid var(--admin-border);
+  background: var(--admin-card);
+}
+
+.admin-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 8px;
+}
+
+.admin-sidebar__mark {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.admin-sidebar__name {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+}
+
+.admin-sidebar__name strong {
+  font-size: 1.05rem;
+}
+
+.admin-sidebar__name small {
+  color: var(--admin-text-soft);
+  font-size: var(--font-size-xs);
+}
+
+.admin-sidebar__close {
+  display: none;
+}
+
+.admin-nav {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 10px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.admin-nav__group + .admin-nav__group {
+  margin-top: 8px;
+}
+
+.admin-nav__label {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  color: var(--admin-text-soft);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.admin-nav__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-nav__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-default);
+  color: var(--admin-text-soft);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.admin-nav__link > svg {
+  flex: none;
+  opacity: 0.85;
+}
+
+.admin-nav__link:hover {
+  background: var(--admin-card-muted);
+  color: var(--admin-text);
+}
+
+.admin-nav__link.is-active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.admin-nav__link.is-active::before {
+  content: '';
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: -10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-primary);
+}
+
+[dir='rtl'] .admin-nav__link.is-active::before {
+  border-radius: 3px 0 0 3px;
+}
+
+.admin-nav__skeleton {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.admin-nav__skeleton i {
+  display: block;
+  height: 32px;
+  border-radius: var(--radius-default);
+  background: var(--admin-card-muted);
+  animation: admin-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes admin-pulse {
+  50% { opacity: 0.5; }
+}
+
+.admin-sidebar__user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-sidebar__avatar {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 800;
+}
+
+.admin-sidebar__user-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.admin-sidebar__user-text strong {
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-sidebar__user-text small {
+  color: var(--admin-text-soft);
+  font-size: var(--font-size-xs);
+}
+
+/* ---- top bar and content ---- */
+
+.admin-main {
+  min-width: 0;
+}
+
+.admin-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 28px 4px;
+}
+
+.admin-topbar__heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-topbar__crumb {
+  margin: 0 0 2px;
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.admin-topbar h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.35;
+}
+
+.admin-topbar h1:focus {
+  outline: none;
+}
+
+.admin-topbar__desc {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--admin-text-soft);
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-topbar__menu {
+  display: none;
+}
+
+.admin-topbar__menu,
+.admin-sidebar__close {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-default);
+  background: var(--admin-card);
+  color: var(--admin-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.admin-topbar__menu:hover,
+.admin-sidebar__close:hover {
+  background: var(--admin-card-muted);
+}
+
+.admin-content {
+  width: 100%;
+  max-width: 1480px;
+  min-width: 0;
+  padding: 16px 28px 40px;
+  margin-inline: auto;
+}
+
+.admin-content:focus {
+  outline: none;
+}
+
+.admin-content__loading {
+  padding: 32px;
+  color: var(--admin-text-soft);
+  text-align: center;
+}
+
+.admin-backdrop {
+  display: none;
+}
+
+/* ---- section error ---- */
+
+.admin-section-error {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 24px;
+  border: 1px solid var(--color-error);
+  border-radius: var(--admin-radius);
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+}
+
+.admin-section-error p {
+  margin: 0;
+}
+
+/* ---- sub-tabs ---- */
+
+.admin-subtabs {
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-base);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+}
+
+/* flex-basis/width 0 keeps the scrollable list from reporting its full content
+   width as a minimum size, which would otherwise widen the whole page. */
+.admin-subtabs__list {
+  display: flex;
+  flex: 1 1 0;
+  gap: 4px;
+  width: 0;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.admin-subtabs__list::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-subtabs__tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-default) var(--radius-default) 0 0;
+  background: transparent;
+  color: var(--admin-text-soft);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+.admin-subtabs__tab:hover {
+  background: var(--admin-card-muted);
+  color: var(--admin-text);
+}
+
+.admin-subtabs__tab.is-selected {
+  color: var(--color-primary);
+}
+
+.admin-subtabs__tab.is-selected::after {
+  content: '';
+  position: absolute;
+  inset-inline: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-primary);
+}
+
+.admin-subtabs__badge {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--admin-card-muted);
+  color: var(--admin-text-soft);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.admin-subtabs__badge.is-attention {
+  background: var(--color-error);
+  color: var(--color-on-error);
+}
+
+.admin-subtabs__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+}
+
+.admin-subpanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.admin-subpanel:focus {
+  outline: none;
+}
+
+/* ---- mobile ---- */
+
+@media (max-width: 960px) {
+  .admin-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The sidebar becomes a drawer that slides in from the start edge (right in
+     RTL). While closed it is hidden, so it is skipped by keyboard and
+     screen readers. */
+  .admin-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: var(--z-modal);
+    width: min(300px, 86vw);
+    box-shadow: var(--shadow-lg);
+    visibility: hidden;
+    transform: translateX(100%);
+    transition: transform var(--motion-normal) var(--motion-ease-standard), visibility 0s linear var(--motion-normal);
+  }
+
+  [dir='ltr'] .admin-sidebar {
+    transform: translateX(-100%);
+  }
+
+  .admin-sidebar.is-open {
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  .admin-sidebar__close,
+  .admin-topbar__menu {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
+  }
+
+  .admin-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-modal) - 1);
+    display: block;
+    background: rgba(10, 8, 20, 0.5);
+  }
+
+  .admin-topbar {
+    padding: 14px 16px 4px;
+  }
+
+  .admin-topbar h1 {
+    font-size: 1.2rem;
+  }
+
+  .admin-topbar__desc {
+    display: none;
+  }
+
+  .admin-content {
+    padding: 12px 16px 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-sidebar,
+  .admin-nav__link,
+  .admin-subtabs__tab,
+  .admin-nav__skeleton i {
+    transition: none;
+    animation: none;
+  }
+}
