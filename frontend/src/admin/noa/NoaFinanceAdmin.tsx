@@ -22,6 +22,7 @@ import {
 } from '../../noa/noa.service';
 import { divideDecimal, formatDecimalFa, formatTomanFa, normalizeNonNegativeDecimal, normalizePositiveDecimal, toAsciiDigits } from '../../noa/decimal';
 import type { AdminNoaDailyFreeConfig, AdminNoaUser, AdminNoaUserWallet, NoaBankTransferAccount, NoaExchangeRate, NoaPricingConfig, NoaReceipt, NoaReceiptStatus } from '../../noa/noa.types';
+import NoaCostPricingAdmin from './NoaCostPricingAdmin';
 import './NoaFinanceAdmin.css';
 
 type Feedback = { kind: 'success' | 'error'; text: string } | null;
@@ -635,7 +636,7 @@ function NoaFinanceAdmin() {
               aria-describedby="noa-daily-free-help"
             />
             <small id="noa-daily-free-help">
-              مثلاً با قیمت ۰٫۱۲ برای هر پیام، مقدار ۰٫۶ یعنی ۵ پیام رایگان در روز.
+              مثلاً با قیمت ۱٫۲ برای هر پیام، مقدار ۶ یعنی ۵ پیام رایگان در روز.
             </small>
           </label>
           <label htmlFor="noa-daily-free-cap">
@@ -726,6 +727,8 @@ function NoaFinanceAdmin() {
           </Button>
         </form>
       </section>
+
+      <NoaCostPricingAdmin />
 
       <section className="noa-finance__section" aria-labelledby="noa-pricing-title">
         <div className="noa-finance__section-heading">

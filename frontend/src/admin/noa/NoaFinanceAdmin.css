@@ -890,3 +890,127 @@
     grid-column: auto;
   }
 }
+
+/* Cost-based pricing */
+.noa-cost-pricing h5 {
+  margin: 8px 0 0;
+}
+
+.noa-cost-pricing__row,
+.noa-cost-pricing__pending-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.noa-cost-pricing__pending {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-warning, #f79009) 40%, var(--color-border, #e4e7ec));
+  border-radius: 14px;
+}
+
+.noa-cost-pricing__pending-row > span {
+  flex: 1;
+  min-width: 220px;
+}
+
+.noa-cost-pricing__policy {
+  display: grid;
+  gap: 14px;
+}
+
+.noa-cost-pricing__policy fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border, #e4e7ec);
+  border-radius: 14px;
+}
+
+.noa-cost-pricing__policy legend {
+  padding: 0 6px;
+  font-weight: 800;
+}
+
+.noa-cost-pricing__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.noa-cost-pricing__grid > label {
+  display: grid;
+  gap: 7px;
+  font-weight: 700;
+}
+
+.noa-cost-pricing__hint {
+  margin: 0;
+  color: var(--color-muted, #667085);
+}
+
+.noa-cost-pricing__table-wrap {
+  overflow-x: auto;
+}
+
+.noa-cost-pricing__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .9rem;
+}
+
+.noa-cost-pricing__table th,
+.noa-cost-pricing__table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--color-border, #e4e7ec);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.noa-cost-pricing__table th[scope="row"] small {
+  display: block;
+  color: var(--color-muted, #667085);
+  font-weight: 500;
+}
+
+.noa-cost-pricing__table input[type="text"] {
+  min-width: 90px;
+}
+
+.noa-cost-pricing__rates {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noa-cost-pricing__rates li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.noa-cost-pricing__rates small {
+  color: var(--color-muted, #667085);
+}
+
+.noa-cost-pricing .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .noa-cost-pricing__grid {
+    grid-template-columns: 1fr;
+  }
+}
