@@ -26,10 +26,10 @@ html[data-color-mode] .noa-page {
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
   background: var(--chat-canvas);
-  padding: 28px 32px 48px;
+  padding: 24px clamp(24px, 3vw, 48px) 40px;
 }
 html[data-color-mode] .noa-page__header {
-  width: min(800px, 100%);
+  width: 100%;
   margin: 0 auto 28px;
   padding: 0 0 22px;
   display: flex;
@@ -64,7 +64,7 @@ html[data-color-mode] .chat-shell.view-noa .noa-page__header .generate-page-back
 .noa-page .ds-button--primary:hover:not(:disabled), .noa-wallet-dialog .ds-button--primary:hover:not(:disabled) { background: var(--chat-brand-hover); }
 .noa-page .ds-button:disabled, .noa-wallet-dialog .ds-button:disabled { cursor: not-allowed; opacity: .55; }
 
-.noa-wallet { width: min(800px, 100%); margin-inline: auto; display: grid; gap: 28px; min-width: 0; }
+.noa-wallet { width: 100%; margin-inline: auto; display: grid; gap: 28px; min-width: 0; }
 .noa-wallet [hidden] { display: none !important; }
 .noa-wallet__summary, .noa-receipt-form {
   min-width: 0; border: 1px solid var(--chat-border); border-radius: 16px;
@@ -240,6 +240,14 @@ html[data-color-mode] .noa-wallet-dialog--receipt-expanded { width: min(960px, c
 .noa-file-field input:focus-visible + label, .noa-wallet__section-title h2:focus-visible, .noa-wallet__balance:focus-visible {
   outline: 2px solid var(--chat-brand);
   outline-offset: 4px;
+}
+@media (min-width: 1024px) {
+  .noa-wallet__summary:has(.noa-wallet__free) { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .noa-wallet__free { align-content: center; border-top: 0; border-inline-start: 1px solid var(--chat-border); border-radius: 0; }
+  .noa-receipt-form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px 32px; }
+  .noa-receipt-form__header, .noa-receipt-form__rate, .noa-receipt-submit-hint { grid-column: 1 / -1; }
+  .noa-receipt-item__summary-copy { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 24px; }
+  .noa-receipt-item__body { max-width: 720px; }
 }
 @media (max-width: 767px) {
   html[data-color-mode] .noa-page { padding: 20px 18px 32px; }

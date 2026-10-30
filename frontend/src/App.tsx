@@ -22,6 +22,7 @@ import NoaWalletPanel from './noa/NoaWalletPanel';
 import { formatDecimalFa } from './noa/decimal';
 import { fetchPendingNoaNotifications } from './noa/noa.service';
 import { useNoaWallet } from './noa/useNoaWallet';
+import { useWebSearch } from './services/useWebSearch';
 import type { InsufficientBalanceDetails } from './noa/insufficientBalance';
 import {
   authNoticeMessage,
@@ -669,6 +670,12 @@ function ChatApp() {
     try { return !!localStorage.getItem('chat_auth_token'); } catch { return false; }
   })();
   const noaWallet = useNoaWallet(Boolean(profile?.id && hasAuthToken));
+  const webSearch = useWebSearch(Boolean(profile?.id && hasAuthToken));
+  // A switch left on under an attached picture would re-arm itself when the
+  // picture is removed; attaching one turns it off for good.
+  useEffect(() => {
+    if (attachments.length > 0) webSearch.setOn(false);
+  }, [attachments.length, webSearch.setOn]);
   const [noaRefreshVersion, setNoaRefreshVersion] = useState(0);
   const noaNotificationUserRef = useRef<string | null>(null);
 
@@ -2356,6 +2363,8 @@ function ChatApp() {
       }));
     };
     const animator = createSmoothStreamAnimator((text) => patchAssistant({ content: text }));
+    // A search runs before the first word; the first word ends that wait.
+    let searchWaitOver = !payload.webSearch;
     activeStreamRef.current = {
       controller,
       conversationId: retryPayload.conversationId,
@@ -2377,6 +2386,8 @@ function ChatApp() {
               content: '',
               timestamp: new Date().toISOString(),
               streamStatus: 'streaming',
+              streamPhase: payload.webSearch ? 'searching' : undefined,
+              webSearch: undefined,
               imageStudioRedirect: Boolean(event.imageStudioRedirect),
               turnId: payload.turnId,
               attemptId: payload.attemptId,
@@ -2392,13 +2403,21 @@ function ChatApp() {
               updatedAt: new Date().toISOString()
             };
           });
+        } else if (event.type === 'status' && event.phase === 'searching') {
+          if (!searchWaitOver) patchAssistant({ streamPhase: 'searching' });
         } else if (event.type === 'delta' && event.delta) {
+          if (!searchWaitOver) {
+            searchWaitOver = true;
+            patchAssistant({ streamPhase: undefined });
+          }
           animator.push(event.delta);
         } else if (event.type === 'done') {
           await animator.finish();
           patchAssistant({
             content: event.reply || undefined,
             streamStatus: 'completed',
+            streamPhase: undefined,
+            ...(event.webSearch ? { webSearch: event.webSearch } : {}),
             attemptId: event.attemptId,
             imageStudioRedirect: Boolean(event.imageStudioRedirect),
             streamError: undefined
@@ -2424,7 +2443,7 @@ function ChatApp() {
         } else if (event.type === 'error') {
           animator.cancel();
           const message = event.message || 'دریافت پاسخ ناموفق بود.';
-          patchAssistant({ streamStatus: 'failed', streamError: message });
+          patchAssistant({ streamStatus: 'failed', streamPhase: undefined, streamError: message });
           setSupportIssue(message);
         }
       });
@@ -2434,6 +2453,7 @@ function ChatApp() {
         const content = animator.cancel();
         patchAssistant({
           ...(content ? { content } : {}),
+          streamPhase: undefined,
           streamStatus: active?.stoppedByUser ? 'cancelled' : 'failed',
           streamError: active?.stoppedByUser ? 'پاسخ با درخواست شما متوقف شد.' : 'ارتباط هنگام دریافت پاسخ قطع شد.'
         });
@@ -2441,7 +2461,7 @@ function ChatApp() {
       } else {
         animator.cancel();
         const message = error instanceof Error ? error.message : 'دریافت پاسخ ناموفق بود.';
-        patchAssistant({ streamStatus: 'failed', streamError: message });
+        patchAssistant({ streamStatus: 'failed', streamPhase: undefined, streamError: message });
         setSupportIssue(message);
       }
       if (error instanceof Error) (error as Error & { streamHandled?: boolean }).streamHandled = true;
@@ -2491,6 +2511,8 @@ function ChatApp() {
         },
         retryPayload
       });
+      // A retry that searched used the switch like any other send.
+      if (retryPayload.webSearch) webSearch.consume();
     } catch (error) {
       if (!(error instanceof Error && (error as Error & { streamHandled?: boolean }).streamHandled)) {
         notify.warning(error instanceof Error ? error.message : 'تلاش مجدد ناموفق بود.');
@@ -2514,6 +2536,8 @@ function ChatApp() {
       return;
     }
     sendInFlightRef.current = true;
+    // Web search applies to a plain text message only; the server prices it.
+    const webSearchRequest = webSearch.requestFor(hasAttachments);
 
     const effectiveUserText = content || 'لطفاً محتوای عکس را توضیح بده.';
     const nextPersonality = updatePersonalityFromMessage(normalizePersonality(profile.personality), effectiveUserText);
@@ -2666,7 +2690,8 @@ function ChatApp() {
           images: item.images
         })),
         conversationId: currentConversation.id,
-        clientMessageId: userMessage.id || generateMessageId('user')
+        clientMessageId: userMessage.id || generateMessageId('user'),
+        ...(webSearchRequest ? { webSearch: webSearchRequest } : {})
       };
       const chatResult = await executeStreamingChat({
         payload: {
@@ -2789,6 +2814,20 @@ function ChatApp() {
       }));
     } catch (error) {
       const requestError = error as ChatRequestError;
+      // A refused search (switched off, no longer for sale) is explained in
+      // words; the code the server sends is not for the child.
+      if (requestError.payload?.error?.startsWith('WEB_SEARCH_')) {
+        const refusal = requestError.payload.message || 'جستجوی عمیق فعلاً در دسترس نیست.';
+        webSearch.setOn(false);
+        void webSearch.refresh();
+        notify.warning(refusal);
+        updateConversation(currentConversation.id, (item) => ({
+          ...item,
+          messages: [...item.messages, { role: 'assistant', content: `${refusal} می‌تونی پیامت رو بدون جستجو بفرستی.`, timestamp: new Date().toISOString() }],
+          updatedAt: new Date().toISOString()
+        }));
+        return;
+      }
       const isInsufficientBalance =
         requestError.payload?.error === 'NOA_INSUFFICIENT_FUNDS' ||
         requestError.payload?.error === 'NOA_INSUFFICIENT_BALANCE' ||
@@ -2802,7 +2841,7 @@ function ChatApp() {
           timestamp: new Date().toISOString(),
           billingError: {
             kind: 'insufficient_balance',
-            actionKey: requestError.payload?.actionKey,
+            actionKey: webSearchRequest ? 'web_search' : requestError.payload?.actionKey,
             balanceNoa: requestError.payload?.balanceNoa,
             requiredNoa: requestError.payload?.requiredNoa,
             shortfallNoa: requestError.payload?.shortfallNoa,
@@ -2819,7 +2858,7 @@ function ChatApp() {
         });
         setInputValue(content);
         setInsufficientBalance({
-          actionKey: requestError.payload?.actionKey,
+          actionKey: webSearchRequest ? 'web_search' : requestError.payload?.actionKey,
           balanceNoa: requestError.payload?.balanceNoa,
           requiredNoa: requestError.payload?.requiredNoa,
           shortfallNoa: requestError.payload?.shortfallNoa
@@ -2872,6 +2911,7 @@ function ChatApp() {
       }));
     } finally {
       if (sentSuccessfully) {
+        webSearch.consume();
         writeSessionValue(CHAT_DRAFT_NEW_KEY, '');
         writeSessionValue(getChatDraftKey(currentConversation.id), '');
       } else {
@@ -4332,6 +4372,19 @@ function ChatApp() {
             ]}
             onOpenStarterIdeas={openStarterIdeas}
             starterIdeasOpen={starterIdeasOpen}
+            webSearch={webSearch.available ? {
+              options: webSearch.options,
+              level: webSearch.level,
+              on: webSearch.on && attachments.length === 0,
+              onToggle: webSearch.setOn,
+              onSelectLevel: webSearch.selectLevel,
+              onBlockedClick: (reason: string) => notify.info(reason),
+              disabledReason: attachments.length > 0
+                ? 'جستجوی عمیق برای پیام همراه عکس کار نمی‌کند.'
+                : isSending
+                  ? 'تا پایان پاسخ صبر کن.'
+                  : undefined
+            } : undefined}
           />
         ) : null}
       </div>

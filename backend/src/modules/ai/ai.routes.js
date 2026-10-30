@@ -35,6 +35,7 @@ function createAiRouter(deps) {
   });
 
   router.post('/api/chat', controller.postChat);
+  router.get('/api/chat/web-search/options', controller.getWebSearchOptions);
 
   const requireUser = createAuthMiddleware({
     jwtSecret: deps.jwtSecret,

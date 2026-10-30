@@ -1,5 +1,6 @@
 import { ChatMessage, UserProfile, ImageStudioHandoff } from '../types';
 import type { IconName } from '../components/Icon';
+import type { WebSearchLevel, WebSearchResult } from '../services/webSearch';
 
 export type RecordingAction = 'idle' | 'confirm' | 'cancel';
 export type LandingStep = 'landing' | 'login' | 'signup' | 'chat';
@@ -89,7 +90,10 @@ export type ChatImageIntentResponse = {
 };
 
 export type ChatStreamEvent = {
-  type: 'meta' | 'delta' | 'done' | 'error' | 'cancelled' | 'title';
+  type: 'meta' | 'delta' | 'done' | 'error' | 'cancelled' | 'title' | 'status';
+  /** 'status' events: what the server is doing before the answer starts. */
+  phase?: 'searching';
+  webSearch?: WebSearchResult;
   status?: 'streaming' | 'completed' | 'cancelled' | 'failed';
   turnId: string;
   attemptId: string;
@@ -115,6 +119,8 @@ export type ChatStreamPayload = {
   clientMessageId?: string;
   turnId: string;
   attemptId: string;
+  /** Only the level is sent; the server prices it and decides whether it runs. */
+  webSearch?: { level: WebSearchLevel };
 };
 
 export type AttachmentStatus = 'pending' | 'uploading' | 'uploaded' | 'error';

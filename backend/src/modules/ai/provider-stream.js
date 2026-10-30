@@ -4,6 +4,7 @@ const {
   modelFromRequest,
   recordModelUsage
 } = require('./usage-meter');
+const { createGroundingCollector } = require('./web-search');
 
 const createAbortError = () => {
   const error = new Error('PROVIDER_REQUEST_ABORTED');
@@ -117,6 +118,8 @@ async function streamOpenAIChat({ endpoint, apiKey, payload, signal, onDelta }) 
 
 async function streamGeminiContent({ endpoint, apiKey, payload, signal, onDelta }) {
   const outcome = { tokenUsage: null, text: '' };
+  // Only a request that carries the google_search tool gets grounding back.
+  const grounding = createGroundingCollector();
   try {
     const separator = endpoint.includes('?') ? '&' : '?';
     const response = await fetch(`${endpoint}${separator}alt=sse`, {
@@ -134,6 +137,7 @@ async function streamGeminiContent({ endpoint, apiKey, payload, signal, onDelta 
       if (data === '[DONE]') return;
       const chunk = JSON.parse(data);
       if (chunk?.usageMetadata) outcome.tokenUsage = chunk.usageMetadata;
+      grounding.add(chunk?.candidates?.[0]?.groundingMetadata);
       const parts = chunk?.candidates?.[0]?.content?.parts;
       const text = Array.isArray(parts)
         ? parts.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('')
@@ -143,7 +147,7 @@ async function streamGeminiContent({ endpoint, apiKey, payload, signal, onDelta 
         await onDelta(text);
       }
     }, signal);
-    return { tokenUsage: outcome.tokenUsage };
+    return { tokenUsage: outcome.tokenUsage, grounding: grounding.result() };
   } finally {
     meterStream(modelFromRequest(endpoint, null), payload, outcome);
   }

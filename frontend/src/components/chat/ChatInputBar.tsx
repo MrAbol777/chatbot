@@ -2,6 +2,7 @@ import React from 'react';
 import Icon, { type IconName } from '../Icon';
 import ImageAttachmentList from './ImageAttachmentList';
 import { ImageAttachment } from '../../types/chat.types';
+import { WebSearchControl, type WebSearchControlProps } from './WebSearchControl';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
 export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
@@ -49,6 +50,8 @@ interface ChatInputBarProps {
   starterTools: ReadonlyArray<{ label: string; title: string; icon: IconName; onClick: () => void }>;
   onOpenStarterIdeas: () => void;
   starterIdeasOpen?: boolean;
+  /** The "جستجوی عمیق" switch; left out when the server offers no search. */
+  webSearch?: WebSearchControlProps;
 }
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
@@ -81,7 +84,8 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   showStarterTools,
   starterTools,
   onOpenStarterIdeas,
-  starterIdeasOpen = false
+  starterIdeasOpen = false,
+  webSearch
 }) => {
   return (
     <footer className="input-area danoa-input-area chat-composer" ref={inputAreaRef}>
@@ -125,6 +129,8 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                   </div>
                 ) : null}
                 <input ref={imageInputRef} type="file" accept={imageAccept} multiple hidden onChange={onImageSelect} />
+                {/* Beside the plus: the same place a child looks for "more things to do". */}
+                {webSearch ? <WebSearchControl {...webSearch} /> : null}
               </div>
             </div>
           ) : null}

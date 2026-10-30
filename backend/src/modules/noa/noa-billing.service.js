@@ -334,6 +334,12 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
     }
   }
 
+  // True when a turn can be priced by its tokens right now: an accepted USD rate
+  // and a priced fallback model exist.
+  async function canPriceByTokens(options = {}) {
+    return Boolean(await readTokenRates(NOA_ACTIONS.TEXT_CHAT, true, options.connection));
+  }
+
   async function readCostResolver(connection) {
     if (!tokenPricing || typeof tokenPricing.getCostResolver !== 'function') {
       throw noaError('NOA_TOKEN_PRICING_UNAVAILABLE', 'هزینهٔ مدل‌ها برای تسویه در دسترس نیست.', 503);
@@ -436,6 +442,10 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
     const tokenEstimate = actionKey === NOA_ACTIONS.TEXT_CHAT
       ? normalizeTokenEstimate(input?.tokenEstimate)
       : null;
+    // A web search turn is always priced by the tokens it uses, whatever mode
+    // chat is in, and is paid from the wallet only (never the daily allowance).
+    const forceTokenPricing = input?.forceTokenPricing === true;
+    const walletOnly = input?.walletOnly === true;
 
     return repository.inTransaction(options.connection, async (connection) => {
       const wallet = await lockUserWallet(userId, connection);
@@ -470,7 +480,14 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
         allowZero: false
       });
       const rates = await readTokenRates(actionKey, tokenEstimate, connection);
-      const tokenMode = Boolean(rates && rates.chatPricingMode === 'token');
+      if (forceTokenPricing && !rates) {
+        throw noaError(
+          'NOA_TOKEN_PRICING_UNAVAILABLE',
+          'قیمت‌گذاری بر اساس توکن الان در دسترس نیست.',
+          503
+        );
+      }
+      const tokenMode = Boolean(rates && (forceTokenPricing || rates.chatPricingMode === 'token'));
       let amount;
       let minimumUnits;
       if (tokenMode) {
@@ -484,6 +501,10 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
         // A reservation must hold something; the smallest reply still costs.
         minimumUnits = minimum.units > 0n ? minimum.units : 1n;
         if (amount.units < minimumUnits) amount = decimal(formatFixed(minimumUnits, NOA_SCALE), 'tokenNoa');
+        // A search turn costs far more than a plain reply, and whatever it costs
+        // beyond the hold is written off. So it needs the whole ceiling held:
+        // a balance that cannot cover it cannot start a search.
+        if (forceTokenPricing) minimumUnits = amount.units;
       } else {
         amount = multiplyFixed(fixedUnitPrice, quantity, NOA_SCALE);
         minimumUnits = amount.units;
@@ -499,12 +520,14 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
 
       // Part of the price may be covered by the daily free allowance; only the
       // remainder is held in the wallet.
-      const freePlan = await planDailyFree({
-        connection,
-        userId,
-        actionKey,
-        totalUnits: amount.units
-      });
+      const freePlan = walletOnly
+        ? { units: 0n, date: null }
+        : await planDailyFree({
+          connection,
+          userId,
+          actionKey,
+          totalUnits: amount.units
+        });
       // A unit price is reserved in full. A token turn needs at least its
       // minimum and holds up to its ceiling, limited by the balance; any cost
       // above what was held is written off at settlement.
@@ -1659,6 +1682,7 @@ function createNoaBillingService({ repository, tokenPricing = null }) {
     recordShadowUsage,
     release,
     releaseExpiredReservations,
+    canPriceByTokens,
     reserve,
     settle,
     takeUserNotifications,

@@ -37,10 +37,12 @@ function estimateChatTurnTokens({ profile, message = '', history = [], imageCoun
   const imageTokens = Math.max(0, Math.floor(Number(imageCount) || 0)) * IMAGE_TOKENS * 2;
   const memoryTokens = tokens(memoryChars);
   const replyTokens = Math.max(0, Number(profile.maxOutputTokens) || 0) + Math.max(0, Number(profile.thinkingBudget) || 0);
+  // Search results the model reads back (web search turns only).
+  const extraInputTokens = Math.max(0, Number(profile.extraInputTokens) || 0);
 
   return {
     model: String(profile.model),
-    ceilingInputTokens: bounded(systemTokens + messageTokens * 3 + historyTokens + memoryTokens + imageTokens + SIDE_CALL_INPUT_TOKENS),
+    ceilingInputTokens: bounded(systemTokens + messageTokens * 3 + historyTokens + memoryTokens + imageTokens + SIDE_CALL_INPUT_TOKENS + extraInputTokens),
     ceilingOutputTokens: bounded(replyTokens + SIDE_CALL_OUTPUT_TOKENS),
     minimumInputTokens: bounded(systemTokens + messageTokens + imageTokens),
     minimumOutputTokens: Math.min(MINIMUM_REPLY_TOKENS, bounded(replyTokens + SIDE_CALL_OUTPUT_TOKENS))

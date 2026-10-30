@@ -7,6 +7,13 @@ const {
 } = require('../image-understanding/image-understanding-settings');
 const { INTENT_ROUTER_SYSTEM_PROMPT } = require('../intent-router/intent-router.prompt');
 const { MEMORY_WRITER_SYSTEM_PROMPT } = require('../conversation-memory/conversation-memory.prompt');
+const {
+  DEFAULT_TIMEOUT_MS: WEB_SEARCH_DEFAULT_TIMEOUT_MS,
+  LEVEL_DEFAULTS: WEB_SEARCH_LEVEL_DEFAULTS,
+  LEVEL_LABELS: WEB_SEARCH_LEVEL_LABELS,
+  SETTING_KEYS: WEB_SEARCH_SETTING_KEYS,
+  WEB_SEARCH_LEVELS
+} = require('../ai/web-search');
 
 const SETTING_DEFINITIONS = {
   'upload.image.max_size_mb': {
@@ -568,6 +575,45 @@ const SETTING_DEFINITIONS = {
     max: 8192,
     adminEditable: true
   },
+  // Chat web search. The price of each level is a Noa action (web_search_*)
+  // set in the Noa pricing panel; these settings only switch the feature and
+  // tune how much a level may think and write.
+  [WEB_SEARCH_SETTING_KEYS.enabled]: {
+    label: 'فعال بودن جستجوی عمیق در چت',
+    type: 'boolean',
+    category: 'ai',
+    defaultValue: true,
+    adminEditable: true
+  },
+  [WEB_SEARCH_SETTING_KEYS.timeoutMs]: {
+    label: 'Timeout جستجوی عمیق (ms)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: WEB_SEARCH_DEFAULT_TIMEOUT_MS,
+    min: 10000,
+    max: 300000,
+    adminEditable: true
+  },
+  ...Object.fromEntries(WEB_SEARCH_LEVELS.flatMap((level) => [
+    [WEB_SEARCH_SETTING_KEYS.maxOutputTokens(level), {
+      label: `حداکثر توکن پاسخ جستجوی ${WEB_SEARCH_LEVEL_LABELS[level]}`,
+      type: 'number',
+      category: 'ai',
+      defaultValue: WEB_SEARCH_LEVEL_DEFAULTS[level].maxOutputTokens,
+      min: 256,
+      max: 8192,
+      adminEditable: true
+    }],
+    [WEB_SEARCH_SETTING_KEYS.thinkingBudget(level), {
+      label: `بودجهٔ توکن تفکر جستجوی ${WEB_SEARCH_LEVEL_LABELS[level]} (Gemini 2.5)`,
+      type: 'number',
+      category: 'ai',
+      defaultValue: WEB_SEARCH_LEVEL_DEFAULTS[level].thinkingBudget,
+      min: 0,
+      max: 8192,
+      adminEditable: true
+    }]
+  ])),
   'ai.intent_router.enabled': {
     label: 'فعال بودن مسیریاب هوشمند',
     type: 'boolean',

@@ -184,4 +184,112 @@ describe('SupportCenter', () => {
     await waitFor(() => expect(box).toHaveValue(''));
     expect(sessionStorage.getItem('danoa:support-draft:7')).toBeNull();
   });
+
+  it('searches subjects and tracking codes locally, normalizes Persian letters and clears an empty result', async () => {
+    const first = ticket('1', 'مشكل كيف پول', 'open', ['پاسخ درخواست اول']);
+    const second = ticket('2', 'تصویر کامل نمی‌شود', 'resolved');
+    api.listSupportTickets.mockResolvedValue([first, second]);
+    api.getSupportTicket.mockResolvedValue(first);
+    render(<SupportCenter onBackToChat={() => undefined} />);
+
+    const search = await screen.findByRole('searchbox', { name: 'جستجوی درخواست‌ها' });
+    await screen.findByRole('button', { name: /تصویر کامل نمی‌شود/ });
+    const initialListCalls = api.listSupportTickets.mock.calls.length;
+    const initialDetailCalls = api.getSupportTicket.mock.calls.length;
+    fireEvent.change(search, { target: { value: '  مشکل کیف پول  ' } });
+    expect(screen.getByRole('button', { name: /مشكل كيف پول/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /تصویر کامل نمی‌شود/ })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'sup-2' } });
+    expect(screen.getByRole('button', { name: /تصویر کامل نمی‌شود/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /مشكل كيف پول/ })).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'وجود ندارد' } });
+    expect(screen.queryByRole('button', { name: /تصویر کامل نمی‌شود/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'پاک کردن فیلترها' }));
+    expect(search).toHaveValue('');
+    expect(screen.getByRole('button', { name: /مشكل كيف پول/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /تصویر کامل نمی‌شود/ })).toBeInTheDocument();
+    expect(api.listSupportTickets).toHaveBeenCalledTimes(initialListCalls);
+    expect(api.getSupportTicket).toHaveBeenCalledTimes(initialDetailCalls);
+    expect(api.createSupportTicket).not.toHaveBeenCalled();
+    expect(api.sendSupportMessage).not.toHaveBeenCalled();
+  });
+
+  it('groups all active and completed statuses and resets both status and search filters together', async () => {
+    const tickets = [
+      ticket('1', 'درخواست باز', 'open'),
+      ticket('2', 'در حال بررسی', 'in_progress'),
+      ticket('3', 'منتظر پاسخ کاربر', 'waiting_user'),
+      ticket('4', 'درخواست حل‌شده', 'resolved'),
+      ticket('5', 'درخواست بسته‌شده', 'closed')
+    ];
+    api.listSupportTickets.mockResolvedValue(tickets);
+    api.getSupportTicket.mockResolvedValue(tickets[0]);
+    render(<SupportCenter onBackToChat={() => undefined} />);
+
+    const all = await screen.findByRole('button', { name: 'همه', pressed: true });
+    await screen.findByRole('button', { name: /درخواست بسته‌شده/ });
+    const active = screen.getByRole('button', { name: 'در جریان', pressed: false });
+    const completed = screen.getByRole('button', { name: 'پایان‌یافته', pressed: false });
+    fireEvent.click(active);
+    expect(active).toHaveAttribute('aria-pressed', 'true');
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+    tickets.slice(0, 3).forEach((item) => expect(screen.getByRole('button', { name: new RegExp(item.subject) })).toBeInTheDocument());
+    tickets.slice(3).forEach((item) => expect(screen.queryByRole('button', { name: new RegExp(item.subject) })).not.toBeInTheDocument());
+
+    fireEvent.click(completed);
+    expect(completed).toHaveAttribute('aria-pressed', 'true');
+    tickets.slice(0, 3).forEach((item) => expect(screen.queryByRole('button', { name: new RegExp(item.subject) })).not.toBeInTheDocument());
+    tickets.slice(3).forEach((item) => expect(screen.getByRole('button', { name: new RegExp(item.subject) })).toBeInTheDocument());
+
+    const search = screen.getByRole('searchbox', { name: 'جستجوی درخواست‌ها' });
+    fireEvent.change(search, { target: { value: 'درخواست باز' } });
+    fireEvent.click(screen.getByRole('button', { name: 'پاک کردن فیلترها' }));
+    expect(search).toHaveValue('');
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    tickets.forEach((item) => expect(screen.getByRole('button', { name: new RegExp(item.subject) })).toBeInTheDocument());
+    expect(api.createSupportTicket).not.toHaveBeenCalled();
+    expect(api.sendSupportMessage).not.toHaveBeenCalled();
+  });
+
+  it('preserves per-ticket replies and the new-request draft while filtering and switching tickets', async () => {
+    const first = ticket('1', 'موضوع اول', 'open', ['متن اول']);
+    const second = ticket('2', 'موضوع دوم', 'waiting_user', ['متن دوم']);
+    api.listSupportTickets.mockResolvedValue([first, second]);
+    api.getSupportTicket.mockImplementation((id: string) => Promise.resolve(id === '1' ? first : second));
+    render(<SupportCenter onBackToChat={() => undefined} />);
+
+    const firstReply = await screen.findByLabelText('پیام جدید');
+    fireEvent.change(firstReply, { target: { value: 'پیش‌نویس اول' } });
+    const search = screen.getByRole('searchbox', { name: 'جستجوی درخواست‌ها' });
+    fireEvent.change(search, { target: { value: 'موضوع دوم' } });
+    expect(firstReply).toHaveValue('پیش‌نویس اول');
+    expect(screen.getByRole('heading', { level: 2, name: 'موضوع اول' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /موضوع دوم/ }));
+    await screen.findByText('متن دوم');
+    const secondReply = screen.getByLabelText('پیام جدید');
+    expect(secondReply).toHaveValue('');
+    fireEvent.change(secondReply, { target: { value: 'پیش‌نویس دوم' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'درخواست جدید' }));
+    fireEvent.change(screen.getByLabelText('موضوع'), { target: { value: 'موضوع پیش‌نویس جدید' } });
+    fireEvent.change(screen.getByLabelText(/^توضیح مشکل/), { target: { value: 'جزئیات ارسال‌نشده' } });
+    fireEvent.change(search, { target: { value: 'موضوع اول' } });
+    expect(screen.getByLabelText('موضوع')).toHaveValue('موضوع پیش‌نویس جدید');
+    fireEvent.click(screen.getByRole('button', { name: /موضوع اول/ }));
+    await screen.findByText('متن اول');
+    expect(screen.getByLabelText('پیام جدید')).toHaveValue('پیش‌نویس اول');
+
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /موضوع دوم/ }));
+    await screen.findByText('متن دوم');
+    expect(screen.getByLabelText('پیام جدید')).toHaveValue('پیش‌نویس دوم');
+    fireEvent.click(screen.getByRole('button', { name: 'درخواست جدید' }));
+    expect(screen.getByLabelText('موضوع')).toHaveValue('موضوع پیش‌نویس جدید');
+    expect(screen.getByLabelText(/^توضیح مشکل/)).toHaveValue('جزئیات ارسال‌نشده');
+    expect(sessionStorage.getItem('danoa:support-draft:1')).toBe('پیش‌نویس اول');
+    expect(sessionStorage.getItem('danoa:support-draft:2')).toBe('پیش‌نویس دوم');
+    expect(api.createSupportTicket).not.toHaveBeenCalled();
+    expect(api.sendSupportMessage).not.toHaveBeenCalled();
+  });
 });

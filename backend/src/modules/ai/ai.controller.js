@@ -8,6 +8,7 @@ const {
 } = require('./intent.service');
 const { publicVisionErrorMessage } = require('../image-understanding/image-understanding.controller');
 const { NOA_ACTIONS } = require('../noa/noa.constants');
+const { LEVEL_LABELS, WEB_SEARCH_LEVELS, normalizeWebSearchRequest } = require('./web-search');
 const { createImageStudioHandoffService } = require('./image-studio-handoff.service');
 const { estimateChatTurnTokens } = require('./chat-token-estimate');
 const { runWithUsageMeter } = require('./usage-meter');
@@ -339,10 +340,13 @@ function createAiController({
     conversationId,
     imageIds,
     intent,
-    tokenEstimate = null
+    tokenEstimate = null,
+    webSearch = null
   }) => requireNoaBillingService().reserve({
     // Only a text turn can be token-priced; vision keeps its per-image price.
     ...(tokenEstimate && intent !== 'image_understanding' ? { tokenEstimate } : {}),
+    // A web search turn is always priced by its tokens and paid from the wallet.
+    ...(webSearch ? { forceTokenPricing: true, walletOnly: true } : {}),
     userId,
     actionKey: intent === 'image_understanding'
       ? NOA_ACTIONS.IMAGE_UNDERSTANDING
@@ -359,7 +363,8 @@ function createAiController({
       message: String(message || ''),
       conversationId: String(conversationId || 'default'),
       imageIds: Array.isArray(imageIds) ? imageIds.map((item) => String(item || '')) : [],
-      intent
+      intent,
+      ...(webSearch ? { webSearch } : {})
     }),
     referenceType: 'chat_turn',
     referenceId: normalizeOperationId(referenceId),
@@ -379,6 +384,62 @@ function createAiController({
       metadata
     });
 
+  // ─── Web search ("جستجوی عمیق") ────────────────────────────────────
+  // A search turn is billed like any token-priced chat turn, and nothing else:
+  // every token the turn used (the answer, the model's thinking, the search
+  // results it read back, the side calls) is priced in dollars, multiplied by
+  // the live dollar rate with the markup, and taken from the wallet. There is no
+  // separate search price. It is paid from the wallet only, never the daily
+  // free allowance.
+  const searchUnavailable = (code = 'WEB_SEARCH_UNAVAILABLE') => Object.assign(new Error(code), {
+    code,
+    statusCode: 409
+  });
+
+  // Resolves what a requested search runs with, or throws a client-facing error.
+  // Runs before anything is reserved, so a refusal costs nothing.
+  const resolveWebSearchPlan = async ({ level }) => {
+    const profile = typeof aiService?.getWebSearchProfile === 'function'
+      ? await aiService.getWebSearchProfile(level).catch(() => null)
+      : null;
+    if (!profile) throw searchUnavailable();
+    // Without a live dollar rate and a priced model the turn cannot be charged
+    // by its tokens, so it must not run.
+    const billing = noaBillingService;
+    const priceable = billing && typeof billing.canPriceByTokens === 'function'
+      ? await billing.canPriceByTokens().catch(() => false)
+      : false;
+    if (!priceable) throw searchUnavailable();
+    return { level, profile };
+  };
+
+  // The levels the chat input offers: only when search is switched on, runs on a
+  // model that can search, and the turn can be priced by tokens.
+  // The answer is the same for everyone, so it is read once every few seconds.
+  const OPTIONS_TTL_MS = 15_000;
+  let optionsCache = { at: 0, levels: [] };
+  const getWebSearchOptions = async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const authContext = await getAuthenticatedUserId(req);
+      if (authContext.invalid || !authContext.userId) {
+        return res.status(401).json({ error: authContext.error || 'AUTHENTICATION_REQUIRED' });
+      }
+      if (Date.now() - optionsCache.at > OPTIONS_TTL_MS) {
+        const levels = [];
+        for (const level of WEB_SEARCH_LEVELS) {
+          const plan = await resolveWebSearchPlan({ level }).catch(() => null);
+          if (plan) levels.push({ level, label: LEVEL_LABELS[level] });
+        }
+        optionsCache = { at: Date.now(), levels };
+      }
+      const { levels } = optionsCache;
+      return res.json({ enabled: levels.length > 0, levels });
+    } catch (_error) {
+      return res.json({ enabled: false, levels: [] });
+    }
+  };
+
   // Every model call made while handling the turn is metered, so token-based
   // billing can charge the turn's full provider cost.
   const postChat = (req, res) => runWithUsageMeter((usageMeter) => handlePostChat(req, res, usageMeter));
@@ -391,6 +452,8 @@ function createAiController({
     let usageMark = 0;
     let tokenReservationId = null;
     let memoryDocumentChars = 0;
+    // The web search of this turn, when it asked for one.
+    let searchPlan = null;
     const turnUsage = () => (usageMeter ? usageMeter.snapshot().slice(usageMark) : []);
     const waitForTitleUsage = async () => {
       if (!titleGenerationTask) return;
@@ -470,6 +533,15 @@ function createAiController({
     try {
       const { message, profile, history, conversationId, imageIds, clientMessageId, turnId, attemptId } = req.body || {};
       const wantsStream = wantsStreamingResponse(req);
+      let requestedWebSearch;
+      try {
+        requestedWebSearch = normalizeWebSearchRequest(req.body?.webSearch);
+      } catch (searchError) {
+        return res.status(400).json({
+          error: searchError.code || 'WEB_SEARCH_INVALID_LEVEL',
+          message: 'سطح جستجوی عمیق معتبر نیست.'
+        });
+      }
       const authContext = await getAuthenticatedUserId(req);
       if (authContext.invalid || !authContext.userId) {
         return res.status(401).json({
@@ -654,6 +726,31 @@ function createAiController({
           });
         }
 
+        // Web search needs the streamed reply and a plain text chat; on any
+        // other turn (an attached image, an image request) the flag is ignored
+        // and no fee is taken. A refusal here happens before anything is held.
+        if (requestedWebSearch) {
+          if (!wantsStream) {
+            return res.status(400).json({
+              error: 'WEB_SEARCH_STREAM_REQUIRED',
+              message: 'جستجوی عمیق فقط با پاسخ زنده کار می‌کند.'
+            });
+          }
+          if (preliminaryIntent === 'chat' && !routeContext.hasCurrentImageAttachment) {
+            try {
+              searchPlan = await resolveWebSearchPlan(requestedWebSearch);
+            } catch (searchError) {
+              if (searchError?.code === 'WEB_SEARCH_UNAVAILABLE') {
+                return res.status(409).json({
+                  error: 'WEB_SEARCH_UNAVAILABLE',
+                  message: 'جستجوی عمیق فعلاً در دسترس نیست.'
+                });
+              }
+              throw searchError;
+            }
+          }
+        }
+
         const { turn: preparedTurn, created } = await chatTurnsRepository.beginTurn({
           turnId: operationTurnId,
           userId: authenticatedUserId,
@@ -703,7 +800,7 @@ function createAiController({
         let reservation;
         try {
           const billingProfile = typeof aiService?.getChatBillingProfile === 'function'
-            ? await aiService.getChatBillingProfile().catch(() => null)
+            ? await aiService.getChatBillingProfile({ webSearch: searchPlan?.profile || null }).catch(() => null)
             : null;
           reservation = await reserveChatNoa({
             userId: authenticatedUserId,
@@ -713,6 +810,7 @@ function createAiController({
             conversationId,
             imageIds,
             intent: preliminaryIntent,
+            webSearch: searchPlan ? searchPlan.level : null,
             tokenEstimate: estimateChatTurnTokens({
               profile: billingProfile,
               message: rawMessage,
@@ -896,6 +994,9 @@ function createAiController({
       ) {
         await chatTurnsRepository.setIntent(preparedChatOperation.turnId, intentResult.intent, { leaseOwner: executionLeaseOwner || undefined });
       }
+      // A turn the router sends away from plain chat carries no search; it is
+      // still priced by its tokens.
+      if (searchPlan && intentResult.intent !== 'chat') searchPlan = null;
 
       if (intentResult.intent === 'image_generation' || intentResult.intent === 'image_edit') {
         // Defense in depth: no router/fallback may execute an image job from chat.
@@ -1032,6 +1133,21 @@ function createAiController({
           });
         }
 
+        // A search can take a minute before the first word arrives. Say so, and
+        // keep the connection busy, until the answer starts.
+        let searchTicker = null;
+        const stopSearchTicker = () => {
+          if (searchTicker) clearInterval(searchTicker);
+          searchTicker = null;
+        };
+        if (searchPlan) {
+          const announceSearch = () => writeStreamEvent(res, {
+            type: 'status', phase: 'searching', turnId, attemptId, level: searchPlan?.level
+          });
+          announceSearch();
+          searchTicker = setInterval(announceSearch, 8000);
+          searchTicker.unref?.();
+        }
         try {
           let streamResult;
           if (intentResult.intent === 'image_understanding') {
@@ -1090,7 +1206,9 @@ function createAiController({
               requestId: res.locals.requestId,
               turnId,
               signal: providerAbort.signal,
+              webSearch: searchPlan ? { ...searchPlan.profile } : null,
               onDelta: async (delta) => {
+                stopSearchTicker();
                 if (String(delta || '').length > 0) await captureStreamOutput();
                 if (!writeStreamEvent(res, { type: 'delta', turnId, attemptId, delta })) providerAbort.abort();
               }
@@ -1141,7 +1259,10 @@ function createAiController({
             reply: streamResult.reply,
             conversationId: streamResult.conversationId || conversationId,
             imageStudioRedirect: shouldRedirectToImageStudio,
-            noaCharge: streamCharge
+            noaCharge: streamCharge,
+            ...(searchPlan ? {
+              webSearch: streamResult.webSearch || { level: searchPlan.level, queries: [], sources: [] }
+            } : {})
           });
           return res.end();
         } catch (streamError) {
@@ -1156,7 +1277,10 @@ function createAiController({
           const cancelled = providerAbort.signal.aborted || streamError?.name === 'AbortError' || streamError?.code === 'PROVIDER_REQUEST_ABORTED';
           const status = cancelled ? 'cancelled' : 'failed';
           const errorCode = cancelled ? 'CANCELLED' : String(streamError?.code || 'STREAM_FAILED');
-          if (streamOutputProduced) {
+          // A search is paid for the moment it starts, so a search turn that is
+          // cancelled before the first word is still settled from what it used;
+          // otherwise pressing stop would make every search free.
+          if (streamOutputProduced || (searchPlan && cancelled)) {
             await captureChatNoa(streamReservation.reservationId, {
               turnId,
               attemptId,
@@ -1219,6 +1343,7 @@ function createAiController({
           }
           return undefined;
         } finally {
+          stopSearchTicker();
           res.removeListener('close', abortOnDisconnect);
         }
       }
@@ -1542,6 +1667,7 @@ function createAiController({
   };
 
   return {
+    getWebSearchOptions,
     postChat
   };
 }

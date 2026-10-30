@@ -9,6 +9,14 @@ const {
   buildImmediateCompletionMessages,
   isDeferredWorkReply
 } = require('./immediate-response-guard');
+const {
+  RESULT_INPUT_ALLOWANCE,
+  WEB_SEARCH_LEVELS,
+  buildWebSearchInstruction,
+  minimumThinkingBudget,
+  resolveWebSearchSettings,
+  toPublicWebSearch
+} = require('./web-search');
 
 const normalizeHistory = (history, currentMessage) => {
   const clean = Array.isArray(history)
@@ -355,8 +363,32 @@ function createAiService({
     if (Object.keys(generationConfig).length) {
       payload.generationConfig = generationConfig;
     }
+    // Google Search grounding: the model decides when to search and cites it.
+    if (options.webSearch === true) {
+      payload.tools = [{ google_search: {} }];
+    }
 
     return payload;
+  };
+
+  // The chat model, limits and timeout one web search level runs with, or null
+  // when search cannot run (switched off, or a model that cannot ground).
+  const getWebSearchProfile = async (level) => {
+    if (!WEB_SEARCH_LEVELS.includes(level)) return null;
+    const runtime = await getChatSettings();
+    const settings = settingsRepository && typeof settingsRepository.getAll === 'function'
+      ? await settingsRepository.getAll()
+      : {};
+    const search = resolveWebSearchSettings(settings);
+    if (!search.enabled || !isGeminiModel(runtime.model)) return null;
+    const limits = search.levels[level];
+    return {
+      level,
+      model: runtime.model,
+      timeoutMs: Math.max(runtime.timeoutMs, search.timeoutMs),
+      maxOutputTokens: limits.maxOutputTokens,
+      thinkingBudget: Math.max(limits.thinkingBudget, minimumThinkingBudget(runtime.model))
+    };
   };
 
   const callGemini = async (messages, timeoutMs, requestId, options = {}) => {
@@ -598,27 +630,36 @@ function createAiService({
     }
   };
 
-  const callOpenAIStream = async (messages, { requestId = 'unknown', signal, onDelta } = {}) => {
+  const callOpenAIStream = async (messages, { requestId = 'unknown', signal, onDelta, webSearch = null } = {}) => {
     if (!apiKey) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
     const runtimeConfig = await getChatSettings();
+    // A search turn runs on the model its profile was priced for, with the
+    // level's limits and its own, longer timeout.
+    const searching = Boolean(webSearch) && isGeminiModel(webSearch.model);
+    if (webSearch && !searching) {
+      throw Object.assign(new Error('WEB_SEARCH_UNAVAILABLE'), { code: 'WEB_SEARCH_UNAVAILABLE' });
+    }
+    const model = searching ? webSearch.model : runtimeConfig.model;
+    const timeoutMs = searching ? webSearch.timeoutMs : runtimeConfig.timeoutMs;
     const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => timeoutController.abort(), Math.max(5000, runtimeConfig.timeoutMs));
+    const timeoutId = setTimeout(() => timeoutController.abort(), Math.max(5000, timeoutMs));
     const abortFromParent = () => timeoutController.abort();
     signal?.addEventListener('abort', abortFromParent, { once: true });
     try {
-      if (isGeminiModel(runtimeConfig.model)) {
+      if (isGeminiModel(model)) {
         const result = await streamGeminiContent({
-          endpoint: `https://api.metisai.ir/v1beta/models/${encodeURIComponent(runtimeConfig.model)}:streamGenerateContent`,
+          endpoint: `https://api.metisai.ir/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`,
           apiKey,
           payload: buildGeminiPayload(messages, {
-            model: runtimeConfig.model,
-            maxOutputTokens: runtimeConfig.maxOutputTokens,
-            thinkingBudget: runtimeConfig.thinkingBudget
+            model,
+            maxOutputTokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens,
+            thinkingBudget: searching ? webSearch.thinkingBudget : runtimeConfig.thinkingBudget,
+            webSearch: searching
           }),
           signal: timeoutController.signal,
           onDelta
         });
-        return { model: runtimeConfig.model, tokenUsage: result.tokenUsage };
+        return { model, tokenUsage: result.tokenUsage, grounding: result.grounding };
       }
       const result = await streamOpenAIChat({
         endpoint: `${baseUrl}/chat/completions`,
@@ -848,7 +889,7 @@ function createAiService({
     return executeTurn();
   };
 
-  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta, withPersistence }) => {
+  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta, withPersistence, webSearch = null }) => {
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
     const normalizedImageIds = normalizeImageIds(imageIds);
     if (!trimmedMessage && normalizedImageIds.length === 0) {
@@ -866,7 +907,7 @@ function createAiService({
 
     const executeTurn = async () => {
       const dbHistory = await conversationsRepository.getConversationMessages(userId, normalizedConversationId);
-      const systemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.`;
+      const systemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.${webSearch ? `\n\n${buildWebSearchInstruction(webSearch.level)}` : ''}`;
       const previousDocument = conversationMemoryService?.readForConversation
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;
@@ -897,6 +938,7 @@ function createAiService({
       let aiResult = await callOpenAIStream(messages, {
         requestId,
         signal,
+        webSearch,
         onDelta: async (delta) => {
           reply += delta;
           const next = releaseSafeStreamText(heldDelta + delta);
@@ -908,8 +950,12 @@ function createAiService({
       reply = reply.trim();
       if (!reply) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
       if (isConversationDocumentLeak(reply)) throw createConversationDocumentLeakError();
+      // What the model searched and cited. A reply the repair call below
+      // rewrites without search no longer rests on these sources.
+      let webSearchInfo = webSearch ? toPublicWebSearch(webSearch.level, aiResult.grounding) : null;
       if (isDeferredWorkReply(reply)) {
         log('CHAT', 'deferred_work_reply_repaired', { requestId, turnId, conversationId: normalizedConversationId });
+        if (webSearchInfo) webSearchInfo = toPublicWebSearch(webSearch.level, null);
         aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId });
         reply = String(aiResult.reply || '').trim();
         heldDelta = '';
@@ -931,7 +977,7 @@ function createAiService({
         const nextMessages = [
           ...latestHistory,
           { id: `${turnId}-user`, role: 'user', content: messageForHistory },
-          { id: `${turnId}-assistant`, role: 'assistant', content: reply }
+          { id: `${turnId}-assistant`, role: 'assistant', content: reply, ...(webSearchInfo ? { webSearch: webSearchInfo } : {}) }
         ];
         await conversationsRepository.saveConversationMessages(userId, normalizedConversationId, nextMessages, options);
         let loggedTurn = null;
@@ -969,7 +1015,13 @@ function createAiService({
         });
       }
       await eventsRepository.logEvent(userId, 'message_received', category, { responseLength: reply.length, requestId, turnId });
-      return { reply, conversationId: normalizedConversationId, model: aiResult.model, tokenUsage: aiResult.tokenUsage };
+      return {
+        reply,
+        conversationId: normalizedConversationId,
+        model: aiResult.model,
+        tokenUsage: aiResult.tokenUsage,
+        ...(webSearchInfo ? { webSearch: webSearchInfo } : {})
+      };
     };
 
     return conversationMemoryWriterService?.runExclusive
@@ -1400,18 +1452,25 @@ function createAiService({
       return { model: runtime.model, temperature: runtime.temperature, engine: isGeminiModel(runtime.model) ? 'metis-gemini' : baseUrl };
     },
     // What token billing needs to size a chat turn's reservation.
-    getChatBillingProfile: async () => {
+    // `webSearch` is the profile of a search turn: it replaces the model and
+    // the reply limits the reservation ceiling is sized from.
+    getChatBillingProfile: async ({ webSearch = null } = {}) => {
       const runtime = await getChatSettings();
       const systemPrompt = await promptService.getSystemPrompt().catch(() => '');
+      const model = webSearch ? webSearch.model : runtime.model;
+      const maxOutputTokens = webSearch ? webSearch.maxOutputTokens : runtime.maxOutputTokens;
+      const thinkingBudget = webSearch ? webSearch.thinkingBudget : runtime.thinkingBudget;
       return {
-        model: runtime.model,
-        maxOutputTokens: runtime.maxOutputTokens,
+        model,
+        maxOutputTokens,
         // Only models that accept a budget think within one; others are
         // bounded by maxOutputTokens alone.
-        thinkingBudget: isGeminiModel(runtime.model) && acceptsThinkingBudget(runtime.model) ? runtime.thinkingBudget : 0,
-        systemPromptChars: String(systemPrompt || '').length
+        thinkingBudget: isGeminiModel(model) && acceptsThinkingBudget(model) ? thinkingBudget : 0,
+        systemPromptChars: String(systemPrompt || '').length + (webSearch ? buildWebSearchInstruction(webSearch.level).length : 0),
+        extraInputTokens: webSearch ? RESULT_INPUT_ALLOWANCE[webSearch.level] || 0 : 0
       };
     },
+    getWebSearchProfile,
     callOpenAIStream,
     classifyIntent,
     enhanceImagePrompt,
