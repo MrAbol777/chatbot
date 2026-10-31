@@ -3,10 +3,12 @@ import Icon from '../Icon';
 import type { SuggestionPrompt } from '../../types/chat.types';
 
 export const DEFAULT_SUGGESTION_PROMPTS: SuggestionPrompt[] = [
-  { label: 'یه داستان بساز', prompt: 'یه داستان کوتاه و هیجان‌انگیز برام بساز', icon: 'book' },
+  // The studios (image, video, story, character) already sit under the composer,
+  // so these four are questions and games that never repeat them.
+  { label: 'چرا آسمون آبیه؟', prompt: 'چرا آسمون آبیه؟ ساده و با مثال برام توضیح بده', icon: 'question' },
+  { label: 'یه جانور عجیب بگو', prompt: 'یه جانور عجیب و باحال بهم معرفی کن', icon: 'sparkles' },
   { label: 'کمک در تکلیف', prompt: 'می‌خوام توی تکلیفم کمکم کنی', icon: 'edit' },
-  { label: 'یه چیز جالب بگو', prompt: 'یه چیز جالب و عجیب درباره‌ی دنیا بهم بگو', icon: 'sparkles' },
-  { label: 'ایده برای پروژه', prompt: 'برای پروژه‌ی مدرسه‌م چند تا ایده‌ی باحال بده', icon: 'lightbulb' }
+  { label: 'بیا بازی کنیم', prompt: 'بیا یه بازی فکری باحال با هم بکنیم', icon: 'rocket' }
 ];
 
 export interface ChatSuggestionsProps {
