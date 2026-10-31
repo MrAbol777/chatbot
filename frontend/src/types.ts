@@ -40,8 +40,8 @@ export interface ChatMessage {
   turnId?: string;
   attemptId?: string;
   streamError?: string;
-  /** 'searching' while a web search runs, before the first word of the answer. */
-  streamPhase?: 'searching';
+  /** 'working' while a search-enabled answer is prepared, before its first word. */
+  streamPhase?: 'working';
   /** Set on a searched answer: the level, what was searched, and the cited pages. */
   webSearch?: WebSearchResult;
   feedback?: 'up' | 'down' | null;

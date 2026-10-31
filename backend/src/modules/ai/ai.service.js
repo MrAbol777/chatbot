@@ -10,6 +10,12 @@ const {
   isDeferredWorkReply
 } = require('./immediate-response-guard');
 const {
+  MIN_PLAN_BUDGET_TOKENS,
+  buildHistoryWindow,
+  needsMemoryUpdate,
+  pendingForMemory
+} = require('./conversation-history');
+const {
   RESULT_INPUT_ALLOWANCE,
   WEB_SEARCH_LEVELS,
   buildWebSearchInstruction,
@@ -369,6 +375,83 @@ function createAiService({
     }
 
     return payload;
+  };
+
+  // ─── Conversation context (recent turns + lazily updated memory) ───────
+  // What the chat model is shown of the conversation so far. Off by default
+  // (budget 0): the model then sees only the memory document, which is rewritten
+  // after every message, exactly as before. With a budget it also sees the last
+  // turns word for word, and the document is updated only when turns are about
+  // to fall out of that window.
+  const readContextPlan = async (userId) => {
+    const off = { historyBudgetTokens: 0, memoryUpdateMode: 'every_turn' };
+    if (!settingsRepository || typeof settingsRepository.getAll !== 'function') return off;
+    const settings = await settingsRepository.getAll().catch(() => ({}));
+    const budget = boundedInteger(settings['ai.context.history_budget_tokens'], 0, 0, 8000);
+    if (budget < MIN_PLAN_BUDGET_TOKENS) return off;
+    const allowlist = Array.isArray(settings['ai.context.history_user_allowlist'])
+      ? settings['ai.context.history_user_allowlist'].map((item) => String(item).trim()).filter(Boolean)
+      : [];
+    // An allowlist limits the feature to those users (a staged rollout).
+    if (allowlist.length > 0 && !allowlist.includes(String(userId))) return off;
+    return {
+      historyBudgetTokens: budget,
+      memoryUpdateMode: settings['ai.conversation_memory.update_mode'] === 'on_overflow' ? 'on_overflow' : 'every_turn'
+    };
+  };
+
+  // The recent turns for this message, from the table only the server writes.
+  // Any trouble reading it means "no history": the turn then runs as it always
+  // did instead of failing.
+  const loadHistoryWindow = async ({ userId, conversationId, turnId, plan }) => {
+    const none = { messages: [], tokens: 0, turns: 0 };
+    if (!plan.historyBudgetTokens || !chatMessagesRepository || typeof chatMessagesRepository.listRecentMessages !== 'function') return none;
+    try {
+      const rows = await chatMessagesRepository.listRecentMessages({ userId, conversationId, limit: 60 });
+      return buildHistoryWindow(rows, { budgetTokens: plan.historyBudgetTokens, excludeTurnId: turnId });
+    } catch (error) {
+      log('CHAT', 'history_window_failed', { conversationId, message: error instanceof Error ? error.message : String(error) });
+      return none;
+    }
+  };
+
+  // Brings the memory document up to date after a turn. Per turn (the default):
+  // the writer rewrites it now and the turn waits for it. Lazy: nothing happens
+  // unless turns are about to leave the window; then one cheap call, in the
+  // background and on its own queue, absorbs everything not yet covered.
+  const updateMemoryAfterTurn = async ({ plan, userId, conversationId, previousDocument, userMessage, assistantResponse, loggedTurn }) => {
+    const writer = conversationMemoryWriterService;
+    if (!writer) return;
+    const lazy = plan.memoryUpdateMode === 'on_overflow'
+      && typeof writer.enqueueBatchUpdate === 'function'
+      && chatMessagesRepository && typeof chatMessagesRepository.listRecentMessages === 'function'
+      && conversationMemoryService && typeof conversationMemoryService.getLastProcessedMessageId === 'function';
+    if (lazy) {
+      void writer.enqueueBatchUpdate({
+        conversationId,
+        owner: { userId },
+        decide: async () => {
+          const [rows, lastProcessedId] = await Promise.all([
+            chatMessagesRepository.listRecentMessages({ userId, conversationId, limit: 80 }),
+            conversationMemoryService.getLastProcessedMessageId(conversationId)
+          ]);
+          if (!needsMemoryUpdate(rows, { lastProcessedId, budgetTokens: plan.historyBudgetTokens })) return null;
+          return { pendingMessages: pendingForMemory(rows, { lastProcessedId }) };
+        }
+      });
+      return;
+    }
+    if (typeof writer.updateAfterTurn === 'function') {
+      await writer.updateAfterTurn({
+        conversationId,
+        owner: { userId },
+        previousDocument,
+        userMessage,
+        assistantResponse,
+        sourceUserMessageId: loggedTurn?.userMessageId || null,
+        sourceAssistantMessageId: loggedTurn?.assistantMessageId || null
+      });
+    }
   };
 
   // The chat model, limits and timeout one web search level runs with, or null
@@ -785,11 +868,14 @@ function createAiService({
       conversationMemoryService && typeof conversationMemoryService.readForConversation === 'function'
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;
+    const contextPlan = await readContextPlan(userId);
+    const recentTurns = await loadHistoryWindow({ userId, conversationId: normalizedConversationId, turnId, plan: contextPlan });
     let messages = [
       {
         role: 'system',
         content: systemPrompt
       },
+      ...recentTurns.messages,
       {
         role: 'user',
         content: trimmedMessage || messageForHistory
@@ -803,6 +889,8 @@ function createAiService({
           userMessage: trimmedMessage || messageForHistory,
           systemPrompt,
           owner: { userId },
+          history: recentTurns.messages,
+          skipEmptyDocument: contextPlan.historyBudgetTokens > 0,
           imageParts
         }));
       } else {
@@ -810,7 +898,9 @@ function createAiService({
           conversationId: normalizedConversationId,
           userMessage: trimmedMessage || messageForHistory,
           systemPrompt,
-          owner: { userId }
+          owner: { userId },
+          history: recentTurns.messages,
+          skipEmptyDocument: contextPlan.historyBudgetTokens > 0
         }));
       }
     }
@@ -863,17 +953,15 @@ function createAiService({
     });
     conversationStore.set(memoryKey, nextConversationMessages);
 
-    if (conversationMemoryWriterService && typeof conversationMemoryWriterService.updateAfterTurn === 'function') {
-      await conversationMemoryWriterService.updateAfterTurn({
-        conversationId: normalizedConversationId,
-        owner: { userId },
-        previousDocument,
-        userMessage: messageForHistory,
-        assistantResponse: reply,
-        sourceUserMessageId: loggedTurn?.userMessageId || null,
-        sourceAssistantMessageId: loggedTurn?.assistantMessageId || null
-      });
-    }
+    await updateMemoryAfterTurn({
+      plan: contextPlan,
+      userId,
+      conversationId: normalizedConversationId,
+      previousDocument,
+      userMessage: messageForHistory,
+      assistantResponse: reply,
+      loggedTurn
+    });
 
     await eventsRepository.logEvent(userId, 'message_received', category, {
       responseLength: reply.length,
@@ -911,7 +999,9 @@ function createAiService({
       const previousDocument = conversationMemoryService?.readForConversation
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;
-      let messages = [{ role: 'system', content: systemPrompt }, { role: 'user', content: trimmedMessage || messageForHistory }];
+      const contextPlan = await readContextPlan(userId);
+      const recentTurns = await loadHistoryWindow({ userId, conversationId: normalizedConversationId, turnId, plan: contextPlan });
+      let messages = [{ role: 'system', content: systemPrompt }, ...recentTurns.messages, { role: 'user', content: trimmedMessage || messageForHistory }];
       if (conversationContextBuilder?.buildChatMessages) {
         if (resolvedImages.length > 0 && conversationContextBuilder.buildImageChatMessages) {
           const imageParts = buildImageContentParts(trimmedMessage, resolvedImages).filter((part) => part.type === 'image_url');
@@ -920,6 +1010,8 @@ function createAiService({
             userMessage: trimmedMessage || messageForHistory,
             systemPrompt,
             owner: { userId },
+            history: recentTurns.messages,
+            skipEmptyDocument: contextPlan.historyBudgetTokens > 0,
             imageParts
           }));
         } else {
@@ -927,7 +1019,9 @@ function createAiService({
             conversationId: normalizedConversationId,
             userMessage: trimmedMessage || messageForHistory,
             systemPrompt,
-            owner: { userId }
+            owner: { userId },
+            history: recentTurns.messages,
+            skipEmptyDocument: contextPlan.historyBudgetTokens > 0
           }));
         }
       }
@@ -997,23 +1091,21 @@ function createAiService({
         }
         return { loggedTurn };
       });
-      if (conversationMemoryWriterService?.updateAfterTurn) {
-        await conversationMemoryWriterService.updateAfterTurn({
-          conversationId: normalizedConversationId,
-          owner: { userId },
-          previousDocument,
-          userMessage: messageForHistory,
-          assistantResponse: reply,
-          sourceUserMessageId: loggedTurn?.userMessageId || null,
-          sourceAssistantMessageId: loggedTurn?.assistantMessageId || null
-        }).catch((error) => {
-          log('CHAT', 'stream_memory_update_failed', {
-            requestId,
-            turnId,
-            message: error instanceof Error ? error.message : String(error || '')
-          });
+      await updateMemoryAfterTurn({
+        plan: contextPlan,
+        userId,
+        conversationId: normalizedConversationId,
+        previousDocument,
+        userMessage: messageForHistory,
+        assistantResponse: reply,
+        loggedTurn
+      }).catch((error) => {
+        log('CHAT', 'stream_memory_update_failed', {
+          requestId,
+          turnId,
+          message: error instanceof Error ? error.message : String(error || '')
         });
-      }
+      });
       await eventsRepository.logEvent(userId, 'message_received', category, { responseLength: reply.length, requestId, turnId });
       return {
         reply,
@@ -1471,6 +1563,8 @@ function createAiService({
       };
     },
     getWebSearchProfile,
+    // What the chat model will be shown of the conversation (0: the document only).
+    getContextPlan: readContextPlan,
     callOpenAIStream,
     classifyIntent,
     enhanceImagePrompt,

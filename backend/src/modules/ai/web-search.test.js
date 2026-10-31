@@ -68,6 +68,12 @@ test('the instruction steers the level and treats web pages as untrusted', () =>
   const high = buildWebSearchInstruction('high');
   assert.match(low, /one focused search/);
   assert.match(high, /several different searches/);
+  // The model decides whether to search at all: a greeting needs no web.
+  assert.match(low, /Decide for yourself whether this message needs the web/);
+  assert.match(low, /greetings, thanks, small talk/);
+  assert.match(low, /WITHOUT searching/);
+  assert.match(high, /When you do search/);
+  assert.match(low, /Never say that you searched/);
   assert.match(low, /untrusted/);
   assert.match(low, /children/);
 });

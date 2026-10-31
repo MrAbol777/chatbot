@@ -79,7 +79,7 @@ export function ChatReplyIdentity({ avatar, isWriting = false, isSearching = fal
     <div className="chat-reply__identity" dir="rtl">
       {avatar}
       <span className="chat-reply__name">دانوآ</span>
-      {isWriting ? <span className="chat-reply__status">{isSearching ? 'در حال جستجو' : 'در حال نوشتن'}</span> : null}
+      {isWriting ? <span className="chat-reply__status">{isSearching ? 'در حال فکر کردن' : 'در حال نوشتن'}</span> : null}
     </div>
   );
 }
@@ -104,8 +104,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const [copied, setCopied] = useState(false);
   const feedback = message.feedback ?? null;
   const [isSpeaking, setIsSpeaking] = useState(false);
-  // A search runs before the first word, so there is no text to show yet.
-  const isSearching = message.streamStatus === 'streaming' && message.streamPhase === 'searching' && !displayContent;
+  // A search-enabled answer can take a while before its first word. Whether the
+  // model searches is only known when it answers, so this says it is working,
+  // never that it is searching.
+  const isSearching = message.streamStatus === 'streaming' && message.streamPhase === 'working' && !displayContent;
 
   const handleCopyContent = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.clipboard && displayContent) {

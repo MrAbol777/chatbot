@@ -671,11 +671,6 @@ function ChatApp() {
   })();
   const noaWallet = useNoaWallet(Boolean(profile?.id && hasAuthToken));
   const webSearch = useWebSearch(Boolean(profile?.id && hasAuthToken));
-  // A switch left on under an attached picture would re-arm itself when the
-  // picture is removed; attaching one turns it off for good.
-  useEffect(() => {
-    if (attachments.length > 0) webSearch.setOn(false);
-  }, [attachments.length, webSearch.setOn]);
   const [noaRefreshVersion, setNoaRefreshVersion] = useState(0);
   const noaNotificationUserRef = useRef<string | null>(null);
 
@@ -2386,7 +2381,7 @@ function ChatApp() {
               content: '',
               timestamp: new Date().toISOString(),
               streamStatus: 'streaming',
-              streamPhase: payload.webSearch ? 'searching' : undefined,
+              streamPhase: payload.webSearch ? 'working' : undefined,
               webSearch: undefined,
               imageStudioRedirect: Boolean(event.imageStudioRedirect),
               turnId: payload.turnId,
@@ -2403,8 +2398,8 @@ function ChatApp() {
               updatedAt: new Date().toISOString()
             };
           });
-        } else if (event.type === 'status' && event.phase === 'searching') {
-          if (!searchWaitOver) patchAssistant({ streamPhase: 'searching' });
+        } else if (event.type === 'status' && event.phase === 'working') {
+          if (!searchWaitOver) patchAssistant({ streamPhase: 'working' });
         } else if (event.type === 'delta' && event.delta) {
           if (!searchWaitOver) {
             searchWaitOver = true;
@@ -2818,7 +2813,8 @@ function ChatApp() {
       // words; the code the server sends is not for the child.
       if (requestError.payload?.error?.startsWith('WEB_SEARCH_')) {
         const refusal = requestError.payload.message || 'جستجوی عمیق فعلاً در دسترس نیست.';
-        webSearch.setOn(false);
+        // The switch stays as the user left it; if search really is off now, the
+        // refreshed offer hides it.
         void webSearch.refresh();
         notify.warning(refusal);
         updateConversation(currentConversation.id, (item) => ({

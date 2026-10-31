@@ -84,7 +84,7 @@ test('a search turn sends the search tool with the level limits and stores its s
   assert.deepEqual(request.body.tools, [{ google_search: {} }]);
   assert.equal(request.body.generationConfig.maxOutputTokens, 3000);
   assert.deepEqual(request.body.generationConfig.thinkingConfig, { thinkingBudget: 2000 });
-  assert.match(request.body.systemInstruction.parts[0].text, /Web search is switched on/);
+  assert.match(request.body.systemInstruction.parts[0].text, /Web search is available for this answer/);
   assert.match(request.body.systemInstruction.parts[0].text, /several different searches/);
   assert.equal(deltas.join(''), 'دلار حدود ۲۷۱ هزار تومان است.');
 
@@ -110,7 +110,7 @@ test('a plain turn sends no search tool and stores no sources', async (t) => {
     message: 'سلام', profile: { id: 'user-1' }, conversationId: 'c1', turnId: 'turn-2', requestId: 'r2', onDelta: () => {}
   });
   assert.equal(body.tools, undefined);
-  assert.doesNotMatch(body.systemInstruction.parts[0].text, /Web search is switched on/);
+  assert.doesNotMatch(body.systemInstruction.parts[0].text, /Web search is available for this answer/);
   assert.equal(result.webSearch, undefined);
   assert.equal(saved.at(-1).find((message) => message.role === 'assistant').webSearch, undefined);
 });

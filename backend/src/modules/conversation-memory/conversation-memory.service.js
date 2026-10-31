@@ -468,6 +468,23 @@ function createConversationMemoryService({
     return { content: validated, metadata: updated };
   };
 
+  // The newest chat message the document already covers: the assistant message
+  // of its last successful update. 0 when no update has ever recorded one (a
+  // document that is still the empty template). Used to find the turns a lazy
+  // update still has to absorb.
+  const getLastProcessedMessageId = async (conversationId) => {
+    const [rows] = await db.query(
+      `SELECT source_assistant_message_id
+         FROM conversation_document_updates
+        WHERE conversation_id = ? AND update_status = 'success' AND source_assistant_message_id IS NOT NULL
+        ORDER BY id DESC
+        LIMIT 1`,
+      [normalizeConversationId(conversationId)]
+    );
+    const value = Number(rows[0]?.source_assistant_message_id);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  };
+
   const markWriterFailed = async ({ conversationId, errorCode, model = null, durationMs = null, sourceUserMessageId = null, sourceAssistantMessageId = null }) => {
     const metadata = await readMetadata(conversationId);
     await upsertMetadata({
@@ -616,6 +633,7 @@ ${nowIso()}
     createInitialForConversation,
     readForConversation,
     saveUpdatedDocument,
+    getLastProcessedMessageId,
     markWriterFailed,
     reset,
     removeForConversation,

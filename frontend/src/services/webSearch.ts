@@ -8,9 +8,9 @@ export type WebSearchLevel = 'low' | 'medium' | 'high';
 export const WEB_SEARCH_LEVELS: ReadonlyArray<WebSearchLevel> = ['low', 'medium', 'high'];
 
 export const WEB_SEARCH_LEVEL_COPY: Record<WebSearchLevel, { label: string; hint: string }> = {
-  low: { label: 'سریع', hint: 'جواب کوتاه با یک جستجوی سریع' },
-  medium: { label: 'متوسط', hint: 'چند جستجو و جواب روشن' },
-  high: { label: 'عمیق', hint: 'بررسی دقیق چند منبع؛ کمی کندتر' }
+  low: { label: 'سریع', hint: 'کوتاه و سریع' },
+  medium: { label: 'متوسط', hint: 'متعادل' },
+  high: { label: 'عمیق', hint: 'دقیق‌تر، کمی کندتر' }
 };
 
 export type WebSearchOption = {
@@ -46,6 +46,24 @@ export const readSavedWebSearchLevel = (): WebSearchLevel => {
     return isWebSearchLevel(saved) ? saved : DEFAULT_LEVEL;
   } catch {
     return DEFAULT_LEVEL;
+  }
+};
+
+const ON_STORAGE_KEY = 'danoa.webSearch.on';
+
+export const readSavedWebSearchOn = (): boolean => {
+  try {
+    return window.localStorage.getItem(ON_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+export const saveWebSearchOn = (on: boolean) => {
+  try {
+    window.localStorage.setItem(ON_STORAGE_KEY, on ? '1' : '0');
+  } catch {
+    /* a private window just forgets the choice */
   }
 };
 

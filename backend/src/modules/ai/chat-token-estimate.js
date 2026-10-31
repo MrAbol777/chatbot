@@ -27,12 +27,17 @@ const messageText = (item) => {
   return typeof value === 'string' ? value : '';
 };
 
-function estimateChatTurnTokens({ profile, message = '', history = [], imageCount = 0, memoryChars = 0 }) {
+// `historyTokens`: when the model is shown a bounded window of recent turns, the
+// ceiling is sized from that window, not from the whole stored conversation.
+function estimateChatTurnTokens({ profile, message = '', history = [], imageCount = 0, memoryChars = 0, historyTokens = null }) {
   if (!profile || !profile.model) return null;
   const systemTokens = tokens(Number(profile.systemPromptChars || 0) + SYSTEM_INSTRUCTION_CHARS);
   const messageTokens = tokens(String(message || '').length);
   const historyChars = (Array.isArray(history) ? history : []).reduce((sum, item) => sum + messageText(item).length, 0);
-  const historyTokens = Math.min(HISTORY_TOKEN_CAP, tokens(historyChars));
+  const historyTokenEstimate = historyTokens !== null && historyTokens !== undefined
+    && Number.isFinite(Number(historyTokens)) && Number(historyTokens) >= 0
+    ? Math.min(HISTORY_TOKEN_CAP, Math.ceil(Number(historyTokens)))
+    : Math.min(HISTORY_TOKEN_CAP, tokens(historyChars));
   // An image is read once by the vision model and again by the chat model.
   const imageTokens = Math.max(0, Math.floor(Number(imageCount) || 0)) * IMAGE_TOKENS * 2;
   const memoryTokens = tokens(memoryChars);
@@ -42,7 +47,7 @@ function estimateChatTurnTokens({ profile, message = '', history = [], imageCoun
 
   return {
     model: String(profile.model),
-    ceilingInputTokens: bounded(systemTokens + messageTokens * 3 + historyTokens + memoryTokens + imageTokens + SIDE_CALL_INPUT_TOKENS + extraInputTokens),
+    ceilingInputTokens: bounded(systemTokens + messageTokens * 3 + historyTokenEstimate + memoryTokens + imageTokens + SIDE_CALL_INPUT_TOKENS + extraInputTokens),
     ceilingOutputTokens: bounded(replyTokens + SIDE_CALL_OUTPUT_TOKENS),
     minimumInputTokens: bounded(systemTokens + messageTokens + imageTokens),
     minimumOutputTokens: Math.min(MINIMUM_REPLY_TOKENS, bounded(replyTokens + SIDE_CALL_OUTPUT_TOKENS))

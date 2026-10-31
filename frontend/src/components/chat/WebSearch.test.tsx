@@ -245,46 +245,98 @@ const renderAnswer = (message: Parameters<typeof ChatMessageItem>[0]['message'])
 describe('searched answers', () => {
   it('shows a progress line instead of a cursor while the search runs', () => {
     renderAnswer({
-      role: 'assistant', content: '', timestamp: '2026-10-30T10:00:00Z', streamStatus: 'streaming', streamPhase: 'searching'
+      role: 'assistant', content: '', timestamp: '2026-10-30T10:00:00Z', streamStatus: 'streaming', streamPhase: 'working'
     });
-    expect(screen.getByRole('status')).toHaveTextContent('در حال جستجو در اینترنت');
-    expect(screen.getByText('در حال جستجو')).toBeInTheDocument();
+    // It says the answer is being prepared, never that a search is running: whether
+    // the model searches is only known when it answers.
+    expect(screen.getByRole('status')).toHaveTextContent('در حال فکر کردن');
+    expect(screen.getByText('در حال فکر کردن', { selector: '.chat-reply__status' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('جستجو در اینترنت');
     expect(screen.queryByLabelText('در حال نوشتن')).toBeNull();
   });
 
-  it('lists the cited pages as safe links that open in a new tab', () => {
-    renderAnswer({
-      role: 'assistant',
-      content: 'دلار حدود ۲۷۱ هزار تومان است.',
-      timestamp: '2026-10-30T10:00:00Z',
-      streamStatus: 'completed',
-      webSearch: {
-        level: 'medium',
-        queries: ['قیمت دلار امروز'],
-        sources: [
-          { title: 'alanchand.com', url: 'https://example.com/a' },
-          { title: 'iranintl.com', url: 'https://example.com/b' }
-        ]
-      }
-    });
+  const searched = {
+    role: 'assistant' as const,
+    content: 'دلار حدود ۲۷۱ هزار تومان است.',
+    timestamp: '2026-10-30T10:00:00Z',
+    streamStatus: 'completed' as const,
+    webSearch: {
+      level: 'medium' as const,
+      queries: ['قیمت دلار امروز'],
+      sources: [
+        { title: 'alanchand.com', url: 'https://example.com/a' },
+        { title: 'iranintl.com', url: 'https://example.com/b' },
+        { title: 'tgju.org', url: 'https://example.com/c' },
+        { title: 'donya-e-eqtesad.com', url: 'https://example.com/d' }
+      ]
+    }
+  };
+
+  it('is one small closed row until it is opened: the count, no links yet', () => {
+    renderAnswer(searched);
     const region = screen.getByRole('region', { name: 'منابع جستجو' });
-    expect(region).toHaveTextContent('قیمت دلار امروز');
+    const toggle = within(region).getByRole('button', { name: /منابع/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('۴');
+    expect(within(region).queryAllByRole('link')).toHaveLength(0);
+    expect(region).not.toHaveTextContent('با اجازه‌ی بزرگ‌ترها');
+    // Only the first three sites get a mark in the closed row.
+    expect(region.querySelectorAll('.web-sources__marks .web-sources__mark')).toHaveLength(3);
+  });
+
+  it('opens into the cited pages as safe links that open in a new tab', async () => {
+    const user = userEvent.setup();
+    renderAnswer(searched);
+    const region = screen.getByRole('region', { name: 'منابع جستجو' });
+    const toggle = within(region).getByRole('button', { name: /منابع/ });
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', region.querySelector('.web-sources__panel')?.id);
     const links = within(region).getAllByRole('link');
-    expect(links).toHaveLength(2);
+    expect(links).toHaveLength(4);
     expect(links[0]).toHaveAttribute('href', 'https://example.com/a');
     expect(links[0]).toHaveAttribute('target', '_blank');
     expect(links[0].getAttribute('rel')).toContain('noopener');
     expect(links[0].getAttribute('rel')).toContain('noreferrer');
+    expect(links[0]).toHaveAccessibleName(/alanchand\.com/);
+    expect(region).toHaveTextContent('جستجو شد');
+    expect(region).toHaveTextContent('قیمت دلار امروز');
     expect(region).toHaveTextContent('با اجازه‌ی بزرگ‌ترها');
+
+    await user.click(toggle);
+    expect(within(region).queryAllByRole('link')).toHaveLength(0);
   });
 
-  it('says so when the search found no source', () => {
+  it('opens and closes from the keyboard', async () => {
+    const user = userEvent.setup();
+    renderAnswer(searched);
+    const toggle = screen.getByRole('button', { name: /منابع/ });
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows each site as a letter on a colour and fetches no icon from anywhere', async () => {
+    const user = userEvent.setup();
+    const { container } = renderAnswer(searched);
+    await user.click(screen.getByRole('button', { name: /منابع/ }));
+    const marks = [...container.querySelectorAll('.web-sources__list .web-sources__mark')];
+    expect(marks.map((mark) => mark.textContent)).toEqual(['A', 'I', 'T', 'D']);
+    expect(marks.every((mark) => (mark as HTMLElement).style.getPropertyValue('--mark-hue') !== '')).toBe(true);
+    expect(container.querySelectorAll('img')).toHaveLength(0);
+  });
+
+  it('says nothing when the model answered without searching', () => {
     renderAnswer({
       role: 'assistant', content: 'سلام!', timestamp: '2026-10-30T10:00:00Z', streamStatus: 'completed',
       webSearch: { level: 'low', queries: [], sources: [] }
     });
     expect(screen.queryByRole('region', { name: 'منابع جستجو' })).toBeNull();
-    expect(screen.getByText(/منبع مشخصی نداشت/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('منبع');
+    expect(document.body).not.toHaveTextContent('جستجو');
   });
 
   it('shows nothing extra on an ordinary answer', () => {

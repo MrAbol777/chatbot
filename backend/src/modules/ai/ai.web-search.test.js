@@ -197,7 +197,7 @@ test('the turn is settled once from every token it used, and nothing else is cha
   assert.equal(done.webSearch.sources.length, 1);
   // The answer carries no price of its own.
   assert.equal('chargedNoa' in done.webSearch, false);
-  assert.ok(res.events.some((event) => event.type === 'status' && event.phase === 'searching'));
+  assert.ok(res.events.some((event) => event.type === 'status' && event.phase === 'working'));
 });
 
 test('an answer that did not search is still settled by its tokens', async () => {

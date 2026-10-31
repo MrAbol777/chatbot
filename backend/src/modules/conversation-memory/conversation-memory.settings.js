@@ -12,6 +12,8 @@ const conversationMemorySettingKey = {
   allowModelFallback: 'ai.conversation_memory.allow_model_fallback',
   allowChatKeyFallback: 'ai.conversation_memory.allow_chat_key_fallback',
   maxDocumentChars: 'ai.conversation_memory.max_document_chars',
+  thinkingBudget: 'ai.conversation_memory.thinking_budget',
+  batchModel: 'ai.conversation_memory.batch_model',
   storeMetadata: 'ai.conversation_memory.store_metadata',
   systemPrompt: 'ai.conversation_memory.system_prompt'
 };
@@ -27,6 +29,10 @@ const DEFAULT_CONVERSATION_MEMORY_SETTINGS = {
   allowModelFallback: true,
   allowChatKeyFallback: false,
   maxDocumentChars: 20000,
+  // -1 leaves the model's own default (what the per-turn update has always done).
+  thinkingBudget: -1,
+  // The cheaper model that absorbs several turns at once when the update is lazy.
+  batchModel: 'gemini-2.5-flash-lite',
   storeMetadata: true,
   systemPrompt: MEMORY_WRITER_SYSTEM_PROMPT,
   lastValidationStatus: 'valid'
@@ -69,6 +75,8 @@ const normalizeConversationMemorySettings = ({ settings = {}, memoryConfig = {} 
   allowModelFallback: normalizeBoolean(get(settings, conversationMemorySettingKey.allowModelFallback, memoryConfig.allowModelFallback ?? true), true),
   allowChatKeyFallback: normalizeBoolean(get(settings, conversationMemorySettingKey.allowChatKeyFallback, memoryConfig.allowChatKeyFallback ?? false), false),
   maxDocumentChars: normalizeNumber(get(settings, conversationMemorySettingKey.maxDocumentChars, memoryConfig.maxDocumentChars ?? 20000), 20000, 2000, 100000),
+  thinkingBudget: normalizeNumber(get(settings, conversationMemorySettingKey.thinkingBudget, memoryConfig.thinkingBudget ?? -1), -1, -1, 4096),
+  batchModel: normalizeString(get(settings, conversationMemorySettingKey.batchModel, memoryConfig.batchModel || DEFAULT_CONVERSATION_MEMORY_SETTINGS.batchModel), DEFAULT_CONVERSATION_MEMORY_SETTINGS.batchModel),
   storeMetadata: normalizeBoolean(get(settings, conversationMemorySettingKey.storeMetadata, memoryConfig.storeMetadata ?? true), true),
   systemPrompt: normalizeString(get(settings, conversationMemorySettingKey.systemPrompt, memoryConfig.systemPrompt || MEMORY_WRITER_SYSTEM_PROMPT), MEMORY_WRITER_SYSTEM_PROMPT),
   lastValidationStatus: 'valid'
@@ -79,6 +87,7 @@ const validateConversationMemorySettings = (settings) => {
   if (settings.provider !== 'metis') errors.push('conversation-memory provider معتبر نیست.');
   if (!settings.model || /pro/i.test(settings.model)) errors.push('مدل اصلی حافظه نباید خالی یا Pro باشد.');
   if (!settings.fallbackModel) errors.push('مدل fallback حافظه معتبر نیست.');
+  if (!settings.batchModel || /pro/i.test(settings.batchModel)) errors.push('مدل به‌روزرسانی دسته‌ای حافظه نباید خالی یا Pro باشد.');
   if (!settings.systemPrompt || settings.systemPrompt.length < 300) errors.push('پرامپت Memory Writer معتبر نیست.');
   if (errors.length > 0) {
     const error = new Error(errors.join(' '));

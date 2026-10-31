@@ -240,65 +240,100 @@
   40% { opacity: 1; transform: scale(1); }
 }
 
+/* Sources under a searched answer: one small row ("منابع · ۳") that opens into
+   the list of sites, the way ChatGPT and Gemini show them. Round marks are the
+   first letter of the site on a colour taken from its name; nothing is fetched. */
+
 .web-sources {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-block: 14px 6px;
-  padding: 12px 14px;
-  border: 1px solid var(--chat-border);
-  border-inline-start: 3px solid var(--chat-brand);
-  border-radius: 14px;
-  background: var(--chat-sunken);
-  font-size: 0.8125rem;
-  line-height: 1.7;
-  color: var(--chat-text-secondary);
+  margin-block: 12px 4px;
+  /* The answer area follows each message's own text direction; this row is Persian UI. */
+  direction: rtl;
 }
 
-.web-sources--empty {
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  margin-block: 10px 4px;
-  padding: 8px 12px;
-  color: var(--chat-muted);
-}
-
-.web-sources__title {
-  display: flex;
+.web-sources__toggle {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 700;
+  min-height: 36px;
+  padding: 4px 12px 4px 10px;
+  border: 1px solid var(--chat-border);
+  border-radius: 999px;
+  background: var(--chat-surface);
+  color: var(--chat-text-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.web-sources__toggle:hover,
+.web-sources.is-open .web-sources__toggle {
+  border-color: var(--chat-border-strong);
+  background: var(--chat-hover);
+}
+
+.web-sources__toggle:focus-visible,
+.web-sources__list a:focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 2px;
+}
+
+.web-sources__toggle svg {
+  flex: 0 0 auto;
+  transition: transform 180ms ease;
+}
+
+.web-sources.is-open .web-sources__toggle svg {
+  transform: rotate(180deg);
+}
+
+.web-sources__label {
+  font-weight: 600;
   color: var(--chat-text);
 }
 
-.web-sources__title svg {
-  color: var(--chat-brand);
-}
-
-/* Doubled class: the answer's markdown paragraph styles would otherwise win. */
-.web-sources .web-sources__queries,
-.web-sources .web-sources__note {
-  margin: 0;
+.web-sources__count {
   color: var(--chat-muted);
-  font-size: 0.78rem;
-  font-weight: 400;
 }
 
-.web-sources .web-sources__note {
-  padding-top: 8px;
-  border-top: 1px dashed var(--chat-border);
-  font-size: 0.72rem;
+.web-sources__marks {
+  display: inline-flex;
+  direction: rtl;
 }
 
-/* The answer's markdown styles also reach lists inside it; the source chips are
-   not a numbered list to the eye. */
+.web-sources__marks .web-sources__mark + .web-sources__mark {
+  margin-inline-start: -8px;
+}
+
+.web-sources__mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--chat-surface);
+  border-radius: 50%;
+  background: hsl(var(--mark-hue, 260) 42% 42%);
+  color: #ffffff;
+  font-family: system-ui, sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.web-sources__panel {
+  margin-top: 8px;
+  padding: 6px;
+  border: 1px solid var(--chat-border);
+  border-radius: 16px;
+  background: var(--chat-surface);
+}
+
+/* The answer's markdown styles also reach lists inside it. */
 .web-sources .web-sources__list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
   margin: 0 !important;
   padding: 0 !important;
   list-style: none !important;
@@ -316,46 +351,64 @@
 }
 
 .web-sources__list a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  max-width: 100%;
-  padding: 0 12px;
-  border: 1px solid var(--chat-border-strong);
-  border-radius: 999px;
-  background: var(--chat-surface);
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
   color: var(--chat-text);
   text-decoration: none;
-  overflow: hidden;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 160ms ease;
 }
 
-.web-sources__list a bdi {
+.web-sources__list a:hover {
+  background: var(--chat-hover);
+}
+
+.web-sources__list a .web-sources__mark {
+  width: 28px;
+  height: 28px;
+  border-width: 0;
+  font-size: 0.8125rem;
+}
+
+.web-sources__name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 0.875rem;
+  /* A domain reads left to right, but sits next to its mark on the right. */
+  direction: ltr;
+  text-align: right;
 }
 
 .web-sources__list a svg {
   flex: 0 0 auto;
-  color: var(--chat-brand);
+  color: var(--chat-muted);
 }
 
-.web-sources__list a:hover {
-  border-color: var(--chat-brand);
-  background: var(--chat-brand-soft);
+.web-sources .web-sources__queries,
+.web-sources .web-sources__note {
+  margin: 0;
+  padding: 6px 10px 2px;
+  color: var(--chat-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.7;
 }
 
-.web-sources__list a:focus-visible {
-  outline: 2px solid var(--chat-brand);
-  outline-offset: 2px;
+.web-sources .web-sources__note {
+  margin-top: 4px;
+  border-top: 1px solid var(--chat-border);
+  padding-top: 8px;
 }
 
 @media (max-width: 480px) {
   .web-search { font-size: 0.78rem; gap: 6px; }
   .web-search__label { letter-spacing: 0; }
-  .web-sources { padding: 10px 12px; }
 }
 
 /* The narrowest phones: the level chip shows just its arrow so the row keeps
@@ -368,17 +421,12 @@
 }
 
 /* Under an answer, the assistant message styles (link colour, paragraph colour
-   and size) out-rank the rules above, so the card restates its own with a
-   selector that out-ranks them in turn. */
-:is(html, html[data-color-mode]) .chat-shell.view-chat .message-row.assistant .chatgpt-assistant-body .web-sources h4.web-sources__title {
-  font-size: 0.875rem !important;
-  font-weight: 700 !important;
-  color: var(--chat-text) !important;
-}
-
+   and size, button look) out-rank the rules above, so the row restates its own
+   with a selector that out-ranks them in turn. */
 :is(html, html[data-color-mode]) .chat-shell.view-chat .message-row.assistant .chatgpt-assistant-body .web-sources p.web-sources__queries,
 :is(html, html[data-color-mode]) .chat-shell.view-chat .message-row.assistant .chatgpt-assistant-body .web-sources p.web-sources__note {
   color: var(--chat-muted) !important;
+  font-size: 0.75rem !important;
 }
 
 :is(html, html[data-color-mode]) .chat-shell.view-chat .message-row.assistant .chatgpt-assistant-body .web-sources .web-sources__list a {
@@ -389,6 +437,8 @@
 @media (prefers-reduced-motion: reduce) {
   .web-search__track,
   .web-search__thumb,
-  .web-sources__list a { transition: none; }
+  .web-sources__list a,
+  .web-sources__toggle,
+  .web-sources__toggle svg { transition: none; }
   .web-search-progress__dots i { animation: none; }
 }

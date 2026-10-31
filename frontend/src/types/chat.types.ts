@@ -92,7 +92,7 @@ export type ChatImageIntentResponse = {
 export type ChatStreamEvent = {
   type: 'meta' | 'delta' | 'done' | 'error' | 'cancelled' | 'title' | 'status';
   /** 'status' events: what the server is doing before the answer starts. */
-  phase?: 'searching';
+  phase?: 'working';
   webSearch?: WebSearchResult;
   status?: 'streaming' | 'completed' | 'cancelled' | 'failed';
   turnId: string;

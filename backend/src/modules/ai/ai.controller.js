@@ -802,6 +802,9 @@ function createAiController({
           const billingProfile = typeof aiService?.getChatBillingProfile === 'function'
             ? await aiService.getChatBillingProfile({ webSearch: searchPlan?.profile || null }).catch(() => null)
             : null;
+          const contextPlan = typeof aiService?.getContextPlan === 'function'
+            ? await aiService.getContextPlan(authenticatedUserId).catch(() => null)
+            : null;
           reservation = await reserveChatNoa({
             userId: authenticatedUserId,
             operationId: billingOperationId,
@@ -816,7 +819,9 @@ function createAiController({
               message: rawMessage,
               history: ownedMessages,
               imageCount: Array.isArray(imageIds) ? imageIds.length : 0,
-              memoryChars: memoryDocumentChars
+              memoryChars: memoryDocumentChars,
+              // The model is shown a bounded window of recent turns, not the whole stored conversation.
+              historyTokens: contextPlan?.historyBudgetTokens > 0 ? contextPlan.historyBudgetTokens : null
             })
           });
           if (reservation.status === 'captured' || reservation.status === 'released') {
@@ -1133,8 +1138,10 @@ function createAiController({
           });
         }
 
-        // A search can take a minute before the first word arrives. Say so, and
-        // keep the connection busy, until the answer starts.
+        // A search turn can take a while before the first word arrives, and
+        // whether the model searches is only known once it answers. So the
+        // client is told the answer is being worked on, not that a search is
+        // running, and the connection stays busy until the answer starts.
         let searchTicker = null;
         const stopSearchTicker = () => {
           if (searchTicker) clearInterval(searchTicker);
@@ -1142,7 +1149,7 @@ function createAiController({
         };
         if (searchPlan) {
           const announceSearch = () => writeStreamEvent(res, {
-            type: 'status', phase: 'searching', turnId, attemptId, level: searchPlan?.level
+            type: 'status', phase: 'working', turnId, attemptId, level: searchPlan?.level
           });
           announceSearch();
           searchTicker = setInterval(announceSearch, 8000);

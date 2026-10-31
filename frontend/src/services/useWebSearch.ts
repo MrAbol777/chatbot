@@ -4,15 +4,19 @@ import {
   fetchWebSearchOptions,
   pickWebSearchLevel,
   readSavedWebSearchLevel,
+  readSavedWebSearchOn,
   saveWebSearchLevel,
+  saveWebSearchOn,
   type WebSearchLevel,
   type WebSearchOptions
 } from './webSearch';
 
-// Search is switched on for one message at a time. A user who forgets it is on
-// would pay for every later message, so it turns itself off after a send.
-// Flip this to keep it on until the user turns it off.
-export const WEB_SEARCH_STAYS_ON = false;
+// The switch stays on until the user turns it off, like the search toggle in
+// ChatGPT or Gemini: a child who asks about the dollar and then about gold
+// should not have to switch it on again. The answer is billed by its tokens, and
+// the model only searches when it needs to, so leaving it on costs no more than
+// a plain answer unless a search really happens.
+export const WEB_SEARCH_STAYS_ON = true;
 
 /**
  * The state behind the "جستجوی عمیق" button: what the server offers, whether
@@ -20,7 +24,9 @@ export const WEB_SEARCH_STAYS_ON = false;
  */
 export function useWebSearch(signedIn: boolean) {
   const [options, setOptions] = useState<WebSearchOptions>(NO_WEB_SEARCH);
-  const [on, setOn] = useState(false);
+  // What the user chose. It is remembered, and it outlives a moment when the
+  // server offers no search; whether search actually applies is `on` below.
+  const [wantedOn, setWantedOn] = useState<boolean>(readSavedWebSearchOn);
   const [wantedLevel, setWantedLevel] = useState<WebSearchLevel>(readSavedWebSearchLevel);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -31,7 +37,9 @@ export function useWebSearch(signedIn: boolean) {
   useEffect(() => {
     if (!signedIn) {
       setOptions(NO_WEB_SEARCH);
-      setOn(false);
+      // The next person on a shared device must not inherit a switch left on.
+      setWantedOn(false);
+      saveWebSearchOn(false);
       return undefined;
     }
     const controller = new AbortController();
@@ -41,28 +49,28 @@ export function useWebSearch(signedIn: boolean) {
 
   const level = useMemo(() => pickWebSearchLevel(wantedLevel, options), [wantedLevel, options]);
   const available = level !== null;
+  const on = wantedOn && available;
 
-  // An option that disappears (price removed, feature switched off) turns the
-  // button off instead of leaving a stale request armed.
-  useEffect(() => {
-    if (!available) setOn(false);
-  }, [available]);
+  const setOn = useCallback((next: boolean) => {
+    setWantedOn(next);
+    saveWebSearchOn(next);
+  }, []);
 
   const selectLevel = useCallback((next: WebSearchLevel) => {
     setWantedLevel(next);
     saveWebSearchLevel(next);
   }, []);
 
-  /** What to send with a message; nothing unless it is on, on sale, and the turn is plain text. */
+  /** What to send with a message; nothing unless it is on, on offer, and the turn is plain text. */
   const requestFor = useCallback(
     (hasAttachments: boolean) => (on && level && !hasAttachments ? { level } : undefined),
     [on, level]
   );
 
-  /** Call after a message went out. */
+  /** Call after a message went out: the switch stays on unless this is set otherwise. */
   const consume = useCallback(() => {
     if (!WEB_SEARCH_STAYS_ON) setOn(false);
-  }, []);
+  }, [setOn]);
 
   return { options, available, on, level, setOn, selectLevel, requestFor, consume, refresh };
 }

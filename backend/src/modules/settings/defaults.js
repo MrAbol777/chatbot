@@ -846,6 +846,51 @@ const SETTING_DEFINITIONS = {
     max: 100000,
     adminEditable: true
   },
+  // 0 = the document only (the model never sees the previous messages). With a
+  // budget, the last turns are sent word for word as well.
+  'ai.context.history_budget_tokens': {
+    label: 'بودجه‌ی تاریخچه‌ی پیام‌های اخیر در چت (توکن؛ ۰ = خاموش؛ زیر ۸۰۰ هم خاموش حساب می‌شود)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 0,
+    min: 0,
+    max: 8000,
+    adminEditable: true
+  },
+  // Empty = everyone (when the budget is above 0). Listed user ids only, for a staged rollout.
+  'ai.context.history_user_allowlist': {
+    label: 'فقط این کاربران تاریخچه‌ی پیام‌های اخیر را ببینند (شناسه‌ها؛ خالی = همه)',
+    type: 'stringArray',
+    category: 'ai',
+    defaultValue: [],
+    adminEditable: true
+  },
+  // every_turn: the document is rewritten after each message (the original behaviour).
+  // on_overflow: only when messages are about to leave the history window; needs the budget above.
+  'ai.conversation_memory.update_mode': {
+    label: 'زمان به‌روزرسانی Document حافظه',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'every_turn',
+    allowedValues: ['every_turn', 'on_overflow'],
+    adminEditable: true
+  },
+  'ai.conversation_memory.batch_model': {
+    label: 'مدل به‌روزرسانی دسته‌ای حافظه (حالت on_overflow)',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'gemini-2.5-flash-lite',
+    adminEditable: true
+  },
+  'ai.conversation_memory.thinking_budget': {
+    label: 'بودجه‌ی توکن تفکر نویسنده‌ی حافظه (-۱ = پیش‌فرض مدل)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: -1,
+    min: -1,
+    max: 4096,
+    adminEditable: true
+  },
   'ai.conversation_memory.store_metadata': {
     label: 'ذخیره metadata حافظه مکالمه',
     type: 'boolean',
