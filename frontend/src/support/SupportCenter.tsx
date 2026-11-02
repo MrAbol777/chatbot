@@ -16,6 +16,7 @@ import './SupportCenter.css';
 
 type Props = { onBackToChat: () => void };
 type Pane = 'list' | 'detail';
+type TicketFilter = 'all' | 'active' | 'completed';
 type FieldErrors = { subject?: string; message?: string };
 
 export const SUPPORT_ISSUE_KEY = 'danoa:support-issue-summary';
@@ -28,6 +29,8 @@ const LIST_POLL_EVERY = 4; // list refresh every 4 detail polls (~32s)
 const OFFLINE_AFTER_FAILURES = 3;
 const NEW_REPLY_ANNOUNCEMENT = 'پاسخ جدید از پشتیبانی';
 const CLOSED_STATUSES = new Set(['resolved', 'closed']);
+const normalizeTicketSearch = (value: string) => value.trim().toLocaleLowerCase('fa-IR')
+  .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ');
 
 const readSession = (key: string) => { try { return sessionStorage.getItem(key) || ''; } catch { return ''; } };
 const writeSession = (key: string, value: string) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch { /* optional convenience */ } };
@@ -79,6 +82,8 @@ const submitOnShortcut = (event: KeyboardEvent<HTMLTextAreaElement>) => {
 
 function SupportCenter({ onBackToChat }: Props) {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>('all');
   const [listStatus, setListStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [listError, setListError] = useState('');
   const [selectedId, setSelectedId] = useState('');
@@ -227,6 +232,11 @@ function SupportCenter({ onBackToChat }: Props) {
   const detail = selected && selected.id === selectedId ? selected : null;
   const activeTicket = tickets.find((item) => item.id === selectedId) || detail;
   const isClosed = Boolean(activeTicket && CLOSED_STATUSES.has(activeTicket.status));
+  const searchTerm = normalizeTicketSearch(ticketSearch);
+  const visibleTickets = tickets.filter((item) =>
+    (ticketFilter === 'all' || (ticketFilter === 'completed') === CLOSED_STATUSES.has(item.status)) &&
+    (!searchTerm || normalizeTicketSearch(`${item.subject} ${item.code}`).includes(searchTerm))
+  );
 
   useLayoutEffect(() => {
     const box = messagesRef.current;
@@ -357,6 +367,21 @@ function SupportCenter({ onBackToChat }: Props) {
             <h2 id="support-list-title">درخواست‌های من</h2>
             {listStatus === 'ready' ? <span className="support-count" aria-label={`${tickets.length.toLocaleString('fa-IR')} درخواست`}>{tickets.length.toLocaleString('fa-IR')}</span> : null}
           </div>
+          {listStatus === 'ready' && tickets.length > 0 ? (
+            <div className="support-list-filters">
+              <label className="support-list-search">
+                <span className="support-sr-only">جستجوی درخواست‌ها</span>
+                <Icon name="search" size={18} aria-hidden="true" />
+                <input type="search" value={ticketSearch} onChange={(event) => setTicketSearch(event.target.value)} placeholder="موضوع یا کد درخواست" />
+              </label>
+              <div className="support-list-filter-buttons" role="group" aria-label="وضعیت درخواست‌ها">
+                {([['all', 'همه'], ['active', 'در جریان'], ['completed', 'پایان‌یافته']] as const).map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={ticketFilter === value} onClick={() => setTicketFilter(value)}>{label}</button>
+                ))}
+              </div>
+              {searchTerm || ticketFilter !== 'all' ? <button className="support-list-filter-reset" type="button" onClick={() => { setTicketSearch(''); setTicketFilter('all'); }}>پاک کردن فیلترها</button> : null}
+            </div>
+          ) : null}
           <div className="support-list-body">
             {listStatus === 'loading' ? <p className="support-muted" role="status">در حال بارگذاری…</p> : null}
             {listStatus === 'error' ? (
@@ -368,7 +393,7 @@ function SupportCenter({ onBackToChat }: Props) {
             ) : null}
             {listStatus === 'ready' && tickets.length > 0 ? (
               <ul className="support-ticket-list" aria-labelledby="support-list-title">
-                {tickets.map((ticket) => {
+                {visibleTickets.map((ticket) => {
                   const active = ticket.id === selectedId && !showNew;
                   return (
                     <li key={ticket.id}>
@@ -384,6 +409,9 @@ function SupportCenter({ onBackToChat }: Props) {
                   );
                 })}
               </ul>
+            ) : null}
+            {listStatus === 'ready' && tickets.length > 0 && visibleTickets.length === 0 ? (
+              <p className="support-muted" role="status">درخواستی با این فیلتر پیدا نشد.</p>
             ) : null}
           </div>
         </Card>}

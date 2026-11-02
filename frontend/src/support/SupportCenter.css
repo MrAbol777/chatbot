@@ -34,6 +34,16 @@ html[data-color-mode='dark'] .support-page{--support-accent:#c4b5fd}
 .support-list-card__header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px 14px;border-bottom:1px solid var(--color-border);flex:0 0 auto}
 .support-list-card__header h2,.support-thread-header h2{margin:0;font-size:1rem}
 .support-count{display:grid;place-items:center;min-width:28px;height:24px;padding:0 8px;border-radius:var(--radius-pill);background:var(--color-primary-soft);color:var(--support-accent);font-size:.8rem;font-weight:800}
+.support-list-filters{display:grid;gap:10px;padding:12px 14px;border-bottom:1px solid var(--color-border);flex:0 0 auto}
+.support-list-search{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-muted)}
+.support-list-search:focus-within{border-color:var(--color-primary);box-shadow:0 0 0 3px var(--color-focus-ring-soft)}
+.support-list-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--color-text);font:inherit;font-size:.875rem}
+.support-list-search input::placeholder{color:var(--color-muted)}
+.support-list-filter-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.support-list-filter-buttons button,.support-list-filter-reset{min-height:40px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-text);font:inherit;font-size:.75rem;font-weight:700;cursor:pointer}
+.support-list-filter-buttons button[aria-pressed='true']{border-color:var(--color-primary);background:var(--color-primary-soft);color:var(--support-accent)}
+.support-list-filter-reset{justify-self:start;padding:0 10px;color:var(--support-accent)}
+.support-list-filter-buttons button:focus-visible,.support-list-filter-reset:focus-visible{outline:3px solid var(--color-focus-ring);outline-offset:2px}
 .support-list-body{flex:1;min-height:0}
 .support-ticket-list{display:grid;margin:0;padding:0;list-style:none}
 .support-ticket-row{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:13px 15px;border:0;border-bottom:1px solid color-mix(in srgb,var(--color-border) 72%,transparent);background:transparent;color:var(--color-text);text-align:right;font:inherit;cursor:pointer;transition:background-color var(--motion-fast) var(--motion-ease-standard),box-shadow var(--motion-fast) var(--motion-ease-standard)}
