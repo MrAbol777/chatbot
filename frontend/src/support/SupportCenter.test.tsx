@@ -70,6 +70,30 @@ describe('SupportCenter', () => {
     await waitFor(() => expect(api.sendSupportMessage).toHaveBeenCalledWith('3', 'هنوز مشکل دارم'));
   });
 
+  it('shows the latest message when a ticket loaded in the hidden mobile pane is opened', async () => {
+    const open = ticket('mobile', 'پیگیری موبایل', 'open', ['پیام قدیمی', 'آخرین پاسخ']);
+    api.listSupportTickets.mockResolvedValue([open]);
+    api.getSupportTicket.mockResolvedValue(open);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('support-messages') && this.closest('[data-pane]')?.getAttribute('data-pane') === 'detail' ? 200 : 0;
+    });
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(600);
+    try {
+      render(<SupportCenter onBackToChat={() => undefined} />);
+      await screen.findByText('آخرین پاسخ');
+      const messages = screen.getByRole('region', { name: 'پیام‌های این درخواست' });
+      expect(messages.scrollTop).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: /پیگیری موبایل/ }));
+      expect(messages.scrollTop).toBe(600);
+      expect(screen.getByRole('heading', { name: 'پیگیری موبایل' })).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: 'بازگشت به لیست' }));
+      expect(screen.getByRole('heading', { name: 'درخواست‌های من' })).toHaveFocus();
+    } finally {
+      height.mockRestore();
+      scrollHeight.mockRestore();
+    }
+  });
+
   it('opens the new request form prefilled from the chat error, consumes the key once and clears the draft on submit', async () => {
     sessionStorage.setItem('danoa:support-issue-summary', `ساخت تصویر خطا داد${'x'.repeat(3000)}`);
     sessionStorage.setItem('danoa:support-source-path', 'https://danoa.example/c/abc?secret=1');
@@ -126,6 +150,8 @@ describe('SupportCenter', () => {
     expect(screen.getByText('توضیح مشکل را بنویسید.')).toBeInTheDocument();
     expect(screen.getByLabelText(/^موضوع/)).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText(/^موضوع/)).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'موضوع' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'توضیح مشکل' })).toHaveAttribute('aria-invalid', 'true');
     expect(api.createSupportTicket).not.toHaveBeenCalled();
   });
 
@@ -279,6 +305,7 @@ describe('SupportCenter', () => {
     fireEvent.click(screen.getByRole('button', { name: /موضوع اول/ }));
     await screen.findByText('متن اول');
     expect(screen.getByLabelText('پیام جدید')).toHaveValue('پیش‌نویس اول');
+    expect(screen.getByRole('textbox', { name: 'پیام جدید' })).toHaveValue('پیش‌نویس اول');
 
     fireEvent.change(search, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: /موضوع دوم/ }));

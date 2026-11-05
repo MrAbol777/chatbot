@@ -1,0 +1,20 @@
+# Throwaway SearXNG for the Danoa web-search prototype. Not part of the app stack.
+#   docker compose -f scripts/search-prototype/docker-compose.yml up -d
+#   node scripts/search-prototype/eval.cjs
+#   docker compose -f scripts/search-prototype/docker-compose.yml down -v
+name: danoa-search-prototype
+
+services:
+  searxng:
+    image: searxng/searxng:latest
+    container_name: danoa-searxng-prototype
+    restart: "no"
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      # Test-only secret; this instance listens on loopback and holds no data.
+      SEARXNG_SECRET: prototype-only-not-a-secret
+    mem_limit: 512m
+    cpus: 1.0
