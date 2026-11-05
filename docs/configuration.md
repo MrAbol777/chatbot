@@ -85,6 +85,17 @@
 
 جزئیات runtime image، vision و routing از `app_settings` و پنل ادمین نیز قابل کنترل است؛ env و DB setting باید با هم سازگار باشند.
 
+## جستجوی وب در چت
+
+همهٔ این تنظیمات در پنل مدیریت، بخش «تنظیمات سایت ← جستجوی وب در چت»، و در جدول تنظیمات با پیشوند `ai.web_search.` ذخیره می‌شوند (تعریف و محدوده در `backend/src/modules/settings/defaults.js` و `backend/src/modules/ai/search/search-settings.js`).
+
+- `ai.web_search.provider`: `searxng_then_gemini` (پیش‌فرض: SearXNG، پس از چند تلاش مجدد Gemini Search)، `searxng` (فقط SearXNG) یا `gemini_grounding` (فقط Gemini Search؛ رفتار قبلی). با `gemini_grounding` هیچ درخواستی به SearXNG نمی‌رود.
+- `ai.web_search.searxng.url`: آدرس داخلی سرویس (پیش‌فرض `http://searxng:8080`). اگر خالی یا نامعتبر باشد، جستجو بلافاصله به fallback می‌رود.
+- `searxng.timeout_ms`، `searxng.retries`، `fetch.timeout_ms`، `fetch.max_bytes`، `cache_ttl_s`، `region_hint`، `blocked_domains`، `planner.model`، `planner.timeout_ms` و برای هر سطح `max_queries`، `max_pages`، `max_context_chars`.
+- سقف `max_context_chars` هر سطح خودکار به رزرو توکن همان سطح (`RESULT_INPUT_ALLOWANCE`) محدود می‌شود تا یک نوبت از رزرو نوآ بیشتر نشود.
+- مدل چت همان `ai.chat.model` است؛ نتایج به‌همراه سؤال به همین مدل داده می‌شود. فقط حالت `gemini_grounding` به مدل Gemini نیاز دارد.
+- مدل بازنویسی پرس‌وجو (`planner.model`) یک فراخوانی جدا و ارزان است و در همان usage meter نوبت حساب می‌شود.
+
 ## تصویر و فایل
 
 | متغیر | کاربرد |

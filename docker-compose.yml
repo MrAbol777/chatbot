@@ -47,6 +47,28 @@ services:
       - video-inputs:/var/lib/danoa/video-inputs
       - video-results:/var/lib/danoa/video-results
 
+  # Chat web search (optional). Not started by a plain `docker compose up`:
+  #   docker compose --profile search up -d searxng
+  # The app reaches it at http://searxng:8080 (the default of the admin setting
+  # ai.web_search.searxng.url). No port is published; set SEARXNG_IMAGE to pin a
+  # tested image, and SEARXNG_SECRET to replace the internal-only default.
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
+    container_name: chatbot-searxng
+    profiles: ["search"]
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-danoa-internal-searxng-not-exposed}
+    volumes:
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   mysql-data:
   app-uploads:

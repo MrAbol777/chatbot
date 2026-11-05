@@ -40,6 +40,22 @@ docker compose logs --tail=200 app
 
 برای production از runbook deployment استفاده کنید تا ترتیب migration، health، TLS و فعال‌سازی ویدیو رعایت شود.
 
+## سرویس SearXNG برای جستجوی وب چت
+
+سرویس `searxng` در `docker-compose.yml` با profile جدا تعریف شده و با `docker compose up -d` معمولی بالا نمی‌آید. تنظیمات آن در `deploy/searxng/settings.yml` است و هیچ پورتی منتشر نمی‌کند؛ فقط اپ از شبکهٔ داخلی Docker با `http://searxng:8080` به آن وصل می‌شود.
+
+```bash
+docker compose --profile search up -d searxng
+docker compose exec app node -e "fetch('http://searxng:8080/search?q=test&format=json').then(r=>console.log(r.status))"
+```
+
+- پیش از استفاده یک image آزموده‌شده را با `SEARXNG_IMAGE` پین کنید و در `.env` مقدار `SEARXNG_SECRET` را بگذارید.
+- سقف ۵۱۲ مگابایت رم، یک CPU و لاگ چرخشی (۳×۱۰ مگابایت) تنظیم شده است. دیسک سرور را پیش از pull بررسی کنید.
+- اگر موتوری از سرور بلاک شد، در همان فایل بخش `outgoing.proxies` را فعال کنید؛ بقیهٔ اپ بدون پروکسی می‌ماند.
+- برای ارزیابی کیفیت: `scripts/search-prototype/eval.cjs` (۲۰ سؤال فارسی).
+- خاموش‌کردن: در پنل مدیریت `ai.web_search.provider` را `gemini_grounding` بگذارید (بدون deploy)، سپس `docker compose --profile search stop searxng`.
+- اگر سرویس بالا نباشد و provider روی `searxng_then_gemini` باشد، هر نوبت جستجو پس از تلاش‌های مجدد به Gemini می‌رود. برای جلوگیری از این تأخیر، تا بالا آمدن سرویس provider را `gemini_grounding` نگه دارید.
+
 ## ترتیب release
 
 1. وضعیت branch و diff را بررسی کنید.

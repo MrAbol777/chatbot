@@ -61,7 +61,11 @@ test('a search turn sends the search tool with the level limits and stores its s
     request = { url: String(url), body: JSON.parse(init.body) };
     return geminiStream();
   });
-  const { service, saved } = build({ 'ai.web_search.high.max_output_tokens': 3000, 'ai.web_search.high.thinking_budget': 2000 });
+  const { service, saved } = build({
+    'ai.web_search.provider': 'gemini_grounding',
+    'ai.web_search.high.max_output_tokens': 3000,
+    'ai.web_search.high.thinking_budget': 2000
+  });
 
   const profile = await service.getWebSearchProfile('high');
   assert.equal(profile.model, 'gemini-2.5-flash');
@@ -115,19 +119,24 @@ test('a plain turn sends no search tool and stores no sources', async (t) => {
   assert.equal(saved.at(-1).find((message) => message.role === 'assistant').webSearch, undefined);
 });
 
-test('search is unavailable when an admin switched it off or the model cannot ground', async () => {
+test('search is unavailable when an admin switched it off or Gemini-only search meets a model that cannot ground', async () => {
   const off = build({ 'ai.web_search.enabled': false });
   assert.equal(await off.service.getWebSearchProfile('medium'), null);
   assert.equal(await build().service.getWebSearchProfile('max'), null);
 
-  const gpt = createAiService({
+  const gptWith = (settings) => createAiService({
     apiKey: 'k',
     baseUrl: 'https://api.metisai.ir/openai/v1',
     promptService: { async getRuntimeConfig() { return { model: 'gpt-5-mini', timeoutMs: 30000 }; }, async getSystemPrompt() { return ''; } },
-    settingsRepository: { async getAll() { return {}; } },
+    settingsRepository: { async getAll() { return settings; } },
     logger: { log() {} }
   });
-  assert.equal(await gpt.getWebSearchProfile('medium'), null);
+  assert.equal(await gptWith({ 'ai.web_search.provider': 'gemini_grounding' }).getWebSearchProfile('medium'), null);
+
+  // The self-hosted search does not need a Gemini chat model, but it cannot fall back to one.
+  const retrieval = await gptWith({}).getWebSearchProfile('medium');
+  assert.equal(retrieval.provider, 'searxng_then_gemini');
+  assert.equal(retrieval.groundingFallback, false);
 });
 
 test('the chat reservation is sized from the level, with room for the search results', async () => {

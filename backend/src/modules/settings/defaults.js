@@ -14,6 +14,7 @@ const {
   SETTING_KEYS: WEB_SEARCH_SETTING_KEYS,
   WEB_SEARCH_LEVELS
 } = require('../ai/web-search');
+const { buildSearchSettingDefinitions } = require('../ai/search/search-settings');
 
 const SETTING_DEFINITIONS = {
   'upload.image.max_size_mb': {
@@ -594,6 +595,9 @@ const SETTING_DEFINITIONS = {
     max: 300000,
     adminEditable: true
   },
+  // Where chat search gets its pages from: the self-hosted SearXNG path, or
+  // Gemini's own Google Search. Everything an admin may tune lives here.
+  ...buildSearchSettingDefinitions(WEB_SEARCH_LEVEL_LABELS),
   ...Object.fromEntries(WEB_SEARCH_LEVELS.flatMap((level) => [
     [WEB_SEARCH_SETTING_KEYS.maxOutputTokens(level), {
       label: `حداکثر توکن پاسخ جستجوی ${WEB_SEARCH_LEVEL_LABELS[level]}`,

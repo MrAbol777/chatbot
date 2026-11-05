@@ -1,0 +1,35 @@
+use_default_settings: true
+
+general:
+  instance_name: danoa-search-prototype
+
+search:
+  safe_search: 2
+  autocomplete: ""
+  default_lang: fa
+  formats:
+    - html
+    - json
+
+server:
+  # Loopback prototype only. A production instance needs the limiter (Valkey)
+  # and must stay on the internal Docker network.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+# Blocked or timing out from this host in the first VPS run (see README notes).
+engines:
+  - name: brave
+    disabled: true
+  - name: duckduckgo
+    disabled: true
+  - name: wikidata
+    disabled: true
+
+# Uncomment if an engine is blocked from this host:
+# outgoing:
+#   proxies:
+#     all://:
+#       - http://127.0.0.1:8118
+#   request_timeout: 6.0
