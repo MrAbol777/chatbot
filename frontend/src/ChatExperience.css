@@ -7841,3 +7841,12 @@ html[data-color-mode='dark'] .chat-shell.view-chat .chat-card.chat-card--empty .
 }
 
 /* Chat redesign layer (tokens, header, hero, messages, composer) lives in ChatShell.css */
+
+/* Blank room under the latest reply so a sent message can sit at the top (ChatGPT-style). */
+.chat-shell.view-chat .messages-area > .messages-scroll-spacer {
+  flex: none;
+  height: 0;
+  margin-block-start: calc(var(--chat-section-gap, 8px) * -1);
+  pointer-events: none;
+  overflow-anchor: none;
+}

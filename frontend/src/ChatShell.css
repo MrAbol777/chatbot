@@ -624,13 +624,58 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .attachment-
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-attachment-popup {
   position: absolute !important;
   top: auto !important;
-  bottom: calc(100% + 10px) !important;
+  bottom: calc(100% + 12px) !important;
   right: 0 !important;
   left: auto !important;
   inset-inline-start: auto !important;
   inset-inline-end: auto !important;
-  width: min(240px, calc(100vw - 32px)) !important;
+  width: min(300px, calc(100vw - 32px)) !important;
+  max-width: 100% !important;
+  padding: 8px !important;
+  box-sizing: border-box !important;
+  transform-origin: bottom right !important;
   z-index: 40 !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup button {
+  width: 100% !important;
+  min-height: 56px !important;
+  gap: 12px !important;
+}
+
+/* Not-yet-available entries stay visible (so users learn they are coming) but inert. */
+html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup button.is-coming-soon {
+  opacity: .55 !important;
+  cursor: not-allowed !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup button.is-coming-soon:hover {
+  background: transparent !important;
+}
+
+.attachment-popup__badge {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 700;
+  line-height: 1.6;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Phones: span the whole capsule and use comfortable touch rows. */
+@media (max-width: 640px) {
+  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-attachment-popup {
+    left: 0 !important;
+    right: 0 !important;
+    width: auto !important;
+    transform-origin: bottom center !important;
+  }
+
+  html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup button {
+    min-height: 60px !important;
+  }
 }
 
 /* Voice recording: confirm / cancel */

@@ -35,6 +35,7 @@ export type IconName =
   | 'retry'
   | 'spinner'
   | 'attach-image'
+  | 'camera'
   | 'external-link'
   | 'medal'
   | 'download'
@@ -247,6 +248,9 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
 
     case 'attach-image':
       return <svg {...commonProps}><path d="M4 16l4.6-4.6a2 2 0 0 1 2.8 0L16 16m-2-2 1.6-1.6a2 2 0 0 1 2.8 0L20 14" /><path d="M14 8h.01M6 20h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" /></svg>;
+
+    case 'camera':
+      return <svg {...commonProps}><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2a1 1 0 0 0 .8-.4l.9-1.2a1 1 0 0 1 .8-.4h3.6a1 1 0 0 1 .8.4l.9 1.2a1 1 0 0 0 .8.4h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-8Z" /><circle cx="12" cy="12.5" r="3.2" /></svg>;
 
     case 'external-link':
       return <svg {...commonProps}><path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M20 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4" /></svg>;

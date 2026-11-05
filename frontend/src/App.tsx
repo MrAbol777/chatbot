@@ -16,6 +16,7 @@ import { Button, Dialog, useNotification } from './design-system/components';
 import Icon from './components/Icon';
 import InsufficientBalanceDialog from './components/InsufficientBalanceDialog';
 import ProfileForm from './components/ProfileForm';
+import ProfileHub, { ProfilePanel } from './profile/ProfileHub';
 import StarterIdeasDialog from './components/chat/StarterIdeasDialog';
 import { getColorModePreference, persistColorMode, subscribeColorMode } from './theme/colorMode';
 import NoaWalletPanel from './noa/NoaWalletPanel';
@@ -61,6 +62,7 @@ import { buildImageDownloadName } from './components/chat/MessageImage';
 import { loadProfile, PROFILE_KEY, resolveAuthenticatedProfile, type AppProfile } from './appSession';
 import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
+import { useChatScrollAnchor } from './components/chat/useChatScrollAnchor';
 import { ChatInputBar } from './components/chat/ChatInputBar';
 import { ChatWelcome } from './components/chat/ChatWelcome';
 import { DEFAULT_SUGGESTION_PROMPTS } from './components/chat/ChatSuggestions';
@@ -103,6 +105,7 @@ const StoryboardMakerPage = lazy(() => import('./storyboard-maker/StoryboardMake
 const VideoGenerationPage = lazy(() => import('./video-generation/VideoGenerationPage'));
 const DirectSceneVideoPage = lazy(() => import('./direct-scene-video/DirectSceneVideoPage'));
 const SupportCenter = lazy(() => import('./support/SupportCenter'));
+const PersonalizationSettings = lazy(() => import('./personalization/PersonalizationSettings'));
 
 const StudioRouteFallback = () => <RouteLoader label="در حال آماده‌سازی استودیو…" />;
 
@@ -805,13 +808,12 @@ function ChatApp() {
     animator: ReturnType<typeof createSmoothStreamAnimator>;
     stoppedByUser: boolean;
   } | null>(null);
-  const lastMessageRef = useRef<HTMLDivElement | null>(null);
-  const botMessageRef = useRef<HTMLDivElement | null>(null);
-  const prevIsSendingRef = useRef(false);
+  const messagesSpacerRef = useRef<HTMLDivElement | null>(null);
   const messagesContainerRef = useRef<HTMLElement | null>(null);
   const inputAreaRef = useRef<HTMLElement | null>(null);
   const messageInputRef = useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const attachmentBoxRef = useRef<HTMLDivElement | null>(null);
   const conversationMenuRef = useRef<HTMLDivElement | null>(null);
   const conversationMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -1693,42 +1695,7 @@ function ChatApp() {
     setConversationMenu(null);
   }, [currentView, sidebarOpen]);
 
-  useLayoutEffect(() => {
-    const container = messagesContainerRef.current;
-    if (!container) {
-      return;
-    }
-
-    const runScroll = () => {
-      const justReceivedBotReply =
-        prevIsSendingRef.current &&
-        !isSending &&
-        visibleMessages[lastAssistantMessageIndex]?.role === 'assistant';
-
-      if (justReceivedBotReply) {
-        botMessageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        inputAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        prevIsSendingRef.current = isSending;
-        return;
-      }
-
-      container.scrollTo({
-        top: container.scrollHeight + 24,
-        behavior: 'smooth'
-      });
-      lastMessageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      inputAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      prevIsSendingRef.current = isSending;
-    };
-
-    const frameId = window.requestAnimationFrame(() => {
-      window.setTimeout(runScroll, 50);
-    });
-
-    return () => {
-      window.cancelAnimationFrame(frameId);
-    };
-  }, [activeConversationId, visibleMessages.length, isSending, lastAssistantMessageIndex, visibleMessages]);
+  useChatScrollAnchor(messagesContainerRef, messagesSpacerRef, activeConversationId, visibleMessages, currentView === 'chat');
 
   useEffect(() => {
     const SpeechRecognitionApi = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -2889,6 +2856,11 @@ function ChatApp() {
     imageInputRef.current?.click();
   };
 
+  const handlePickCameraClick = () => {
+    setAttachmentMenuOpen(false);
+    cameraInputRef.current?.click();
+  };
+
   const handleAttachmentMenuToggle = () => {
     setAttachmentMenuOpen((isOpen) => !isOpen);
   };
@@ -3943,8 +3915,14 @@ function ChatApp() {
               <BroadcastMessageLayer userId={profile.id} enabled={Boolean(hasAuthToken && profile.id)} placement="profile" />
             </header>
 
-            <section className="profile-page-grid">
-              <div className="profile-page-card profile-page-card-main">
+            <ProfileHub
+              name={profileFormName || profile.name}
+              age={profile.age}
+              phone={profile.phone}
+              balanceLabel={noaWallet.loading && !noaWallet.wallet ? '…' : formatDecimalFa(noaWallet.wallet?.availableBalance)}
+              onOpenWallet={handleOpenNoaWallet}
+            >
+              <ProfilePanel id="account" label="حساب" order={1}>
                 <ProfileForm
                   profile={profile}
                   profileFormName={profileFormName}
@@ -3959,9 +3937,15 @@ function ChatApp() {
                   onColorModeChange={handleColorModeChange}
                   showAccountActions={false}
                 />
-              </div>
-
-              <div className="profile-page-card profile-page-card-side">
+              </ProfilePanel>
+              {hasAuthToken && profile.id ? (
+                <ProfilePanel id="personalization" label="شخصی‌سازی" order={2}>
+                  <Suspense fallback={null}>
+                    <PersonalizationSettings />
+                  </Suspense>
+                </ProfilePanel>
+              ) : null}
+              <ProfilePanel id="overview" label="نمای کلی" order={0}>
                 <div className="profile-stats">
                   <div className="profile-stats-header">
                     <span>خلاصه وضعیت و فعالیت</span>
@@ -4028,7 +4012,8 @@ function ChatApp() {
                     <span>استودیوی ابزارهای هوش مصنوعی</span>
                   </button>
                 </div>
-
+              </ProfilePanel>
+              <ProfilePanel id="privacy" label="حریم خصوصی" order={3}>
                 <div className="profile-danger-zone">
                   <div className="profile-danger-zone-header">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16" aria-hidden="true">
@@ -4055,8 +4040,8 @@ function ChatApp() {
                     ) : null}
                   </div>
                 </div>
-              </div>
-            </section>
+              </ProfilePanel>
+            </ProfileHub>
           </main>
         ) : null}
         {currentView === 'noa' ? (
@@ -4256,8 +4241,6 @@ function ChatApp() {
                 onOpenNoaWallet={handleOpenNoaWallet}
                 onSendMessage={(val) => void handleSendMessage(val)}
                 onOpenImagePreview={setImagePreview}
-                lastMessageRef={index === visibleMessages.length - 1 ? lastMessageRef : undefined}
-                botMessageRef={message.role === 'assistant' && index === lastAssistantMessageIndex ? botMessageRef : undefined}
               />
             ))
           ) : conversationLoadingId ? (
@@ -4279,7 +4262,7 @@ function ChatApp() {
           )}
 
           {isSending && !visibleMessages.some((message) => message.streamStatus === 'streaming') ? (
-            <div className="message-row chatgpt-message-row assistant" ref={lastMessageRef}>
+            <div className="message-row chatgpt-message-row assistant">
               <div className="bubble markdown-body chatgpt-assistant-body">
                 <ChatReplyIdentity avatar={renderBotAvatar()} isWriting />
                 <div className="chat-reply__content" dir="auto">
@@ -4293,6 +4276,7 @@ function ChatApp() {
               </div>
             </div>
           ) : null}
+          <div ref={messagesSpacerRef} className="messages-scroll-spacer" aria-hidden="true" />
         </main>
        ) : null}
 
@@ -4316,6 +4300,8 @@ function ChatApp() {
             attachmentMenuOpen={attachmentMenuOpen}
             onToggleAttachmentMenu={handleAttachmentMenuToggle}
             onPickImage={handlePickImageClick}
+            onPickCamera={handlePickCameraClick}
+            cameraInputRef={cameraInputRef}
             imageInputRef={imageInputRef}
             imageAccept={imageAccept}
             onImageSelect={handleImageSelect}

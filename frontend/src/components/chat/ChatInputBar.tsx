@@ -5,16 +5,31 @@ import { ImageAttachment } from '../../types/chat.types';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
 export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
-  id: 'image';
+  id: 'image' | 'camera' | 'file';
   label: string;
   description: string;
   icon: IconName;
+  /** Items that are not available yet stay visible but inert, like the competitors do. */
+  comingSoon?: boolean;
 }> = [
   {
     id: 'image',
-    label: 'ارسال عکس',
+    label: 'افزودن تصویر',
     description: 'JPG، PNG یا WebP',
     icon: 'attach-image'
+  },
+  {
+    id: 'camera',
+    label: 'دوربین',
+    description: 'عکس بگیر و بفرست',
+    icon: 'camera'
+  },
+  {
+    id: 'file',
+    label: 'افزودن فایل',
+    description: 'PDF و اسناد',
+    icon: 'file-text',
+    comingSoon: true
   }
 ];
 
@@ -37,6 +52,8 @@ interface ChatInputBarProps {
   attachmentMenuOpen: boolean;
   onToggleAttachmentMenu: () => void;
   onPickImage: () => void;
+  onPickCamera: () => void;
+  cameraInputRef: React.RefObject<HTMLInputElement>;
   imageInputRef: React.RefObject<HTMLInputElement>;
   imageAccept: string;
   onImageSelect: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -70,6 +87,8 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   attachmentMenuOpen,
   onToggleAttachmentMenu,
   onPickImage,
+  onPickCamera,
+  cameraInputRef,
   imageInputRef,
   imageAccept,
   onImageSelect,
@@ -83,6 +102,46 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onOpenStarterIdeas,
   starterIdeasOpen = false
 }) => {
+  const plusButtonRef = React.useRef<HTMLButtonElement>(null);
+  const popupRef = React.useRef<HTMLDivElement>(null);
+  const wasMenuOpenRef = React.useRef(false);
+
+  // Keyboard flow: focus the first usable item on open, hand focus back on close.
+  React.useEffect(() => {
+    if (attachmentMenuOpen) {
+      popupRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
+    } else if (wasMenuOpenRef.current) {
+      const active = document.activeElement;
+      if (!active || active === document.body || popupRef.current?.contains(active)) {
+        plusButtonRef.current?.focus();
+      }
+    }
+    wasMenuOpenRef.current = attachmentMenuOpen;
+  }, [attachmentMenuOpen]);
+
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') {
+      return;
+    }
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([aria-disabled="true"])')
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    let next = index;
+    if (event.key === 'ArrowDown') next = (index + 1) % items.length;
+    else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length;
+    else if (event.key === 'Home') next = 0;
+    else next = items.length - 1;
+    items[next]?.focus();
+  };
+
+  const handleMenuItem = (id: 'image' | 'camera' | 'file') => {
+    if (id === 'image') onPickImage();
+    else if (id === 'camera') onPickCamera();
+  };
+
   return (
     <footer className="input-area danoa-input-area chat-composer" ref={inputAreaRef}>
       <div className="input-shell danoa-input-shell">
@@ -98,6 +157,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             <div className="attachment-rail chatgpt-attachment-rail">
               <div className="attachment-box attachment-tools" ref={attachmentBoxRef}>
                 <button
+                  ref={plusButtonRef}
                   className={`attach-btn danoa-attach-circle chatgpt-plus-circle ${attachmentMenuOpen ? 'is-open' : ''}`}
                   type="button"
                   aria-label={attachmentMenuOpen ? 'بستن گزینه‌های پیوست' : 'باز کردن گزینه‌های پیوست'}
@@ -110,9 +170,23 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                   <Icon name="plus" size={20} aria-hidden="true" />
                 </button>
                 {attachmentMenuOpen ? (
-                  <div id={ATTACHMENT_MENU_ID} className="attachment-popup chatgpt-attachment-popup" role="menu" aria-label="گزینه‌های پیوست">
+                  <div
+                    id={ATTACHMENT_MENU_ID}
+                    ref={popupRef}
+                    className="attachment-popup chatgpt-attachment-popup"
+                    role="menu"
+                    aria-label="گزینه‌های پیوست"
+                    onKeyDown={handleMenuKeyDown}
+                  >
                     {ATTACHMENT_MENU_ITEMS.map((item) => (
-                      <button key={item.id} type="button" role="menuitem" onClick={onPickImage}>
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitem"
+                        className={item.comingSoon ? 'is-coming-soon' : undefined}
+                        aria-disabled={item.comingSoon ? true : undefined}
+                        onClick={item.comingSoon ? undefined : () => handleMenuItem(item.id)}
+                      >
                         <span className="attachment-popup__icon" aria-hidden="true">
                           <Icon name={item.icon} size="1.2em" />
                         </span>
@@ -120,11 +194,13 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                           <strong>{item.label}</strong>
                           <small>{item.description}</small>
                         </span>
+                        {item.comingSoon ? <span className="attachment-popup__badge">به‌زودی</span> : null}
                       </button>
                     ))}
                   </div>
                 ) : null}
                 <input ref={imageInputRef} type="file" accept={imageAccept} multiple hidden onChange={onImageSelect} />
+                <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onImageSelect} />
               </div>
             </div>
           ) : null}
