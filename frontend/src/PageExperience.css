@@ -19,7 +19,6 @@
 .landing,
 .admin-panel,
 .studio,
-.danoa-studio-page,
 .video-generation-page {
   animation: danoa-surface-enter var(--danoa-route-duration) var(--danoa-route-easing) both;
 }
@@ -148,7 +147,6 @@
   .landing,
   .admin-panel,
   .studio,
-  .danoa-studio-page,
   .video-generation-page,
   .admin-login-page,
   .not-found-page,

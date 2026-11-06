@@ -1,1274 +1,190 @@
-.danoa-studio-page {
-  min-height: 100dvh;
-  box-sizing: border-box;
-  padding: 14px clamp(16px, 3vw, 40px) 32px;
-  color: var(--color-text);
-  background: var(--color-bg);
-}
+/* The chooser scrolls as a document on short screens. */
+html:has(.view-studio),
+body:has(.view-studio),
+#root:has(> .view-studio) { height: auto; }
 
-.danoa-studio-page__shell {
-  width: min(100%, 1320px);
-  margin: 0 auto;
-}
-
-.danoa-studio-page__header {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center;
-  box-sizing: border-box;
-  min-height: 72px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--color-surface-2) 94%, white);
-  box-shadow: 0 6px 22px color-mix(in srgb, var(--color-primary) 6%, transparent);
-}
-
-.danoa-studio-page__back {
-  grid-column: 1;
-  grid-row: 1;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 16%, var(--color-border));
-  border-radius: 12px;
-  color: var(--color-primary);
-  background: var(--color-surface-2);
-  box-shadow: none;
-}
-
-.danoa-studio-page__back:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
-  background: var(--color-primary-soft);
-}
-
-.danoa-studio-page__back svg,
-.danoa-studio-page__title svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.danoa-studio-page__back-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.danoa-studio-page__title {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  color: var(--color-text);
-  white-space: nowrap;
-}
-
-.danoa-studio-page__title > span {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  place-items: center;
-  border-radius: 11px;
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-
-.danoa-studio-page__title h1 {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.35;
-  font-weight: 800;
-}
-
-.danoa-studio-page__header-spacer { grid-column: 3; grid-row: 1; width: 44px; height: 44px; }
-
-.danoa-studio-page__hero {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  max-width: 680px;
-  margin: clamp(26px, 4.5vh, 48px) auto clamp(20px, 3vh, 30px);
-  text-align: center;
-}
-
-.danoa-studio-page__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-size: var(--font-size-sm);
-  font-weight: 800;
-}
-
-.studio-tool-card__status {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 2px 10px;
-  border-radius: var(--radius-pill);
-  color: var(--studio-card-accent, var(--color-primary));
-  background: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 10%, #fff);
-  border: 1px solid color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 14%, transparent);
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-
-.danoa-studio-page__hero p {
-  max-width: 38rem;
-  margin: 0;
-  color: var(--color-muted);
-  font-size: clamp(1rem, 1.3vw, 1.12rem);
-  line-height: 1.7;
-}
-
-.danoa-studio-page__tools {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.studio-tool-card.ds-card {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  width: 100%;
-  justify-items: center;
-  min-width: 0;
-  min-height: 292px;
-  padding: clamp(22px, 3vw, 30px);
-  border: 1px solid color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 12%, rgba(220, 215, 235, 0.45));
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, color-mix(in srgb, var(--studio-card-wash, #f5f0ff) 36%, #ffffff) 100%);
-  box-shadow:
-    0 10px 24px -4px color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 10%, rgba(30, 20, 60, 0.04)),
-    0 2px 8px -2px rgba(0, 0, 0, 0.03),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  color: var(--color-text);
-  font: inherit;
-  text-align: center;
-  cursor: pointer;
-  transition: border-color var(--motion-fast) var(--motion-ease-standard), box-shadow var(--motion-fast) var(--motion-ease-standard), transform var(--motion-fast) var(--motion-ease-standard);
-}
-
-.studio-tool-card.ds-card:hover {
-  transform: translateY(-4px);
-  border-color: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 24%, rgba(200, 190, 230, 0.7));
-  box-shadow:
-    0 18px 36px -4px color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 18%, rgba(30, 20, 60, 0.06)),
-    0 4px 12px -2px rgba(0, 0, 0, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 1);
-}
-
-.studio-tool-card.ds-card:focus-visible {
-  border-color: var(--studio-card-accent, var(--color-primary));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 25%, transparent), 0 12px 28px color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 14%, transparent);
-  outline: none;
-}
-
-.studio-tool-card.ds-card:active {
-  transform: translateY(-1px) scale(0.99);
-}
-
-.studio-tool-card__icon {
-  display: grid;
-  width: 56px;
-  height: 56px;
-  place-items: center;
-  border-radius: 16px;
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-
-.studio-tool-card__icon--video {
-  color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 13%, var(--color-primary-soft));
-}
-
-.studio-tool-card__icon svg {
-  width: 28px;
-  height: 28px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.studio-tool-card__copy {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.studio-tool-card__copy h2 {
-  margin: 0;
-  font-size: clamp(1.2rem, 1.8vw, 1.42rem);
-  line-height: 1.45;
-}
-
-.studio-tool-card__copy p {
-  max-width: 31rem;
-  margin: 0;
-  color: var(--color-muted);
-  line-height: 1.7;
-}
-
-.studio-tool-card__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 18px;
-  border-radius: 14px;
-  color: #fff;
-  background: var(--color-primary);
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 22%, transparent);
-  font-weight: 800;
-  line-height: 1.4;
-}
-
-@media (min-width: 681px) and (min-height: 700px) {
-  .danoa-studio-page {
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-  }
-}
-
-@media (max-width: 680px) {
-  .danoa-studio-page { padding: 12px 16px 24px; }
-  .danoa-studio-page__header { min-height: 64px; padding: 8px; }
-  .danoa-studio-page__title h1 { font-size: .93rem; }
-  .danoa-studio-page__title > span { width: 34px; height: 34px; flex-basis: 34px; }
-  .danoa-studio-page__tools { grid-template-columns: 1fr; }
-  .studio-tool-card.ds-card { min-height: 0; }
-  .studio-tool-card.ds-card:hover { transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .studio-tool-card.ds-card { transition: none; }
-}
-
-/* The studio is a destination, not a floating dialog. Keep only the tool
-   cards contained; let the toolbar and canvas reach the viewport edges. */
-.danoa-studio-page {
-  min-height: 100dvh;
-  padding: 0 0 max(32px, env(safe-area-inset-bottom, 0px));
-  background: var(--color-bg);
-}
-
-.danoa-studio-page__shell {
-  width: 100%;
-  max-width: none;
-  margin: 0;
-}
-
-.danoa-studio-page__header {
-  min-height: 72px;
-  padding-inline: clamp(16px, 4vw, 64px);
-  border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 78%, transparent);
-  border-radius: 0;
-  background: var(--color-surface-2);
-  box-shadow: none;
-}
-
-.danoa-studio-page__hero {
-  padding-inline: 16px;
-}
-
-.danoa-studio-page__tools {
-  width: min(1120px, calc(100% - clamp(32px, 8vw, 128px)));
-  margin-inline: auto;
-}
-
-@media (min-width: 681px) and (min-height: 700px) {
-  .app-shell.chat-shell.view-studio {
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .chat-shell.view-studio .chat-card {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .danoa-studio-page {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-    padding-bottom: 0;
-  }
-}
-
-@media (max-width: 680px) {
-  .danoa-studio-page { padding: 0 0 max(24px, env(safe-area-inset-bottom, 0px)); }
-  .danoa-studio-page__header { min-height: 64px; padding-inline: 16px; }
-  .danoa-studio-page__tools { width: min(100% - 32px, 1120px); }
-}
-
-/* Restore the original compact studio header treatment. */
-.danoa-studio-page {
-  padding: 14px clamp(16px, 3vw, 40px) 32px;
-}
-
-.danoa-studio-page__shell {
-  width: min(100%, 1320px);
-  margin: 0 auto;
-}
-
-.danoa-studio-page__header {
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--color-surface-2) 94%, white);
-  box-shadow: 0 6px 22px color-mix(in srgb, var(--color-primary) 6%, transparent);
-}
-
-.danoa-studio-page__tools {
-  width: auto;
-  margin: 0;
-}
-
-@media (max-width: 680px) {
-  .danoa-studio-page { padding: 12px 16px 24px; }
-  .danoa-studio-page__header { padding: 8px; }
-}
-
-@media (min-width: 681px) and (max-width: 980px) {
-  .danoa-studio-page__tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-/* Compact mobile studio -----------------------------------------------------
-   The entire tool chooser fits inside the first viewport. The card remains a
-   native button, so tapping anywhere on it and tapping the visible CTA use
-   the same accessible action without nesting buttons. */
-@media (max-width: 680px) {
-  .danoa-studio-page {
-    height: 100dvh;
-    min-height: 100dvh;
-    max-height: 100dvh;
-    overflow: hidden;
-    box-sizing: border-box;
-    padding: max(8px, env(safe-area-inset-top, 0px)) 12px max(8px, env(safe-area-inset-bottom, 0px));
-  }
-
-  .danoa-studio-page__shell {
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .danoa-studio-page__header {
-    flex: 0 0 auto;
-    min-height: 56px;
-    padding: 6px 8px;
-    border-radius: 16px;
-  }
-
-  .danoa-studio-page__back,
-  .danoa-studio-page__header-spacer {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
-  }
-
-  .danoa-studio-page__title {
-    gap: 6px;
-  }
-
-  .danoa-studio-page__title > span {
-    width: 30px;
-    height: 30px;
-    flex-basis: 30px;
-    border-radius: 9px;
-  }
-
-  .danoa-studio-page__title svg {
-    width: 17px;
-    height: 17px;
-  }
-
-  .danoa-studio-page__title h1 {
-    font-size: .9rem;
-  }
-
-  .danoa-studio-page__hero {
-    flex: 0 0 auto;
-    gap: 5px;
-    margin: 12px auto 10px;
-    padding-inline: 4px;
-  }
-
-  .danoa-studio-page__eyebrow {
-    min-height: 24px;
-    padding: 2px 9px;
-    font-size: .76rem;
-  }
-
-  .danoa-studio-page__hero p {
-    max-width: 330px;
-    font-size: .9rem;
-    line-height: 1.5;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-  }
-
-  .danoa-studio-page__tools {
-    flex: 1 1 auto;
-    min-height: 0;
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(78px, 92px);
-    align-content: center;
-    gap: 10px;
-  }
-
-  .studio-tool-card.ds-card {
-    min-height: 0;
-    height: auto;
-    display: grid;
-    grid-template-columns: 46px minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-    padding: 10px;
-    border-radius: 18px;
-    text-align: right;
-    touch-action: manipulation;
-    animation: studio-tool-card-enter 220ms var(--motion-ease-standard, ease-out) both;
-  }
-
-  .studio-tool-card.ds-card:nth-child(2) {
-    animation-delay: 40ms;
-  }
-
-  .studio-tool-card__icon {
-    grid-column: 1;
-    grid-row: 1;
-    width: 44px;
-    height: 44px;
-    border-radius: 13px;
-  }
-
-  .studio-tool-card__icon svg {
-    width: 23px;
-    height: 23px;
-  }
-
-  .studio-tool-card__copy {
-    grid-column: 2;
-    grid-row: 1;
-    min-width: 0;
-    justify-items: start;
-    align-content: center;
-    gap: 2px;
-    margin: 0;
-  }
-
-  .studio-tool-card__status {
-    display: none;
-  }
-
-  .studio-tool-card__copy h2 {
-    max-width: 100%;
-    font-size: 1rem;
-    line-height: 1.4;
-    white-space: nowrap;
-  }
-
-  .studio-tool-card__copy p {
-    max-width: 100%;
-    color: var(--color-muted);
-    font-size: .76rem;
-    line-height: 1.45;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .studio-tool-card__action {
-    grid-column: 3;
-    grid-row: 1;
-    width: auto;
-    min-width: 44px;
-    min-height: 44px;
-    margin: 0;
-    padding-inline: 9px;
-    border-radius: 12px;
-    font-size: .72rem;
-    line-height: 1.35;
-    white-space: nowrap;
-  }
-
-  .studio-tool-card.ds-card:active {
-    transform: scale(.985);
-  }
-}
-
-@media (max-width: 680px) and (max-height: 680px) {
-  .danoa-studio-page {
-    padding-block: max(6px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-bottom, 0px));
-  }
-
-  .danoa-studio-page__hero {
-    margin-block: 8px;
-  }
-
-  .danoa-studio-page__hero p {
-    -webkit-line-clamp: 1;
-  }
-
-  .danoa-studio-page__tools {
-    grid-auto-rows: minmax(72px, 82px);
-    gap: 8px;
-  }
-
-  .studio-tool-card.ds-card {
-    padding: 8px;
-  }
-
-  .studio-tool-card__action {
-    min-height: 42px;
-  }
-}
-
-@keyframes studio-tool-card-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .studio-tool-card.ds-card,
-  .studio-tool-card.ds-card:nth-child(2) {
-    animation: none;
-  }
-}
-
-/* Creative studio polish ---------------------------------------------------- */
-.danoa-studio-page {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 12% 18%, rgba(196, 181, 253, .22), transparent 30%),
-    radial-gradient(circle at 88% 72%, rgba(153, 246, 228, .16), transparent 28%),
-    linear-gradient(180deg, #fbf9ff 0%, #f4f7fb 100%);
-}
-
-.danoa-studio-page::before,
-.danoa-studio-page::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  border-radius: 50%;
-  filter: blur(34px);
-}
-
-.danoa-studio-page::before {
-  width: 180px;
-  height: 180px;
-  top: 18%;
-  inset-inline-start: -110px;
-  background: rgba(167, 139, 250, .2);
-}
-
-.danoa-studio-page::after {
-  width: 160px;
-  height: 160px;
-  right: -90px;
-  bottom: 10%;
-  background: rgba(45, 212, 191, .15);
-}
-
-.danoa-studio-page__header {
-  position: relative;
-  overflow: hidden;
-  border-color: rgba(139, 92, 246, .2);
-  background: rgba(255, 255, 255, .72);
-  box-shadow:
-    0 12px 28px rgba(76, 29, 149, .08),
-    inset 0 1px rgba(255, 255, 255, .95);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  backdrop-filter: blur(18px) saturate(1.2);
-}
-
-.danoa-studio-page__header::before {
-  content: '';
-  position: absolute;
-  inset: 0 18% auto;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(139, 92, 246, .72), transparent);
-  pointer-events: none;
-}
-
-.danoa-studio-page__hero {
-  position: relative;
-  z-index: 1;
-}
-
-.danoa-studio-page__hero-title {
-  margin: 0;
-  color: #21133e;
-  font-size: clamp(1.25rem, 3vw, 1.8rem);
-  font-weight: 900;
-  letter-spacing: -.025em;
-  line-height: 1.35;
-}
-
-.danoa-studio-page__hero p {
-  color: #655d77;
-}
-
-.studio-tool-card.ds-card {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  border: 1px solid color-mix(in srgb, var(--studio-card-accent, #7c3aed) 12%, rgba(220, 215, 235, 0.45));
-  background: linear-gradient(180deg, #ffffff 0%, color-mix(in srgb, var(--studio-card-wash, #f5f0ff) 36%, #ffffff) 100%);
-  box-shadow:
-    0 10px 24px -4px color-mix(in srgb, var(--studio-card-accent, #7c3aed) 10%, rgba(30, 20, 60, 0.04)),
-    0 2px 8px -2px rgba(0, 0, 0, 0.03),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-
-.studio-tool-card.ds-card::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  width: 160px;
-  height: 160px;
-  top: -70px;
-  inset-inline-end: -50px;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--studio-card-accent, #7c3aed) 18%, transparent), transparent 68%);
-  opacity: .85;
-  pointer-events: none;
-}
-
-.studio-tool-card.ds-card > * {
-  position: relative;
-  z-index: 1;
-}
-
-.studio-tool-card--image { --studio-card-accent: #7c3aed; }
-.studio-tool-card--characters { --studio-card-accent: #a94ac9; }
-.studio-tool-card--video { --studio-card-accent: #0f8f88; }
-.studio-tool-card--direct-video { --studio-card-accent: #0d7490; --studio-card-wash: #e2f6fb; }
-
-.studio-tool-card__icon {
-  color: var(--studio-card-accent, var(--color-primary));
-  background: color-mix(in srgb, var(--studio-card-accent, #8b5cf6) 14%, #fff);
-  box-shadow: inset 0 1px rgba(255, 255, 255, .9), 0 8px 16px color-mix(in srgb, var(--studio-card-accent, #8b5cf6) 12%, transparent);
-}
-
-.studio-tool-card__action {
-  color: #fff;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--studio-card-accent, #7c3aed) 92%, #fff), var(--studio-card-accent, #7c3aed));
-  box-shadow: 0 8px 16px color-mix(in srgb, var(--studio-card-accent, #7c3aed) 22%, transparent);
-  transition: transform 180ms var(--motion-ease-standard, ease), box-shadow 180ms var(--motion-ease-standard, ease), filter 180ms var(--motion-ease-standard, ease);
-}
-
-.studio-tool-card.ds-card:hover .studio-tool-card__action {
-  filter: saturate(1.08) brightness(1.03);
-  box-shadow: 0 10px 20px color-mix(in srgb, var(--studio-card-accent, #7c3aed) 30%, transparent);
-}
-
-@media (max-width: 680px) {
-  .danoa-studio-page__hero {
-    margin-top: 14px;
-    margin-bottom: 8px;
-    gap: 4px;
-  }
-
-  .danoa-studio-page__hero-title {
-    font-size: 1.28rem;
-  }
-
-  .danoa-studio-page__hero p {
-    font-size: .84rem;
-    line-height: 1.5;
-  }
-
-  .danoa-studio-page__tools {
-    gap: 12px;
-    padding-block: 8px;
-  }
-
-  .studio-tool-card.ds-card {
-    padding: 12px;
-    border-radius: 20px;
-  }
-
-  .studio-tool-card__copy h2 {
-    font-size: 1.05rem;
-    font-weight: 850;
-  }
-
-  .studio-tool-card__copy p {
-    color: #6f6880;
-  }
-
-  .studio-tool-card__action {
-    min-width: 48px;
-    padding-inline: 10px;
-    border-radius: 13px;
-    font-weight: 850;
-  }
-
-  .studio-tool-card.ds-card:active .studio-tool-card__action {
-    transform: scale(.96);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .studio-tool-card__action {
-    transition: none;
-  }
-}
-
-/* Dark mode is intentionally a color-only variant of the existing studio. */
-html[data-color-mode='dark'] .danoa-studio-page {
-  color: var(--color-text);
-  background:
-    radial-gradient(circle at 12% 18%, rgba(124, 58, 237, .16), transparent 30%),
-    radial-gradient(circle at 88% 72%, rgba(45, 212, 191, .1), transparent 28%),
-    var(--color-bg);
-}
-
-html[data-color-mode='dark'] .danoa-studio-page__header {
-  border-color: var(--color-border);
-  background: color-mix(in srgb, var(--color-surface-2) 94%, transparent);
-  box-shadow: var(--shadow-sm);
-}
-
-html[data-color-mode='dark'] .danoa-studio-page__hero-title,
-html[data-color-mode='dark'] .danoa-studio-page__title,
-html[data-color-mode='dark'] .studio-tool-card__copy h2 {
-  color: var(--color-text);
-}
-
-html[data-color-mode='dark'] .danoa-studio-page__hero p,
-html[data-color-mode='dark'] .studio-tool-card__copy p {
-  color: var(--color-muted);
-}
-
-html[data-color-mode='dark'] .studio-tool-card.ds-card {
-  border-color: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 28%, var(--color-border));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--color-surface-2) 94%, transparent), var(--color-surface-container-low)),
-    var(--color-surface-2);
-  box-shadow: var(--shadow-sm);
-}
-
-html[data-color-mode='dark'] .studio-tool-card.ds-card::before {
-  opacity: .42;
-}
-
-html[data-color-mode='dark'] .studio-tool-card__topline,
-html[data-color-mode='dark'] .studio-tool-card__type,
-html[data-color-mode='dark'] .studio-tool-card__index {
-  color: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 78%, var(--color-text));
-}
-
-html[data-color-mode='dark'] .studio-tool-card__index {
-  background: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 14%, var(--color-surface-2));
-  border-color: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 34%, var(--color-border));
-}
-
-html[data-color-mode='dark'] .studio-tool-card__icon {
-  background: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 18%, var(--color-surface-2));
-  box-shadow: inset 0 1px rgba(255, 255, 255, .06), 0 10px 20px rgba(0, 0, 0, .22);
-}
-
-/* Tool cards v2 ------------------------------------------------------------
-   Give each tool a clear visual identity while keeping the whole card one
-   accessible button. The mobile layout is intentionally bento-like instead
-   of repeating two identical list rows. */
-.studio-tool-card.ds-card {
-  border: 1px solid color-mix(in srgb, var(--studio-card-accent, #7c3aed) 14%, rgba(220, 215, 235, 0.45));
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, color-mix(in srgb, var(--studio-card-wash, #f5f0ff) 38%, #ffffff) 100%);
-  box-shadow:
-    0 12px 28px -4px color-mix(in srgb, var(--studio-card-accent, #7c3aed) 11%, rgba(35, 20, 65, 0.04)),
-    0 3px 10px -2px rgba(0, 0, 0, 0.03),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-
-.studio-tool-card.ds-card:hover {
-  transform: translateY(-4px);
-  border-color: color-mix(in srgb, var(--studio-card-accent, #7c3aed) 26%, rgba(200, 190, 230, 0.7));
-  box-shadow:
-    0 20px 38px -4px color-mix(in srgb, var(--studio-card-accent, #7c3aed) 20%, rgba(35, 20, 65, 0.07)),
-    0 5px 14px -2px rgba(0, 0, 0, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 1);
-}
-
-.studio-tool-card.ds-card::after {
-  display: none;
-}
-
-.studio-tool-card--animation {
-  --studio-card-accent: #7c3aed;
-  --studio-card-wash: #f5f0ff;
-}
-
-.studio-tool-card--story {
-  --studio-card-accent: #ea580c;
-  --studio-card-wash: #fff4ed;
-}
-
-.studio-tool-card--characters {
-  --studio-card-accent: #c026d3;
-  --studio-card-wash: #fae8ff;
-}
-
-.studio-tool-card--storyboard {
-  --studio-card-accent: #6366f1;
-  --studio-card-wash: #eef2ff;
-}
-
-.studio-tool-card--image {
-  --studio-card-accent: #8b5cf6;
-  --studio-card-wash: #f5f3ff;
-}
-
-.studio-tool-card--video {
-  --studio-card-accent: #0d9488;
-  --studio-card-wash: #ecfdf5;
-}
-
-.studio-tool-card--direct-video {
-  --studio-card-accent: #0284c7;
-  --studio-card-wash: #f0f9ff;
-}
-
-.studio-tool-card__topline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 24px;
-  color: color-mix(in srgb, var(--studio-card-accent, #7c3aed) 78%, #24133e);
-}
-
-.studio-tool-card__type {
-  font-size: .72rem;
-  font-weight: 850;
-  letter-spacing: .02em;
-}
-
-.studio-tool-card__index {
-  display: inline-grid;
-  min-width: 30px;
-  min-height: 24px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--studio-card-accent, #7c3aed) 16%, transparent);
-  border-radius: 999px;
-  color: color-mix(in srgb, var(--studio-card-accent, #7c3aed) 72%, #24133e);
-  background: color-mix(in srgb, var(--studio-card-accent, #7c3aed) 8%, #fff);
-  font-size: .66rem;
-  font-weight: 900;
-  direction: ltr;
-}
-
-.studio-tool-card__icon {
-  border: 1px solid color-mix(in srgb, var(--studio-card-accent, #7c3aed) 14%, rgba(255, 255, 255, 0.8));
-  color: var(--studio-card-accent, #7c3aed);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--studio-card-accent, #7c3aed) 14%, #fff), color-mix(in srgb, var(--studio-card-accent, #7c3aed) 6%, #fff));
-  box-shadow:
-    inset 0 1px rgba(255, 255, 255, .95),
-    0 8px 18px color-mix(in srgb, var(--studio-card-accent, #7c3aed) 14%, transparent);
-}
-
-.studio-tool-card__action {
-  width: auto;
-  min-width: 150px;
-  gap: 9px;
-  padding-inline: 14px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--studio-card-accent, #7c3aed) 88%, #fff), var(--studio-card-accent, #7c3aed));
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--studio-card-accent, #7c3aed) 26%, transparent);
-}
-
-.studio-tool-card__action svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 180ms var(--motion-ease-standard, ease);
-}
-
-.studio-tool-card.ds-card:hover .studio-tool-card__action svg {
-  transform: translateX(-3px);
-}
-
-@media (min-width: 681px) {
-  .studio-tool-card.ds-card {
-    grid-template-rows: auto auto 1fr auto;
-    justify-items: stretch;
-    gap: 0;
-  }
-
-  .studio-tool-card__topline {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: stretch;
-  }
-
-  .studio-tool-card__icon {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: center;
-    margin-top: 18px;
-  }
-
-  .studio-tool-card__copy {
-    grid-column: 1;
-    grid-row: 3;
-  }
-
-  .studio-tool-card__action {
-    grid-column: 1;
-    grid-row: 4;
-    justify-self: stretch;
-  }
-}
-
-@media (max-width: 680px) {
-  .danoa-studio-page__tools {
-    align-content: start;
-    grid-template-rows: repeat(2, 146px);
-    grid-auto-rows: unset;
-    gap: 12px;
-    padding-block: 12px 0;
-  }
-
-  .studio-tool-card.ds-card {
-    grid-template-areas:
-      "topline topline"
-      "copy icon"
-      "copy icon"
-      "action action";
-    grid-template-columns: minmax(0, 1fr) 52px;
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
-    align-items: stretch;
-    gap: 0 12px;
-    min-height: 0;
-    padding: 14px;
-    border-radius: 22px;
-    text-align: right;
-  }
-
-  .studio-tool-card--video { padding-block: 14px; }
-
-  .studio-tool-card__topline {
-    grid-area: topline;
-    margin-bottom: 6px;
-  }
-
-  .studio-tool-card__icon {
-    grid-area: icon;
-    align-self: start;
-    justify-self: end;
-    width: 50px;
-    height: 50px;
-    border-radius: 16px;
-  }
-
-  .studio-tool-card__copy {
-    grid-area: copy;
-    align-self: center;
-    justify-items: start;
-    align-content: center;
-    gap: 3px;
-    min-width: 0;
-    margin: 0;
-  }
-
-  .studio-tool-card__copy h2 {
-    font-size: 1.16rem;
-    font-weight: 900;
-    line-height: 1.35;
-  }
-
-  .studio-tool-card__copy p {
-    max-width: 100%;
-    color: #665d76;
-    font-size: .78rem;
-    line-height: 1.55;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .studio-tool-card__action {
-    grid-area: action;
-    justify-self: start;
-    min-width: 0;
-    min-height: 44px;
-    margin-top: 12px;
-    padding-inline: 13px;
-    border-radius: 14px;
-    font-size: .75rem;
-  }
-
-  .studio-tool-card__action svg {
-    width: 15px;
-    height: 15px;
-    flex-basis: 15px;
-  }
-
-  .studio-tool-card.ds-card:active .studio-tool-card__action {
-    transform: scale(.97);
-  }
-}
-
-@media (max-width: 680px) and (max-height: 680px) {
-  .danoa-studio-page__tools {
-    grid-template-rows: repeat(2, 128px);
-    gap: 10px;
-  }
-
-  .studio-tool-card.ds-card {
-    padding: 12px;
-  }
-
-  .studio-tool-card__icon {
-    width: 46px;
-    height: 46px;
-  }
-
-  .studio-tool-card__copy h2 {
-    font-size: 1.04rem;
-  }
-
-  .studio-tool-card__action {
-    margin-top: 8px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .studio-tool-card__action svg {
-    transition: none;
-  }
-}
-
-/* Keep the studio chooser header in the same visual family as the image and
-   video workspaces. The centered three-column grid also keeps the title in
-   place when the back button changes between desktop and mobile. */
-.danoa-studio-page__header {
-  min-height: 72px;
-  margin: 20px 0;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-border) 48%, transparent);
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 10% 105%, color-mix(in srgb, #0f8f88 10%, transparent), transparent 38%),
-    linear-gradient(135deg, color-mix(in srgb, var(--color-surface-2) 94%, #f0ebff), color-mix(in srgb, var(--color-surface-2) 92%, #eef8f4));
-  box-shadow:
-    0 6px 22px color-mix(in srgb, var(--color-primary) 6%, transparent),
-    inset 0 1px rgba(255, 255, 255, .82);
-}
-
-.danoa-studio-page__brand {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: center;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 10px;
-}
-
-.danoa-studio-page__brand-mark {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 40px;
-  border-radius: 13px;
-  color: #fff;
-  background: var(--chat-send-gradient, linear-gradient(135deg, #7c3aed, #5b21b6));
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 20%, transparent);
-}
-
-.danoa-studio-page__brand-mark svg {
-  width: 22px;
-  height: 22px;
-  fill: currentColor;
-}
-
-.danoa-studio-page__brand-copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-  text-align: right;
-}
-
-.danoa-studio-page__brand-copy h1 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: clamp(.95rem, 2vw, 1.1rem);
-  line-height: 1.15;
-  font-weight: 900;
-}
-
-.danoa-studio-page__brand-copy small {
-  display: block;
-  color: color-mix(in srgb, var(--color-text) 74%, transparent);
-  font-size: .875rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.danoa-studio-page__back {
-  grid-column: 1;
-  grid-row: 1;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 19%, var(--color-border));
-  border-radius: 12px;
-  color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-surface-2) 82%, transparent);
-  font-size: 0;
-}
-
-.danoa-studio-page__back svg {
-  width: 20px;
-  height: 20px;
-}
-
-.danoa-studio-page__header-spacer {
-  grid-column: 3;
-  grid-row: 1;
-  width: 44px;
-  height: 44px;
-}
-
-@media (max-width: 680px) {
-  .danoa-studio-page__header {
-    min-height: 48px;
-    margin: 10px 0 14px;
-    padding: 8px 12px;
-    border-radius: 15px;
-  }
-
-  .danoa-studio-page__brand {
-    gap: 8px;
-  }
-
-  .danoa-studio-page__brand-mark {
-    width: 36px;
-    height: 36px;
-    flex-basis: 36px;
-    border-radius: 11px;
-  }
-
-  .danoa-studio-page__brand-mark svg {
-    width: 20px;
-    height: 20px;
-  }
-
-  .danoa-studio-page__brand-copy h1 {
-    font-size: .875rem;
-  }
-
-  .danoa-studio-page__brand-copy small {
-    font-size: .66rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .danoa-studio-page__back {
-    transition: none;
-  }
-}
-
-/* A third tool needs a natural scroll on compact screens instead of squeezing
-   three touch targets into one viewport. */
-@media (max-width: 680px) {
-  .danoa-studio-page {
-    height: auto;
-    min-height: 100dvh;
-    max-height: none;
-    overflow: visible;
-  }
-
-  .danoa-studio-page__shell { height: auto; }
-  .danoa-studio-page__tools { grid-template-rows: repeat(3, 146px); }
-}
-
-@media (max-width: 680px) and (max-height: 680px) {
-  .danoa-studio-page__tools { grid-template-rows: repeat(3, 128px); }
-}
-
-/* The studio chooser is a document, not a nested scrolling viewport. */
 .app-shell.chat-shell.view-studio {
   display: block;
-  height: auto;
-  min-height: 100dvh;
-  overflow: visible;
-  padding: 0;
-}
-
-.app-shell.chat-shell.view-studio .chat-card,
-.app-shell.chat-shell.view-studio .chat-card > * {
-  display: block;
   width: 100%;
   height: auto;
   min-height: 100dvh;
-  max-height: none;
+  padding: 0;
   overflow: visible;
+  background: var(--chat-canvas);
 }
 
-.app-shell.chat-shell.view-studio .danoa-studio-page,
-.app-shell.chat-shell.view-studio .danoa-studio-page__shell {
+.app-shell.chat-shell.view-studio > .chat-card {
+  display: block;
+  width: 100%;
+  max-width: none;
   height: auto;
   min-height: 100dvh;
   max-height: none;
+  margin: 0;
+  padding: 0;
   overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.view-studio .bg-blob { display: none; }
+
+.studio-hub {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+  padding: max(12px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  color: var(--chat-text);
+  background: var(--chat-canvas);
+  font: 400 1rem/1.6 var(--chat-font);
+}
+
+.studio-hub .studio-hub__back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--chat-border);
+  border-radius: var(--radius-md);
+  color: var(--chat-text-secondary);
+  background: var(--chat-surface);
+  box-shadow: none;
+  transform: none;
+}
+.studio-hub__back > span { display: flex; }
+
+.studio-hub__launcher {
+  align-self: center;
+  justify-self: center;
+  display: grid;
+  justify-items: center;
+  gap: clamp(22px, 4vw, 32px);
+  width: min(100%, 828px);
+  padding-block: 28px 64px;
+}
+
+.studio-hub__title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--chat-text);
+  font: 700 clamp(1.5rem, 3vw, 2.4rem)/1.45 var(--chat-font);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.studio-hub__title img {
+  flex-shrink: 0;
+  width: clamp(30px, 4vw, 40px);
+  height: auto;
+  object-fit: contain;
+}
+
+.studio-hub__tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studio-hub__tool {
+  --studio-tool-color: var(--chat-brand);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'icon arrow' 'copy copy';
+  align-content: start;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 152px;
+  padding: 18px;
+  border: 1px solid var(--chat-border);
+  border-radius: 18px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.studio-hub__tool--video { --studio-tool-color: #11756f; }
+.studio-hub__tool--story { --studio-tool-color: #965625; }
+html[data-color-mode='dark'] .studio-hub__tool--video { --studio-tool-color: #79d1c5; }
+html[data-color-mode='dark'] .studio-hub__tool--story { --studio-tool-color: #f1b782; }
+
+.studio-hub__tool-icon {
+  display: grid;
+  grid-area: icon;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  color: var(--studio-tool-color);
+  background: color-mix(in srgb, var(--studio-tool-color) 11%, var(--chat-surface));
+}
+
+.studio-hub__tool-arrow {
+  grid-area: arrow;
+  justify-self: end;
+  color: var(--chat-muted);
+}
+
+.studio-hub__tool-copy {
+  grid-area: copy;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.studio-hub__tool-title { font-weight: 700; }
+.studio-hub__tool-description {
+  color: var(--chat-text-secondary);
+  font-size: .875rem;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+@media (hover: hover) {
+  .studio-hub .studio-hub__back:hover { background: var(--chat-hover); }
+  .studio-hub__tool:hover {
+    border-color: color-mix(in srgb, var(--studio-tool-color) 40%, var(--chat-border));
+    background: color-mix(in srgb, var(--studio-tool-color) 5%, var(--chat-surface));
+  }
+}
+
+.studio-hub__tool:active { background: var(--chat-chrome); }
+.studio-hub :is(.studio-hub__back, .studio-hub__tool):focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 2px;
+}
+
+@media (max-width: 660px) {
+  .studio-hub__launcher { max-width: 410px; padding-block: 24px 42px; }
+  .studio-hub__tools { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .studio-hub__tool {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'icon copy arrow';
+    min-height: 86px;
+    padding: 13px;
+    gap: 10px;
+    align-content: center;
+    border-radius: 15px;
+  }
+}
+
+@media (max-height: 480px) {
+  .studio-hub__launcher { padding-block: 18px 26px; }
 }

@@ -66,7 +66,6 @@ html[data-color-mode='dark'] :where(
 
 html[data-color-mode='dark'] :where(
   .profile-page-header,
-  .danoa-studio-page__header,
   .studio-header,
   .video-generation-page__header,
   .noa-page__header
@@ -137,44 +136,6 @@ html[data-color-mode='dark'] .profile-form-theme__status {
 }
 
 /* Creative studio --------------------------------------------------------- */
-html[data-color-mode='dark'] .danoa-studio-page {
-  color: var(--color-text);
-  background:
-    radial-gradient(circle at 12% 18%, rgba(124, 58, 237, .16), transparent 30%),
-    radial-gradient(circle at 88% 72%, rgba(45, 212, 191, .1), transparent 28%),
-    var(--color-bg);
-}
-
-html[data-color-mode='dark'] :where(
-  .danoa-studio-page__hero-title,
-  .danoa-studio-page__title,
-  .studio-tool-card__copy h2,
-  .studio-tool-card__topline
-) {
-  color: var(--color-text);
-}
-
-html[data-color-mode='dark'] :where(
-  .danoa-studio-page__hero p,
-  .studio-tool-card__copy p
-) {
-  color: var(--color-muted);
-}
-
-html[data-color-mode='dark'] .studio-tool-card.ds-card {
-  color: var(--color-text);
-  background:
-    linear-gradient(135deg, var(--color-surface-container), var(--color-surface-container-low)),
-    var(--color-surface-container);
-  border-color: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 30%, var(--color-border));
-  box-shadow: var(--shadow-sm);
-}
-
-html[data-color-mode='dark'] .studio-tool-card__icon {
-  background: color-mix(in srgb, var(--studio-card-accent, var(--color-primary)) 18%, var(--color-surface-container));
-  box-shadow: 0 10px 20px rgba(0, 0, 0, .22);
-}
-
 html[data-color-mode='dark'] :where(
   .studio-prompt-card,
   .studio-settings-card,

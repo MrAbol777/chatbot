@@ -1,5 +1,7 @@
 // frontend/src/types.ts
 
+import type { WebSearchLevel, WebSearchResult } from './services/webSearch';
+
 export interface UserProfile {
   name: string;
   age: number;
@@ -38,6 +40,10 @@ export interface ChatMessage {
   turnId?: string;
   attemptId?: string;
   streamError?: string;
+  /** 'working' while a search-enabled answer is prepared, before its first word. */
+  streamPhase?: 'working';
+  /** Set on a searched answer: the level, what was searched, and the cited pages. */
+  webSearch?: WebSearchResult;
   feedback?: 'up' | 'down' | null;
   followups?: string[];
   imageStudioRedirect?: boolean;
@@ -57,6 +63,8 @@ export interface ChatMessage {
     history: ChatMessage[];
     conversationId: string;
     clientMessageId: string;
+    /** A retry asks for the same search the first attempt did. */
+    webSearch?: { level: WebSearchLevel };
   };
   imageUrl?: string;
   resultUrl?: string;

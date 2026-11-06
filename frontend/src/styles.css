@@ -10172,7 +10172,6 @@ html[data-color-mode='dark'] .studio-header {
 }
 
 html[data-color-mode='dark'] .gallery-panel,
-html[data-color-mode='dark'] .danoa-studio-page,
 html[data-color-mode='dark'] .video-generation-page {
   background: var(--color-bg);
   color: var(--color-text, #f3effa);

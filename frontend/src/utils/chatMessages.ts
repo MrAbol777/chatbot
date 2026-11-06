@@ -1,4 +1,5 @@
 import { ChatMessage, Conversation } from '../types';
+import { readWebSearch } from '../services/webSearch';
 import {
   AuthMode,
   ApiError,
@@ -346,6 +347,8 @@ export const normalizeConversationFromServer = (item: {
         intent: msg.intent,
         imageStudioRedirect: msg.imageStudioRedirect === true,
         imageStudioHandoff: msg.imageStudioHandoff,
+        // A searched answer keeps its sources across reloads and syncs.
+        ...(msg.role === 'assistant' && msg.webSearch ? { webSearch: readWebSearch(msg.webSearch) } : {}),
         content: msg.content,
         timestamp: msg.timestamp || updatedAt,
         taskId: msg.taskId,
