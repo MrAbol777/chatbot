@@ -699,6 +699,36 @@ const SETTING_DEFINITIONS = {
     max: 1440,
     adminEditable: true
   },
+  'personalization.enabled': {
+    label: 'فعال بودن شخصی‌سازی چت',
+    type: 'boolean',
+    category: 'ai',
+    defaultValue: true,
+    adminEditable: true
+  },
+  'personalization.nightly.enabled': {
+    label: 'به‌روزرسانی شبانه خلاصه شخصی‌سازی (فقط کاربران opt-in بالای ۱۳ سال)',
+    type: 'boolean',
+    category: 'ai',
+    defaultValue: false,
+    adminEditable: true
+  },
+  'personalization.nightly.model': {
+    label: 'مدل به‌روزرسانی شبانه شخصی‌سازی',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'gemini-2.5-flash-lite',
+    adminEditable: true
+  },
+  'personalization.nightly.max_users_per_run': {
+    label: 'سقف کاربران در هر اجرای شبانه شخصی‌سازی',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 300,
+    min: 1,
+    max: 5000,
+    adminEditable: true
+  },
   'ai.conversation_memory.enabled': {
     label: 'فعال بودن حافظه مکالمه',
     type: 'boolean',

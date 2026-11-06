@@ -52,7 +52,8 @@
     "test:video-generation-storage-crash-db": "node --require ./src/modules/video-generation/tests/test-network-guard.js --test --test-concurrency=1 src/modules/video-generation/tests/video-worker-repository.db.test.js src/modules/video-generation/tests/video-result-storage.crash-db.test.js",
     "test:video-generation-storage-process-crash": "node --require ./src/modules/video-generation/tests/test-network-guard.js --test src/modules/video-generation/tests/video-result-storage.process-crash.test.js",
     "test:video-generation-security": "node --require ./src/modules/video-generation/tests/test-network-guard.js --test src/modules/video-generation/tests/video-generation.validation.test.js src/modules/video-generation/tests/video-generation.ssrf.test.js src/modules/video-generation/tests/video-generation.production-hardening.test.js",
-    "test:video-generation-integration": "node --require ./src/modules/video-generation/tests/test-network-guard.js --test --test-concurrency=1 src/modules/video-generation/tests/*.test.js"
+    "test:video-generation-integration": "node --require ./src/modules/video-generation/tests/test-network-guard.js --test --test-concurrency=1 src/modules/video-generation/tests/*.test.js",
+    "test:personalization": "node --test src/modules/personalization/*.test.js"
   },
   "dependencies": {
     "axios": "^1.17.0",

@@ -40,6 +40,10 @@ const { createConversationTitleService } = require('./modules/conversation-title
 const { createConversationMemoryService } = require('./modules/conversation-memory/conversation-memory.service');
 const { createConversationMemoryWriterService } = require('./modules/conversation-memory/conversation-memory-writer.service');
 const { createConversationContextBuilder } = require('./modules/conversation-memory/conversation-context-builder.service');
+const { PersonalizationRepository } = require('./modules/personalization/personalization.repository');
+const { createPersonalizationService } = require('./modules/personalization/personalization.service');
+const { createPersonalizationNightlyService } = require('./modules/personalization/personalization.nightly');
+const { createPersonalizationRouter, createPersonalizationBodyParser } = require('./modules/personalization/personalization.routes');
 const { createPromptService } = require('./modules/ai/prompt.service');
 const { createAuthModule } = require('./modules/auth/auth.module');
 const { createLocalDevelopmentRouter } = require('./modules/auth/local-development.routes');
@@ -375,6 +379,7 @@ function createApp({ repositories, runtimeConfig }) {
   }));
 
   app.use('/api/support', createSupportBodyParser()); // 64kb cap for support routes; must precede the global parser
+  app.use('/api/personalization', createPersonalizationBodyParser()); // 16kb cap; must precede the global parser
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -577,8 +582,25 @@ function createApp({ repositories, runtimeConfig }) {
     storageRoot: ai.conversationMemory.storageDir,
     logger: console
   });
+  const personalizationRepository = new PersonalizationRepository(repositories.db);
+  const personalizationService = createPersonalizationService({
+    repository: personalizationRepository,
+    settingsRepository: repositories.settings,
+    logger: console
+  });
+  app.use(createPersonalizationRouter({ principalResolver, service: personalizationService }));
+  const personalizationNightlyService = createPersonalizationNightlyService({
+    db: repositories.db,
+    httpClient: axios,
+    settingsRepository: repositories.settings,
+    personalizationService,
+    repository: personalizationRepository,
+    chatConfig: ai.chat,
+    logger: console
+  });
   const conversationContextBuilder = createConversationContextBuilder({
-    conversationMemoryService
+    conversationMemoryService,
+    personalizationService
   });
   const conversationMemoryWriterService = createConversationMemoryWriterService({
     httpClient: axios,
@@ -852,6 +874,8 @@ function createApp({ repositories, runtimeConfig }) {
     app,
     noaBillingService,
     conversationMemoryService,
+    personalizationNightlyService,
+    personalizationService,
     videoGenerationModule,
     setVideoWorkerRuntimeGetter: (getter) => {
       videoWorkerRuntimeGetter = getter;

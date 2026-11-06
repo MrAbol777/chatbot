@@ -36,7 +36,7 @@ const { auditNoaLedger } = require('./modules/noa/noa-ledger-integrity.service')
 
 const runtimeConfig = loadRuntimeConfig(process.env);
 const repositories = createRepositories();
-const { app, noaBillingService, conversationMemoryService, videoGenerationModule, setVideoWorkerRuntimeGetter } = createApp({
+const { app, noaBillingService, conversationMemoryService, personalizationNightlyService, videoGenerationModule, setVideoWorkerRuntimeGetter } = createApp({
   repositories,
   runtimeConfig
 });
@@ -50,6 +50,7 @@ setVideoWorkerRuntimeGetter(() => videoWorkerRuntime);
 async function startServer({ installSignalHandlers = true } = {}) {
   let server;
   let noaExpiryTimer = null;
+  let stopPersonalizationNightly = null;
   let shutdownPromise = null;
 
   const shutdown = async () => {
@@ -60,6 +61,7 @@ async function startServer({ installSignalHandlers = true } = {}) {
       await animationVideoRuntime?.stop?.();
       await videoWorkerRuntime?.stop?.();
       if (noaExpiryTimer) clearInterval(noaExpiryTimer);
+      stopPersonalizationNightly?.();
       if (server) await new Promise((resolve) => server.close(resolve));
       await repositories.db.close();
       console.log('[BOOT] Graceful shutdown completed.');
@@ -156,6 +158,10 @@ async function startServer({ installSignalHandlers = true } = {}) {
       });
     }, 60_000);
     noaExpiryTimer.unref?.();
+
+    // Opt-in nightly personalization summaries; the service itself checks the
+    // admin switch, the Tehran 03:00-06:00 window and per-day idempotency.
+    stopPersonalizationNightly = personalizationNightlyService.start();
   } catch (err) {
     console.error('[BOOT] Database initialization failed:', err.message);
     throw err;
