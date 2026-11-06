@@ -38,7 +38,7 @@ export function ChatWelcome({ name, ideas = [], onPickIdea }: ChatWelcomeProps) 
     <div className="chat-welcome">
       <h2 className="chat-welcome__title" dir="rtl">
         <span className="chat-welcome__mark" aria-hidden="true">
-          <img src={PUBLIC_ASSETS.danoaMark} width={40} height={40} alt="" />
+          <img src={PUBLIC_ASSETS.danoaMark} width={60} height={60} alt="" />
         </span>
         <span className="chat-welcome__text">
           {message.text}{firstName ? <>، <bdi dir="auto">{firstName}</bdi></> : null}{message.ending}

@@ -22,6 +22,10 @@ import {
 } from '../../noa/noa.service';
 import { divideDecimal, formatDecimalFa, formatTomanFa, normalizeNonNegativeDecimal, normalizePositiveDecimal, toAsciiDigits } from '../../noa/decimal';
 import type { AdminNoaDailyFreeConfig, AdminNoaUser, AdminNoaUserWallet, NoaBankTransferAccount, NoaExchangeRate, NoaPricingConfig, NoaReceipt, NoaReceiptStatus } from '../../noa/noa.types';
+import SubTabs, { subPanelId, subTabId } from '../ui/SubTabs';
+import { useAdminView } from '../ui/adminRoute';
+import { NOA_VIEWS, NOA_VIEW_LABELS, ViewOnly } from './noaViews';
+import NoaCostPricingAdmin from './NoaCostPricingAdmin';
 import './NoaFinanceAdmin.css';
 
 type Feedback = { kind: 'success' | 'error'; text: string } | null;
@@ -476,25 +480,36 @@ function NoaFinanceAdmin() {
   };
 
   const pendingCount = useMemo(() => receipts.filter((item) => item.status === 'pending').length, [receipts]);
+  const [view, setView] = useAdminView(NOA_VIEWS);
+  const viewTabs = NOA_VIEWS.map((id) => ({
+    id,
+    label: NOA_VIEW_LABELS[id],
+    badge: id === 'receipts' ? pendingCount : null,
+    tone: 'attention' as const
+  }));
 
   return (
     <div className="noa-finance" aria-busy={loading}>
-      <header className="noa-finance__hero">
-        <div>
-          <span className="noa-finance__eyebrow">نوآ و قیمت‌گذاری</span>
-          <h3>مرکز کنترل نوآ</h3>
-          <p>هزینهٔ هر قابلیت متصل به API، نرخ تبدیل و رسیدهای واریز از داده‌های زندهٔ سرور مدیریت می‌شوند.</p>
-        </div>
-        <Button type="button" variant="secondary" onClick={() => void loadFinanceData()} disabled={loading}>
-          <Icon name="retry" size={18} aria-hidden="true" />
-          {loading ? 'در حال دریافت…' : 'بروزرسانی'}
-        </Button>
-      </header>
+      <SubTabs
+        idPrefix="noa"
+        label="بخش‌های نوآ و قیمت‌گذاری"
+        tabs={viewTabs}
+        value={view}
+        onChange={setView}
+        actions={(
+          <Button type="button" size="sm" variant="secondary" onClick={() => void loadFinanceData()} disabled={loading}>
+            <Icon name="retry" size={16} aria-hidden="true" />
+            {loading ? 'در حال دریافت…' : 'بروزرسانی'}
+          </Button>
+        )}
+      />
 
       <div className="noa-finance__feedback" role="status" aria-live="polite">
         {feedback ? <InlineMessage text={feedback.text} variant={feedback.kind} /> : null}
       </div>
 
+      <div className="admin-subpanel" role="tabpanel" id={subPanelId('noa', view)} aria-labelledby={subTabId('noa', view)} tabIndex={0}>
+      <ViewOnly view={view} show="overview">
       <div className="noa-finance__overview">
         <article>
           <span>نرخ فعال</span>
@@ -513,6 +528,26 @@ function NoaFinanceAdmin() {
         </article>
       </div>
 
+      <div className="noa-quick-links">
+        <button type="button" onClick={() => setView('receipts')}>
+          <strong>{new Intl.NumberFormat('fa-IR').format(pendingCount)}</strong>
+          <span>رسید در انتظار بررسی</span>
+        </button>
+        <button type="button" onClick={() => setView('wallets')}>
+          <strong>کیف پول</strong>
+          <span>افزایش یا کاهش موجودی کاربر</span>
+        </button>
+        <button type="button" onClick={() => setView('rate')}>
+          <strong>قیمت‌گذاری</strong>
+          <span>نرخ دلار، هزینهٔ مدل‌ها و سود</span>
+        </button>
+        <button type="button" onClick={() => setView('settings')}>
+          <strong>تنظیمات</strong>
+          <span>سهمیهٔ رایگان و کارت واریز</span>
+        </button>
+      </div>
+      </ViewOnly>
+      <ViewOnly view={view} show="wallets">
       <section className="noa-finance__section noa-manual-credit" aria-labelledby="noa-user-wallet-title">
         <div className="noa-finance__section-heading">
           <div>
@@ -612,6 +647,8 @@ function NoaFinanceAdmin() {
         </form>
       </section>
 
+      </ViewOnly>
+      <ViewOnly view={view} show="settings">
       <section className="noa-finance__section" aria-labelledby="noa-daily-free-title">
         <div className="noa-finance__section-heading">
           <div>
@@ -635,7 +672,7 @@ function NoaFinanceAdmin() {
               aria-describedby="noa-daily-free-help"
             />
             <small id="noa-daily-free-help">
-              مثلاً با قیمت ۰٫۱۲ برای هر پیام، مقدار ۰٫۶ یعنی ۵ پیام رایگان در روز.
+              مثلاً با قیمت ۱٫۲ برای هر پیام، مقدار ۶ یعنی ۵ پیام رایگان در روز.
             </small>
           </label>
           <label htmlFor="noa-daily-free-cap">
@@ -659,6 +696,8 @@ function NoaFinanceAdmin() {
         </form>
       </section>
 
+      </ViewOnly>
+      <ViewOnly view={view} show="settings">
       <section className="noa-finance__section" aria-labelledby="noa-rate-title">
         <div className="noa-finance__section-heading">
           <div>
@@ -686,6 +725,8 @@ function NoaFinanceAdmin() {
         </form>
       </section>
 
+      </ViewOnly>
+      <ViewOnly view={view} show="settings">
       <section className="noa-finance__section" aria-labelledby="noa-bank-account-title">
         <div className="noa-finance__section-heading">
           <div>
@@ -726,6 +767,19 @@ function NoaFinanceAdmin() {
           </Button>
         </form>
       </section>
+
+      </ViewOnly>
+      <ViewOnly view={view} show="overview">
+      <NoaCostPricingAdmin part="report" />
+      </ViewOnly>
+      <ViewOnly view={view} show="rate">
+      <NoaCostPricingAdmin part="rate" />
+      </ViewOnly>
+      <ViewOnly view={view} show="models">
+      <NoaCostPricingAdmin part="models" />
+      </ViewOnly>
+      <ViewOnly view={view} show="prices">
+      <NoaCostPricingAdmin part="actions" />
 
       <section className="noa-finance__section" aria-labelledby="noa-pricing-title">
         <div className="noa-finance__section-heading">
@@ -780,6 +834,8 @@ function NoaFinanceAdmin() {
         </div>
       </section>
 
+      </ViewOnly>
+      <ViewOnly view={view} show="receipts">
       <section className="noa-finance__section" aria-labelledby="noa-receipts-admin-title">
         <div className="noa-finance__section-heading noa-finance__section-heading--receipts">
           <div>
@@ -951,6 +1007,9 @@ function NoaFinanceAdmin() {
           ) : null}
         </div>
       </section>
+
+      </ViewOnly>
+      </div>
 
       {receiptPreview ? createPortal(
         <div

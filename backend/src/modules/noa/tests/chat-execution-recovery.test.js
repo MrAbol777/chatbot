@@ -101,6 +101,32 @@ test('a durable final reply captures an existing reserved operation once; it nev
   assert.deepEqual(f.settlements, ['capture']);
 });
 
+test('a token reservation with a durable reply is settled from that reply usage, never captured whole', async () => {
+  const token = fixture({ reservationStatus: 'reserved' });
+  const usages = [];
+  token.billing.settle = async (id, options) => {
+    assert.equal(id, 'reservation');
+    usages.push(options.usage);
+    return { status: 'captured' };
+  };
+  token.billing.capture = async () => { throw new Error('a token reservation must not be captured whole'); };
+  // The reservation is token-priced and the durable reply carries Gemini usage.
+  const db = token.db;
+  const connection = await db.getConnection();
+  const query = connection.query;
+  connection.query = async (sql, params) => {
+    const [rows] = await query(sql, params);
+    if (sql.startsWith('SELECT * FROM app_noa_reservations')) return [rows.map((row) => ({ ...row, pricing_mode: 'token' }))];
+    if (sql.includes('FROM app_chat_messages')) {
+      return [rows.map((row) => ({ ...row, model: 'gemini-2.5-flash', token_usage: '{"promptTokenCount":3000,"candidatesTokenCount":400,"thoughtsTokenCount":100}' }))];
+    }
+    return [rows];
+  };
+  const result = await reconcileStaleChatOperations(db, { noaBillingService: token.billing });
+  assert.equal(result.recoveredCompleted, 1);
+  assert.deepEqual(usages, [[{ model: 'gemini-2.5-flash', inputTokens: 3000, outputTokens: 500, estimated: false, source: 'recovery' }]]);
+});
+
 test('active heartbeat and changed owner settlement are protected', async () => {
   const active = fixture({ stale: false });
   assert.equal((await reconcileStaleChatOperations(active.db, { noaBillingService: active.billing })).skipped, 1);

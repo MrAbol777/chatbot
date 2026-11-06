@@ -1,13 +1,16 @@
 import { FormEvent, useState } from 'react';
 import { Button, Card, FieldGroup, TextField } from './design-system/components';
+import { useForcedDarkMode } from './admin/ui/useForcedDarkMode';
 
 type Props = {
   onLoginSuccess: () => void;
 };
 
 function AdminLogin({ onLoginSuccess }: Props) {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  // The login screen belongs to the admin area, which is always dark.
+  useForcedDarkMode();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 

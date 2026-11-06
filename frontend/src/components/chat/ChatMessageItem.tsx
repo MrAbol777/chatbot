@@ -7,6 +7,7 @@ import { ImagePreviewState } from '../../types/chat.types';
 import { formatMessageTime, getDisplayContent } from '../../utils/chatMessages';
 import MessageImage from './MessageImage';
 import InsufficientBalanceNotice from '../InsufficientBalanceNotice';
+import { WebSearchProgress, WebSearchSources } from './WebSearchSources';
 
 interface ChatMessageItemProps {
   message: ChatMessage;
@@ -73,12 +74,12 @@ const markdownComponents: Components = {
   table: ({ children }) => <div className="chat-markdown-table" tabIndex={0} role="region" aria-label="جدول پاسخ"><table>{children}</table></div>
 };
 
-export function ChatReplyIdentity({ avatar, isWriting = false }: { avatar: React.ReactNode; isWriting?: boolean }) {
+export function ChatReplyIdentity({ avatar, isWriting = false, isSearching = false }: { avatar: React.ReactNode; isWriting?: boolean; isSearching?: boolean }) {
   return (
     <div className="chat-reply__identity" dir="rtl">
       {avatar}
       <span className="chat-reply__name">دانوآ</span>
-      {isWriting ? <span className="chat-reply__status">در حال نوشتن</span> : null}
+      {isWriting ? <span className="chat-reply__status">{isSearching ? 'در حال فکر کردن' : 'در حال نوشتن'}</span> : null}
     </div>
   );
 }
@@ -103,6 +104,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const [copied, setCopied] = useState(false);
   const feedback = message.feedback ?? null;
   const [isSpeaking, setIsSpeaking] = useState(false);
+  // A search-enabled answer can take a while before its first word. Whether the
+  // model searches is only known when it answers, so this says it is working,
+  // never that it is searching.
+  const isSearching = message.streamStatus === 'streaming' && message.streamPhase === 'working' && !displayContent;
 
   const handleCopyContent = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.clipboard && displayContent) {
@@ -148,7 +153,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     >
       {isAssistant ? (
         <div className={`bubble markdown-body chatgpt-assistant-body ${message.streamStatus === 'streaming' ? 'streaming-bubble' : ''}`}>
-          <ChatReplyIdentity avatar={renderBotAvatar()} isWriting={message.streamStatus === 'streaming'} />
+          <ChatReplyIdentity avatar={renderBotAvatar()} isWriting={message.streamStatus === 'streaming'} isSearching={isSearching} />
           <div className="chat-reply__content" dir="auto">
             {displayContent ? (
               <ReactMarkdown
@@ -158,8 +163,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 {displayContent}
               </ReactMarkdown>
             ) : null}
-            {message.streamStatus === 'streaming' ? <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" /> : null}
+            {isSearching ? <WebSearchProgress /> : null}
+            {message.streamStatus === 'streaming' && !isSearching ? <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" /> : null}
           </div>
+          {message.webSearch && message.streamStatus !== 'streaming' ? <WebSearchSources webSearch={message.webSearch} /> : null}
           {message.streamStatus === 'failed' ? (
             <div className="stream-state stream-state-error chatgpt-error-box" role="alert">
               <span>{message.streamError || 'پاسخ کامل نشد. دوباره تلاش کنیم؟'}</span>

@@ -4,6 +4,7 @@ const {
   normalizeConversationId,
   safeJsonArray
 } = require('./helpers');
+const { sanitizeStoredWebSearch } = require('../modules/ai/web-search');
 
 const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
   if (!item || (item.role !== 'user' && item.role !== 'assistant')) {
@@ -30,6 +31,7 @@ const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
   const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : undefined;
   const intent = ['chat', 'image_generation', 'image_edit', 'image_understanding'].includes(item.intent) ? item.intent : undefined;
   const timestamp = typeof item.timestamp === 'string' && item.timestamp.trim() ? item.timestamp.trim() : fallbackTimestamp;
+  const webSearch = item.role === 'assistant' ? sanitizeStoredWebSearch(item.webSearch) : null;
   const imageUrl = typeof item.imageUrl === 'string' && item.imageUrl.trim() ? item.imageUrl.trim() : undefined;
   const resultUrl = typeof item.resultUrl === 'string' && item.resultUrl.trim() ? item.resultUrl.trim() : undefined;
 
@@ -43,6 +45,7 @@ const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
     type: type || (images && images.length > 0 ? 'image_result' : 'text'),
     content,
     timestamp,
+    ...(webSearch ? { webSearch } : {}),
     ...(item.imageStudioRedirect === true ? { imageStudioRedirect: true } : {}),
     ...(typeof item.imageStudioClarification?.request === 'string' ? { imageStudioClarification: {
       request: item.imageStudioClarification.request.slice(0, 4000),

@@ -307,7 +307,7 @@ test('admin can change the allowance and a stale version is rejected', async () 
     { code: 'NOA_INVALID_DECIMAL' }
   );
   await assert.rejects(
-    service.updateDailyFreeConfig({ dailyFreeNoa: '100001', adminId: 'admin-1' }),
+    service.updateDailyFreeConfig({ dailyFreeNoa: '1000001', adminId: 'admin-1' }),
     { code: 'NOA_DAILY_FREE_OUT_OF_RANGE' }
   );
   await assert.rejects(

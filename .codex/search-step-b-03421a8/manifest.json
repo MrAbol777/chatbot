@@ -1,0 +1,129 @@
+{
+  "commit": "03421a8187f88615d3ffd318fb098f61ec0e97c3",
+  "files": [
+    {
+      "path": "backend/package-lock.json",
+      "sha256": "3d402ae0e3e4172fb2d00cda2f8b71be08e2c942d9356e8bb06191a295a633e6"
+    },
+    {
+      "path": "backend/package.json",
+      "sha256": "1e9a54005d807b5b77db21f7fc4bd19ebdf53bde9f7d0898f2426e1789665854"
+    },
+    {
+      "path": "backend/src/modules/ai/ai.service.js",
+      "sha256": "0f0efecebe06081b723ed8ca519b1d9f07a04c029bdaad2258fc1f51ef89b28f"
+    },
+    {
+      "path": "backend/src/modules/ai/ai.service.retrieval.test.js",
+      "sha256": "cef25ff101ab2675897c7d1d02a8b292a3cc4582b14a45c116bab7a30b5a5a04"
+    },
+    {
+      "path": "backend/src/modules/ai/ai.service.web-search.test.js",
+      "sha256": "fb427bcec7e1f1f598e96da975f9563c2b0974aa0d49bf3c370db37254384c68"
+    },
+    {
+      "path": "backend/src/modules/ai/search/context-block.js",
+      "sha256": "365d93cbbe00e590d60a817f8519e0476f5ad582a91cf570bcba786e5154d703"
+    },
+    {
+      "path": "backend/src/modules/ai/search/extract.js",
+      "sha256": "8d0e1a1ae819f411993bc39fabf7f3423d1fba779adf841195d20280b3b103d3"
+    },
+    {
+      "path": "backend/src/modules/ai/search/extract.test.js",
+      "sha256": "59b03a2aedab60711a94a5c4e33874862c0ffaee009997afd663dbf7e172cdb0"
+    },
+    {
+      "path": "backend/src/modules/ai/search/orchestrator.js",
+      "sha256": "b430b247b41a0afc02085f459fe0417400a865c8c04d4b4afa326123a56872de"
+    },
+    {
+      "path": "backend/src/modules/ai/search/orchestrator.test.js",
+      "sha256": "5dfd3cf2a44e6173b45a0adc44ba359fa1fa9586f4cc9b3ed48589e153328996"
+    },
+    {
+      "path": "backend/src/modules/ai/search/query-planner.js",
+      "sha256": "f0a2350b47526aeb92e309120082a932271a07ac90243652e086a735533be6f6"
+    },
+    {
+      "path": "backend/src/modules/ai/search/query-planner.test.js",
+      "sha256": "eca1eb00d194b712c055a56e405fc96ef97d3423a5e2f9279032a7e819bbb09c"
+    },
+    {
+      "path": "backend/src/modules/ai/search/search-settings.js",
+      "sha256": "de5065bc1b8c37ca96994f55201ce189bd3c2ddb56e7a348decc69daaa2d2de5"
+    },
+    {
+      "path": "backend/src/modules/ai/search/search-settings.test.js",
+      "sha256": "34b1f7eec64427458dc303d8b8bd2ab7d30674f03c07c625bbb431462751b446"
+    },
+    {
+      "path": "backend/src/modules/ai/search/searxng-client.js",
+      "sha256": "3bbdf7590b99c02223d5b95df24bd3bfed26a77c3baddb227bf775efd9789d68"
+    },
+    {
+      "path": "backend/src/modules/ai/search/searxng-client.test.js",
+      "sha256": "adfc30c45f474d2cd7e82540184e9e9b2977e504b46ef88d9e5e76d8d4dc9cff"
+    },
+    {
+      "path": "backend/src/modules/ai/search/ssrf-guard.js",
+      "sha256": "dcbe1a8e02a4c45ebc682985904910b5126172a891332da77ad562bfbecf9888"
+    },
+    {
+      "path": "backend/src/modules/ai/search/ssrf-guard.test.js",
+      "sha256": "4ad5dbc3cc43329cc74ddc2750aa1b8ec86bd02d511963ffbc4dcc720741d7fd"
+    },
+    {
+      "path": "backend/src/modules/settings/defaults.js",
+      "sha256": "ec1db7f94e30420188d21ac66e8e9b8a25d413c3a66aaa479c247b03b6074807"
+    },
+    {
+      "path": "deploy/searxng/settings.yml",
+      "sha256": "1cb4447d62def203accde31c0837203f37d831e5f10c45a8f66a59c95886b14c"
+    },
+    {
+      "path": "docker-compose.yml",
+      "sha256": "6c35a784bbf5afedb1420a1d947bc2892635673c41bbd83e7c20e3c07a73a7c5"
+    },
+    {
+      "path": "docs/configuration.md",
+      "sha256": "31c2056a59c95dd4fba4a6ab0523635e0e7c2bfe5d4e02beeac26c9f4e6a5a69"
+    },
+    {
+      "path": "docs/operations.md",
+      "sha256": "48c77fd89138d153a525c26f25d3226dd1ff3d3b65d2f68f0ea05c33376cffae"
+    },
+    {
+      "path": "frontend/src/admin/settings/SiteSettingsTab.tsx",
+      "sha256": "4d5d40a6519a402a0cb3dbae22536828d7402c458776af4f77155fa50673231e"
+    },
+    {
+      "path": "frontend/src/admin/settings/WebSearchSettingsCard.test.tsx",
+      "sha256": "5662ced0142659a27c123e01c26af30accb66f17100bb1f1be2b34ead249ba68"
+    },
+    {
+      "path": "frontend/src/admin/settings/WebSearchSettingsCard.tsx",
+      "sha256": "319b0901d728e293c70d7d9d0587c391545601548dbabde527bec56becf04bc5"
+    },
+    {
+      "path": "scripts/search-prototype/.gitignore",
+      "sha256": "a888b9df89402a815bdb15d30c5280b090be11655ab4cc2299ce748d44cd6ed4"
+    },
+    {
+      "path": "scripts/search-prototype/docker-compose.yml",
+      "sha256": "3edc10f63b7d90b2e33128a838ef1155266c93e875f8804e16b47f3ff80f61d6"
+    },
+    {
+      "path": "scripts/search-prototype/eval.cjs",
+      "sha256": "8b59bba6eb7ac4e98b605f13af988a01b24afc076d2d89f50862365a711fccc7"
+    },
+    {
+      "path": "scripts/search-prototype/questions.fa.json",
+      "sha256": "d58ebcdaf1df05af8633520552360aac6b91be40b87acd966842d16acb05e602"
+    },
+    {
+      "path": "scripts/search-prototype/searxng/settings.yml",
+      "sha256": "4e4155b94a22ef6fe0e5bab9fe9f5f8d301e1ffa81e5a900bbd3531b8741dece"
+    }
+  ]
+}

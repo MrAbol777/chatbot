@@ -649,9 +649,9 @@ html[data-color-mode='dark'] .monitoring-center {
   .monitoring-toolbar__controls select { width: 100%; }
   .monitoring-chart-grid,
   .monitoring-operations-grid,
-  .monitoring-bottom-grid { grid-template-columns: 1fr; }
+  .monitoring-bottom-grid { grid-template-columns: minmax(0, 1fr); }
   .monitoring-card--wide { grid-column: span 1; }
-  .monitoring-users-layout { grid-template-columns: 1fr; }
+  .monitoring-users-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 560px) {
@@ -663,7 +663,7 @@ html[data-color-mode='dark'] .monitoring-center {
   .monitoring-kpi { min-height: 108px; padding: 11px; }
   .monitoring-kpi__head { align-items: flex-start; flex-direction: column; gap: 5px; }
   .monitoring-chart { height: 260px; }
-  .monitoring-stale-summary { grid-template-columns: 1fr; }
+  .monitoring-stale-summary { grid-template-columns: minmax(0, 1fr); }
   .monitoring-alert__action { display: none; }
   .monitoring-error-list > div:not(.monitoring-empty) { grid-template-columns: auto minmax(0, 1fr); }
   .monitoring-error-list time { grid-column: 2; }

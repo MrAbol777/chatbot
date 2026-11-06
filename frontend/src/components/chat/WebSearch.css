@@ -1,0 +1,444 @@
+/* "جستجوی عمیق": the composer switch, its level menu, and the sources under an answer.
+   Colours come from the shared chat tokens, so the light and dark modes and both
+   themes (energy, calm) follow without extra rules. */
+
+/* The switch ------------------------------------------------------------- */
+
+.web-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  direction: rtl;
+  max-width: 100%;
+  color: var(--chat-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+.web-search.is-on {
+  color: var(--chat-brand);
+}
+
+.web-search.is-disabled {
+  opacity: 0.55;
+}
+
+.web-search__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.web-search__switch[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+.web-search__label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A sliding switch like the ones in a phone's settings: the thumb rides from the
+   start of the track to its end, and the track fills with the brand colour. */
+.web-search__track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  /* Off must stay visible against both a white and a dark page (3:1). */
+  background: #8e8e93;
+  transition: background-color 180ms ease;
+}
+
+.web-search__thumb {
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+  transition: inset-inline-start 180ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+.web-search__switch[aria-checked='true'] .web-search__track {
+  background: var(--chat-brand);
+}
+
+.web-search__switch[aria-checked='true'] .web-search__thumb {
+  inset-inline-start: 18px;
+}
+
+.web-search__switch:active:not(:disabled) .web-search__thumb {
+  width: 24px;
+}
+
+.web-search__switch[aria-checked='true']:active:not(:disabled) .web-search__thumb {
+  inset-inline-start: 14px;
+}
+
+.web-search__switch:focus-visible,
+.web-search__chip:focus-visible,
+.web-search__item:focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 2px;
+}
+
+/* The level, shown while the switch is on. */
+.web-search__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chat-brand-soft);
+  color: var(--chat-brand);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.web-search__chip:disabled {
+  cursor: not-allowed;
+}
+
+/* The level menu --------------------------------------------------------- */
+
+.web-search__menu {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 240px;
+  max-width: calc(100vw - 48px);
+  padding: 6px;
+  border: 1px solid var(--chat-border-strong);
+  border-radius: 16px;
+  background: var(--chat-surface);
+  color: var(--chat-text);
+  box-shadow: var(--chat-overlay-shadow);
+}
+
+.web-search__item {
+  display: grid;
+  grid-template-columns: 1fr 18px;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.web-search__item:hover,
+.web-search__item.is-selected {
+  background: var(--chat-brand-soft);
+}
+
+.web-search__item.is-selected {
+  color: var(--chat-brand);
+}
+
+.web-search__item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.web-search__item-copy small {
+  color: var(--chat-muted);
+  font-size: 0.75rem;
+}
+
+/* Beside the plus button -------------------------------------------------
+   The composer gives the attachment rail one fixed square. With the switch
+   inside it, the rail grows to hold both and the rest of the row keeps its
+   layout. */
+.attachment-rail:has(.web-search),
+.attachment-box:has(.web-search) {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100%;
+}
+
+.attachment-box:has(.web-search) {
+  gap: 6px;
+  align-items: center;
+}
+
+.attachment-box .web-search {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* The rail sits under the text box by default (z-index 1); an open menu must
+   paint above it. */
+.attachment-rail:has(.web-search__menu) {
+  z-index: 40 !important;
+}
+
+/* The menu opens upward from the composer and never past the screen edge. */
+.attachment-box .web-search__menu {
+  inset-inline-start: 0;
+  max-width: calc(100vw - 24px);
+}
+
+/* Under an answer --------------------------------------------------------- */
+
+.web-search-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  color: var(--chat-muted);
+  font-size: 0.9rem;
+}
+
+.web-search-progress__dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.web-search-progress__dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chat-brand);
+  animation: web-search-pulse 1.1s ease-in-out infinite;
+}
+
+.web-search-progress__dots i:nth-child(2) { animation-delay: 0.15s; }
+.web-search-progress__dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes web-search-pulse {
+  0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1); }
+}
+
+/* Sources under a searched answer: one small row ("منابع · ۳") that opens into
+   the list of sites, the way ChatGPT and Gemini show them. Round marks are the
+   first letter of the site on a colour taken from its name; nothing is fetched. */
+
+.web-sources {
+  margin-block: 12px 4px;
+  /* The answer area follows each message's own text direction; this row is Persian UI. */
+  direction: rtl;
+}
+
+.web-sources__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 12px 4px 10px;
+  border: 1px solid var(--chat-border);
+  border-radius: 999px;
+  background: var(--chat-surface);
+  color: var(--chat-text-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.web-sources__toggle:hover,
+.web-sources.is-open .web-sources__toggle {
+  border-color: var(--chat-border-strong);
+  background: var(--chat-hover);
+}
+
+.web-sources__toggle:focus-visible,
+.web-sources__list a:focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 2px;
+}
+
+.web-sources__toggle svg {
+  flex: 0 0 auto;
+  transition: transform 180ms ease;
+}
+
+.web-sources.is-open .web-sources__toggle svg {
+  transform: rotate(180deg);
+}
+
+.web-sources__label {
+  font-weight: 600;
+  color: var(--chat-text);
+}
+
+.web-sources__count {
+  color: var(--chat-muted);
+}
+
+.web-sources__marks {
+  display: inline-flex;
+  direction: rtl;
+}
+
+.web-sources__marks .web-sources__mark + .web-sources__mark {
+  margin-inline-start: -8px;
+}
+
+.web-sources__mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--chat-surface);
+  border-radius: 50%;
+  background: hsl(var(--mark-hue, 260) 42% 42%);
+  color: #ffffff;
+  font-family: system-ui, sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.web-sources__panel {
+  margin-top: 8px;
+  padding: 6px;
+  border: 1px solid var(--chat-border);
+  border-radius: 16px;
+  background: var(--chat-surface);
+}
+
+/* The answer's markdown styles also reach lists inside it. */
+.web-sources .web-sources__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+}
+
+.web-sources .web-sources__list li {
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+}
+
+.web-sources .web-sources__list li::marker {
+  content: '';
+}
+
+.web-sources__list a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  color: var(--chat-text);
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+.web-sources__list a:hover {
+  background: var(--chat-hover);
+}
+
+.web-sources__list a .web-sources__mark {
+  width: 28px;
+  height: 28px;
+  border-width: 0;
+  font-size: 0.8125rem;
+}
+
+.web-sources__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  /* A domain reads left to right, but sits next to its mark on the right. */
+  direction: ltr;
+  text-align: right;
+}
+
+.web-sources__list a svg {
+  flex: 0 0 auto;
+  color: var(--chat-muted);
+}
+
+.web-sources .web-sources__queries,
+.web-sources .web-sources__note {
+  margin: 0;
+  padding: 6px 10px 2px;
+  color: var(--chat-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.web-sources .web-sources__note {
+  margin-top: 4px;
+  border-top: 1px solid var(--chat-border);
+  padding-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .web-search { font-size: 0.78rem; gap: 6px; }
+  .web-search__label { letter-spacing: 0; }
+}
+
+/* The narrowest phones: the level chip shows just its arrow so the row keeps
+   its room for the mic and send buttons. The chip keeps its full accessible name. */
+@media (max-width: 360px) {
+  .web-search { gap: 2px; }
+  .web-search__label { font-size: 0.72rem; }
+  .web-search__chip span { display: none; }
+  .web-search__chip { padding: 0 8px; }
+}
+
+/* Under an answer, the assistant message styles (link colour, paragraph colour
+   and size, button look) out-rank the rules above, so the row restates its own
+   with a selector that out-ranks them in turn. */
+:is(html, html[data-color-mode]) .chat-shell.view-chat .message-row.assistant .chatgpt-assistant-body .web-sources p.web-sources__queries,
+:is(html, html[data-color-mode]) .chat-shell.view-chat .message-row.assistant .chatgpt-assistant-body .web-sources p.web-sources__note {
+  color: var(--chat-muted) !important;
+  font-size: 0.75rem !important;
+}
+
+:is(html, html[data-color-mode]) .chat-shell.view-chat .message-row.assistant .chatgpt-assistant-body .web-sources .web-sources__list a {
+  color: var(--chat-text) !important;
+  text-decoration: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-search__track,
+  .web-search__thumb,
+  .web-sources__list a,
+  .web-sources__toggle,
+  .web-sources__toggle svg { transition: none; }
+  .web-search-progress__dots i { animation: none; }
+}

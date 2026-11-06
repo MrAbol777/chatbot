@@ -82,9 +82,10 @@ test('admin wallet adjustment enforces reason, positive amount, and finance cap'
   const call = (body, role) => walletAdjustmentInput({ admin: { role }, body: { ...base, ...body }, get: () => 'key-1' });
   assert.throws(() => call({ amountNoa: '5', reason: '' }, 'finance'), { code: 'NOA_ADJUSTMENT_REASON_REQUIRED' });
   assert.throws(() => call({ amountNoa: '-5' }, 'finance'), { code: 'NOA_INVALID_ADJUSTMENT_AMOUNT' });
-  assert.throws(() => call({ amountNoa: '1000.000001' }, 'finance'), { code: 'NOA_ADJUSTMENT_OVER_LIMIT', status: 403 });
-  assert.equal(call({ amountNoa: '1000' }, 'finance').amountNoa, '1000');
-  assert.equal(call({ amountNoa: '50000' }, 'superadmin').amountNoa, '50000');
+  // 10,000 Noa of 1,000 toman: the same 10,000,000-toman cap as before the unit change.
+  assert.throws(() => call({ amountNoa: '10000.000001' }, 'finance'), { code: 'NOA_ADJUSTMENT_OVER_LIMIT', status: 403 });
+  assert.equal(call({ amountNoa: '10000' }, 'finance').amountNoa, '10000');
+  assert.equal(call({ amountNoa: '500000' }, 'superadmin').amountNoa, '500000');
 });
 
 test('admin wallet adjustment requires a selected user, direction, and idempotency key', () => {

@@ -7,6 +7,14 @@ const {
 } = require('../image-understanding/image-understanding-settings');
 const { INTENT_ROUTER_SYSTEM_PROMPT } = require('../intent-router/intent-router.prompt');
 const { MEMORY_WRITER_SYSTEM_PROMPT } = require('../conversation-memory/conversation-memory.prompt');
+const {
+  DEFAULT_TIMEOUT_MS: WEB_SEARCH_DEFAULT_TIMEOUT_MS,
+  LEVEL_DEFAULTS: WEB_SEARCH_LEVEL_DEFAULTS,
+  LEVEL_LABELS: WEB_SEARCH_LEVEL_LABELS,
+  SETTING_KEYS: WEB_SEARCH_SETTING_KEYS,
+  WEB_SEARCH_LEVELS
+} = require('../ai/web-search');
+const { buildSearchSettingDefinitions } = require('../ai/search/search-settings');
 
 const SETTING_DEFINITIONS = {
   'upload.image.max_size_mb': {
@@ -548,6 +556,68 @@ const SETTING_DEFINITIONS = {
     max: 300000,
     adminEditable: true
   },
+  // Token-based Noa billing reserves funds for the longest reply a turn can
+  // produce, so the reply and thinking sizes must be bounded.
+  'ai.chat.max_output_tokens': {
+    label: 'حداکثر توکن پاسخ چت',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 4096,
+    min: 256,
+    max: 8192,
+    adminEditable: true
+  },
+  'ai.chat.thinking_budget': {
+    label: 'بودجهٔ توکن تفکر چت (Gemini 2.5)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 1024,
+    min: 0,
+    max: 8192,
+    adminEditable: true
+  },
+  // Chat web search. The price of each level is a Noa action (web_search_*)
+  // set in the Noa pricing panel; these settings only switch the feature and
+  // tune how much a level may think and write.
+  [WEB_SEARCH_SETTING_KEYS.enabled]: {
+    label: 'فعال بودن جستجوی عمیق در چت',
+    type: 'boolean',
+    category: 'ai',
+    defaultValue: true,
+    adminEditable: true
+  },
+  [WEB_SEARCH_SETTING_KEYS.timeoutMs]: {
+    label: 'Timeout جستجوی عمیق (ms)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: WEB_SEARCH_DEFAULT_TIMEOUT_MS,
+    min: 10000,
+    max: 300000,
+    adminEditable: true
+  },
+  // Where chat search gets its pages from: the self-hosted SearXNG path, or
+  // Gemini's own Google Search. Everything an admin may tune lives here.
+  ...buildSearchSettingDefinitions(WEB_SEARCH_LEVEL_LABELS),
+  ...Object.fromEntries(WEB_SEARCH_LEVELS.flatMap((level) => [
+    [WEB_SEARCH_SETTING_KEYS.maxOutputTokens(level), {
+      label: `حداکثر توکن پاسخ جستجوی ${WEB_SEARCH_LEVEL_LABELS[level]}`,
+      type: 'number',
+      category: 'ai',
+      defaultValue: WEB_SEARCH_LEVEL_DEFAULTS[level].maxOutputTokens,
+      min: 256,
+      max: 8192,
+      adminEditable: true
+    }],
+    [WEB_SEARCH_SETTING_KEYS.thinkingBudget(level), {
+      label: `بودجهٔ توکن تفکر جستجوی ${WEB_SEARCH_LEVEL_LABELS[level]} (Gemini 2.5)`,
+      type: 'number',
+      category: 'ai',
+      defaultValue: WEB_SEARCH_LEVEL_DEFAULTS[level].thinkingBudget,
+      min: 0,
+      max: 8192,
+      adminEditable: true
+    }]
+  ])),
   'ai.intent_router.enabled': {
     label: 'فعال بودن مسیریاب هوشمند',
     type: 'boolean',
@@ -808,6 +878,51 @@ const SETTING_DEFINITIONS = {
     defaultValue: 20000,
     min: 2000,
     max: 100000,
+    adminEditable: true
+  },
+  // 0 = the document only (the model never sees the previous messages). With a
+  // budget, the last turns are sent word for word as well.
+  'ai.context.history_budget_tokens': {
+    label: 'بودجه‌ی تاریخچه‌ی پیام‌های اخیر در چت (توکن؛ ۰ = خاموش؛ زیر ۸۰۰ هم خاموش حساب می‌شود)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 0,
+    min: 0,
+    max: 8000,
+    adminEditable: true
+  },
+  // Empty = everyone (when the budget is above 0). Listed user ids only, for a staged rollout.
+  'ai.context.history_user_allowlist': {
+    label: 'فقط این کاربران تاریخچه‌ی پیام‌های اخیر را ببینند (شناسه‌ها؛ خالی = همه)',
+    type: 'stringArray',
+    category: 'ai',
+    defaultValue: [],
+    adminEditable: true
+  },
+  // every_turn: the document is rewritten after each message (the original behaviour).
+  // on_overflow: only when messages are about to leave the history window; needs the budget above.
+  'ai.conversation_memory.update_mode': {
+    label: 'زمان به‌روزرسانی Document حافظه',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'every_turn',
+    allowedValues: ['every_turn', 'on_overflow'],
+    adminEditable: true
+  },
+  'ai.conversation_memory.batch_model': {
+    label: 'مدل به‌روزرسانی دسته‌ای حافظه (حالت on_overflow)',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'gemini-2.5-flash-lite',
+    adminEditable: true
+  },
+  'ai.conversation_memory.thinking_budget': {
+    label: 'بودجه‌ی توکن تفکر نویسنده‌ی حافظه (-۱ = پیش‌فرض مدل)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: -1,
+    min: -1,
+    max: 4096,
     adminEditable: true
   },
   'ai.conversation_memory.store_metadata': {

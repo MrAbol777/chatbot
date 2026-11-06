@@ -25,7 +25,9 @@ const NOA_FREE_ELIGIBLE_ACTIONS = Object.freeze([
 
 // The free allowance resets at midnight Tehran time (no DST since 2022).
 const NOA_FREE_TIMEZONE = 'Asia/Tehran';
-const DAILY_FREE_MAX_NOA = '100000';
+// Limits are in the 1,000-toman Noa (unit 2); they were ten times smaller in
+// the original 10,000-toman Noa.
+const DAILY_FREE_MAX_NOA = '1000000';
 
 const NOA_CURRENCY = 'NOA';
 const NOA_FIAT_CURRENCY = 'TOMAN';
@@ -33,7 +35,7 @@ const NOA_SCALE = 6;
 const TOMAN_SCALE = 2;
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
 // Largest single manual wallet change a finance admin may make; superadmin is exempt.
-const ADMIN_ADJUSTMENT_MAX_NOA = '1000';
+const ADMIN_ADJUSTMENT_MAX_NOA = '10000';
 const FINANCIAL_ADMIN_ROLES = Object.freeze(new Set(['finance', 'superadmin']));
 
 module.exports = {

@@ -3,6 +3,11 @@ import { Button, FieldGroup, InlineMessage, TextAreaField, TextField, useNotific
 import type { AdminIdentity, PromptVersion } from '../admin.types';
 import { handleAdminResponse } from '../admin.types';
 import PromptDiffViewer from './PromptDiffViewer';
+import SubTabs, { subPanelId, subTabId } from '../ui/SubTabs';
+import { useAdminView } from '../ui/adminRoute';
+import { ViewOnly } from '../ui/ViewOnly';
+
+const CONFIG_VIEWS = ['general', 'prompt', 'history'] as const;
 
 type ConfigTabProps = {
   adminIdentity: AdminIdentity | null;
@@ -10,6 +15,7 @@ type ConfigTabProps = {
 
 export default function ConfigTab({ adminIdentity }: ConfigTabProps) {
   const { notify, confirm } = useNotification();
+  const [view, setView] = useAdminView(CONFIG_VIEWS);
   const [config, setConfig] = useState<any>(null);
   const [configLoading, setConfigLoading] = useState(false);
   const [configSaving, setConfigSaving] = useState(false);
@@ -162,8 +168,22 @@ export default function ConfigTab({ adminIdentity }: ConfigTabProps) {
   };
 
   return (
-    <div className="admin-section config-panel">
-      <h3>پیکربندی سیستم</h3>
+    <div className="config-page">
+      <SubTabs
+        idPrefix="config"
+        label="بخش‌های تنظیمات سیستم"
+        tabs={[
+          { id: 'general', label: 'تنظیمات پایه' },
+          { id: 'prompt', label: 'پرامپت پایه' },
+          { id: 'history', label: 'تاریخچه نسخه‌ها', badge: history.length || null }
+        ]}
+        value={view}
+        onChange={setView}
+      />
+
+      <div className="admin-subpanel" role="tabpanel" id={subPanelId('config', view)} aria-labelledby={subTabId('config', view)} tabIndex={0}>
+      <ViewOnly view={view} show="general">
+      <div className="admin-section config-panel">
       <p className="admin-note">تنظیمات کلی مدل، تایم‌اوت‌ها و رفتار دستیار هوش مصنوعی</p>
 
       {config ? (
@@ -233,15 +253,16 @@ export default function ConfigTab({ adminIdentity }: ConfigTabProps) {
         <InlineMessage text="در حال بارگذاری تنظیمات..." variant="help" />
       ) : null}
 
-      <div className="system-prompt-box" style={{ marginTop: '32px', paddingTop: '24px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+      </div>
+      </ViewOnly>
+
+      <ViewOnly view={view} show="prompt">
+      <div className="admin-section config-panel system-prompt-box">
         <div className="admin-section-header">
           <div>
             <h4>سیستم پرامپت پایه (System Prompt)</h4>
             <p className="admin-note">دستور پایه مدل با قابلیت نسخه‌بندی خودکار و بازگردانی (Rollback)</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => void loadPromptHistory()} disabled={historyLoading}>
-            {historyLoading ? 'در حال بازخوانی تاریخچه...' : 'بروزرسانی تاریخچه'}
-          </Button>
         </div>
 
         {systemPromptLoading ? <InlineMessage text="در حال دریافت متن سیستم پرامپت..." variant="help" /> : null}
@@ -277,10 +298,23 @@ export default function ConfigTab({ adminIdentity }: ConfigTabProps) {
           <InlineMessage text={systemPromptMessage} variant={systemPromptMessage.includes('موفقیت') ? 'success' : 'error'} />
         ) : null}
 
+      </div>
+      </ViewOnly>
+
+      <ViewOnly view={view} show="history">
+      <div className="admin-section config-panel">
+        <div className="admin-section-header">
+          <div>
+            <h4>تاریخچه نسخه‌های سیستم پرامپت ({history.length})</h4>
+            <p className="admin-note">هر ذخیره یک نسخهٔ جدید می‌سازد؛ می‌توانید تفاوت را ببینید یا به نسخهٔ قبل برگردید.</p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => void loadPromptHistory()} disabled={historyLoading}>
+            {historyLoading ? 'در حال بازخوانی تاریخچه...' : 'بروزرسانی تاریخچه'}
+          </Button>
+        </div>
         {history.length > 0 ? (
-          <div style={{ marginTop: '24px' }}>
-            <h5>تاریخچه نسخه‌های اخیر سیستم پرامپت ({history.length})</h5>
-            <div className="admin-table-wrap" style={{ maxHeight: '250px', overflowY: 'auto' }}>
+          <div>
+            <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -318,7 +352,9 @@ export default function ConfigTab({ adminIdentity }: ConfigTabProps) {
               </table>
             </div>
           </div>
-        ) : null}
+        ) : <InlineMessage text="هنوز نسخه‌ای ثبت نشده است." variant="help" />}
+      </div>
+      </ViewOnly>
       </div>
 
       {diffVersion ? (

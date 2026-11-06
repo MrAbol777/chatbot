@@ -114,6 +114,31 @@ class ChatMessageRepository {
       timestamp: row.created_at
     }));
   }
+
+  // The newest successful messages of one user's conversation, oldest first.
+  // This table is written only by the server (a user row and an assistant row per
+  // successful turn), so unlike the conversation copy the browser syncs it cannot
+  // carry forged assistant turns. Error rows are left out.
+  async listRecentMessages({ userId, conversationId, limit = 60 }) {
+    await this.db.init();
+    const owner = normalizeNullableString(userId);
+    if (!owner) return [];
+    const safeLimit = Math.min(200, Math.max(1, Number.parseInt(String(limit), 10) || 60));
+    const [rows] = await this.db.query(
+      `SELECT message_id, role, content, turn_id
+         FROM app_chat_messages
+        WHERE user_id = ? AND conversation_id = ? AND error_code IS NULL
+        ORDER BY message_id DESC
+        LIMIT ?`,
+      [owner, normalizeNullableString(conversationId) || 'default', safeLimit]
+    );
+    return rows.reverse().map((row) => ({
+      messageId: Number(row.message_id),
+      role: row.role,
+      content: row.content,
+      turnId: row.turn_id || null
+    }));
+  }
 }
 
 module.exports = { ChatMessageRepository };

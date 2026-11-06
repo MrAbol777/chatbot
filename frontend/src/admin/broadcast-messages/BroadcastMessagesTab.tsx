@@ -2,7 +2,11 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import { Button, Card, Dialog, FieldGroup, InlineMessage, TextAreaField, TextField, useNotification } from '../../design-system/components';
 import Icon from '../../components/Icon';
 import { handleAdminResponse } from '../admin.types';
+import SubTabs, { subPanelId, subTabId } from '../ui/SubTabs';
+import { useAdminView } from '../ui/adminRoute';
 import './BroadcastMessages.css';
+
+const BROADCAST_VIEWS = ['compose', 'history'] as const;
 
 type AudienceType = 'all' | 'some' | 'one';
 type DisplayMode = 'toast' | 'notification' | 'dismissible_modal' | 'required_modal' | 'modal_and_notification';
@@ -69,7 +73,7 @@ const getApiError = (error: unknown, fallback: string) => error instanceof Error
 
 export default function BroadcastMessagesTab() {
   const { notify, confirm } = useNotification();
-  const [view, setView] = useState<'compose' | 'history'>('compose');
+  const [view, setView] = useAdminView(BROADCAST_VIEWS);
   const [audienceType, setAudienceType] = useState<AudienceType>('all');
   const [selectedUsers, setSelectedUsers] = useState<Record<string, RecipientUser>>({});
   const [userSearch, setUserSearch] = useState('');
@@ -274,17 +278,18 @@ export default function BroadcastMessagesTab() {
 
   return (
     <div className="broadcast-messages">
-      <div className="broadcast-toolbar">
-        <div>
-          <h3>ارسال پیام همگانی</h3>
-          <p>یک پیام را برای همه، چند کاربر یا یک کاربر ارسال و نتیجه آن را پیگیری کنید.</p>
-        </div>
-        <div className="broadcast-toolbar__actions">
-          <Button variant={view === 'compose' ? 'primary' : 'secondary'} onClick={() => setView('compose')} startIcon={<Icon name="send" size={17} />}>ارسال پیام</Button>
-          <Button variant={view === 'history' ? 'primary' : 'secondary'} onClick={() => setView('history')} startIcon={<Icon name="book" size={17} />}>تاریخچه پیام‌ها</Button>
-        </div>
-      </div>
+      <SubTabs
+        idPrefix="broadcast"
+        label="بخش‌های پیام همگانی"
+        tabs={[
+          { id: 'compose', label: 'ارسال پیام' },
+          { id: 'history', label: 'تاریخچه پیام‌ها', badge: historyTotal ? historyTotal.toLocaleString('fa-IR') : null }
+        ]}
+        value={view}
+        onChange={setView}
+      />
 
+      <div className="admin-subpanel" role="tabpanel" id={subPanelId('broadcast', view)} aria-labelledby={subTabId('broadcast', view)} tabIndex={0}>
       {view === 'compose' ? (
         <form onSubmit={submitMessage} className="broadcast-compose">
           <Card padding="lg" className="broadcast-card">
@@ -326,7 +331,7 @@ export default function BroadcastMessagesTab() {
             {imageUrl ? <div className="broadcast-image-preview"><img src={imageUrl} alt="پیش‌نمایش تصویر پیام" /><Button type="button" variant="ghost" size="sm" onClick={() => setImageUrl('')}>حذف تصویر</Button></div> : null}
           </Card>
 
-          <Card padding="lg" className="broadcast-card">
+          <Card padding="lg" className="broadcast-card broadcast-card--wide">
             <div className="broadcast-section-heading"><span className="broadcast-step">۳</span><div><h4>نحوه و زمان نمایش</h4><p>روش نمایش را برای همین پیام انتخاب کنید.</p></div></div>
             <div className="broadcast-display-grid">
               {DISPLAY_MODES.map((mode) => <label className={`broadcast-display-option ${displayMode === mode.value ? 'is-selected' : ''}`} key={mode.value}><input type="radio" name="display-mode" value={mode.value} checked={displayMode === mode.value} onChange={() => setDisplayMode(mode.value)} /><span><strong>{mode.label}</strong><small>{mode.description}</small></span></label>)}
@@ -352,6 +357,7 @@ export default function BroadcastMessagesTab() {
           <div className="admin-pagination"><Button variant="secondary" size="sm" disabled={historyLoading || historyPage <= 1} onClick={() => void loadHistory(historyPage - 1)}>قبلی</Button><span>صفحه {historyPage} / {historyPages}</span><Button variant="secondary" size="sm" disabled={historyLoading || historyPage >= historyPages} onClick={() => void loadHistory(historyPage + 1)}>بعدی</Button></div>
         </Card>
       )}
+      </div>
 
       <Dialog open={Boolean(details)} title={details?.title || 'جزئیات پیام'} onClose={() => setDetails(null)} showFooter={false} panelClassName="broadcast-details-dialog">
         {details ? <div className="broadcast-details"><div className="broadcast-detail-message">{details.message}</div><dl><div><dt>وضعیت</dt><dd>{STATUS_LABELS[details.status]}</dd></div><div><dt>گیرندگان</dt><dd>{AUDIENCE_LABELS[details.audienceType]} · {details.recipientCount.toLocaleString('fa-IR')} نفر</dd></div><div><dt>نوع نمایش</dt><dd>{DISPLAY_MODES.find((mode) => mode.value === details.displayMode)?.label}</dd></div><div><dt>ارسال</dt><dd>{formatDate(details.publishedAt || details.scheduledAt || details.createdAt)}</dd></div><div><dt>مشاهده</dt><dd>{details.viewedCount.toLocaleString('fa-IR')} نفر</dd></div><div><dt>تأیید</dt><dd>{details.acknowledgedCount.toLocaleString('fa-IR')} نفر</dd></div><div><dt>کلیک</dt><dd>{details.clickedCount.toLocaleString('fa-IR')} نفر</dd></div></dl></div> : null}
