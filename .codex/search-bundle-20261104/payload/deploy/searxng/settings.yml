@@ -1,0 +1,38 @@
+# SearXNG for Danoa chat web search. It runs on the internal Docker network
+# only (no published port), so the limiter is off: the app is its sole client.
+# The admin panel's "جستجوی وب در چت" card chooses whether chat uses it.
+use_default_settings: true
+
+general:
+  instance_name: danoa-search
+
+search:
+  safe_search: 2
+  autocomplete: ""
+  default_lang: fa-IR
+  formats:
+    - html
+    - json
+
+server:
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+# Measured from the production host: these were blocked or timed out and only
+# added latency. Re-check with scripts/search-prototype/eval.cjs after changes.
+engines:
+  - name: brave
+    disabled: true
+  - name: duckduckgo
+    disabled: true
+  - name: wikidata
+    disabled: true
+
+# If an engine is blocked from this host, route SearXNG's own outgoing traffic
+# through a proxy here; the rest of the app is unaffected.
+# outgoing:
+#   proxies:
+#     all://:
+#       - http://proxy-host:port
+#   request_timeout: 6.0

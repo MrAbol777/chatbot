@@ -91,7 +91,7 @@ export default function ModerationTab({ adminIdentity }: ModerationTabProps) {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '24px' }}>
         <div>
           <h4>کاربران مسدودشده و نیازمند بررسی</h4>
           <div className="admin-table-wrap">

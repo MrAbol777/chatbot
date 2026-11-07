@@ -1,0 +1,111 @@
+{
+  "baseCommit": "91f6ea9b292ee7a60efd0392d20f90d389db468e",
+  "branch": "feat/token-based-noa-pricing",
+  "files": [
+    {
+      "sha256": "51ba0f1a1e3cf7ed94527718a8c03475be21c588c2e904a2784b123f6fb810da",
+      "path": "backend/package-lock.json"
+    },
+    {
+      "sha256": "1e9a54005d807b5b77db21f7fc4bd19ebdf53bde9f7d0898f2426e1789665854",
+      "path": "backend/package.json"
+    },
+    {
+      "sha256": "343a0df1af14ace2ce4621b00eea77096c4bcb7d0eb414fa2924273a35f8d165",
+      "path": "backend/src/modules/ai/ai.service.js"
+    },
+    {
+      "sha256": "cef25ff101ab2675897c7d1d02a8b292a3cc4582b14a45c116bab7a30b5a5a04",
+      "path": "backend/src/modules/ai/ai.service.retrieval.test.js"
+    },
+    {
+      "sha256": "fb427bcec7e1f1f598e96da975f9563c2b0974aa0d49bf3c370db37254384c68",
+      "path": "backend/src/modules/ai/ai.service.web-search.test.js"
+    },
+    {
+      "sha256": "365d93cbbe00e590d60a817f8519e0476f5ad582a91cf570bcba786e5154d703",
+      "path": "backend/src/modules/ai/search/context-block.js"
+    },
+    {
+      "sha256": "8d0e1a1ae819f411993bc39fabf7f3423d1fba779adf841195d20280b3b103d3",
+      "path": "backend/src/modules/ai/search/extract.js"
+    },
+    {
+      "sha256": "59b03a2aedab60711a94a5c4e33874862c0ffaee009997afd663dbf7e172cdb0",
+      "path": "backend/src/modules/ai/search/extract.test.js"
+    },
+    {
+      "sha256": "b430b247b41a0afc02085f459fe0417400a865c8c04d4b4afa326123a56872de",
+      "path": "backend/src/modules/ai/search/orchestrator.js"
+    },
+    {
+      "sha256": "5dfd3cf2a44e6173b45a0adc44ba359fa1fa9586f4cc9b3ed48589e153328996",
+      "path": "backend/src/modules/ai/search/orchestrator.test.js"
+    },
+    {
+      "sha256": "665602a9b2836b61cb87aaa846e07b434abb3d39505799fb39e7ac133e9d9646",
+      "path": "backend/src/modules/ai/search/query-planner.js"
+    },
+    {
+      "sha256": "00f7f4f9abe76f914632c0cefe56aaf4bb0f5791af5e62cf24b77548a60296e4",
+      "path": "backend/src/modules/ai/search/query-planner.test.js"
+    },
+    {
+      "sha256": "de5065bc1b8c37ca96994f55201ce189bd3c2ddb56e7a348decc69daaa2d2de5",
+      "path": "backend/src/modules/ai/search/search-settings.js"
+    },
+    {
+      "sha256": "34b1f7eec64427458dc303d8b8bd2ab7d30674f03c07c625bbb431462751b446",
+      "path": "backend/src/modules/ai/search/search-settings.test.js"
+    },
+    {
+      "sha256": "291aa3b73ffd8fd6e7cd7335779731a3d5f83a2b6eceda9c58865c4fb9777389",
+      "path": "backend/src/modules/ai/search/searxng-client.js"
+    },
+    {
+      "sha256": "928ee49dbe134f2f0d69721c144f47d732a7ed97bfcdd146f517432c4cfc3959",
+      "path": "backend/src/modules/ai/search/searxng-client.test.js"
+    },
+    {
+      "sha256": "dcbe1a8e02a4c45ebc682985904910b5126172a891332da77ad562bfbecf9888",
+      "path": "backend/src/modules/ai/search/ssrf-guard.js"
+    },
+    {
+      "sha256": "4ad5dbc3cc43329cc74ddc2750aa1b8ec86bd02d511963ffbc4dcc720741d7fd",
+      "path": "backend/src/modules/ai/search/ssrf-guard.test.js"
+    },
+    {
+      "sha256": "d027ed5d45b699ddf8ca87b6cbbac32922ff84f2ca115625ee4df12b27794850",
+      "path": "backend/src/modules/settings/defaults.js"
+    },
+    {
+      "sha256": "1cb4447d62def203accde31c0837203f37d831e5f10c45a8f66a59c95886b14c",
+      "path": "deploy/searxng/settings.yml"
+    },
+    {
+      "sha256": "f1864f72569015703d2117dfb3f6133c93c6943ee806fb01aa26239e1899c300",
+      "path": "docker-compose.yml"
+    },
+    {
+      "sha256": "96e0f348f15b1a1af3e7c4c148dfb77609206b23ce1bb52ff692334e8e46f6ec",
+      "path": "docs/configuration.md"
+    },
+    {
+      "sha256": "48c77fd89138d153a525c26f25d3226dd1ff3d3b65d2f68f0ea05c33376cffae",
+      "path": "docs/operations.md"
+    },
+    {
+      "sha256": "4d5d40a6519a402a0cb3dbae22536828d7402c458776af4f77155fa50673231e",
+      "path": "frontend/src/admin/settings/SiteSettingsTab.tsx"
+    },
+    {
+      "sha256": "5662ced0142659a27c123e01c26af30accb66f17100bb1f1be2b34ead249ba68",
+      "path": "frontend/src/admin/settings/WebSearchSettingsCard.test.tsx"
+    },
+    {
+      "sha256": "319b0901d728e293c70d7d9d0587c391545601548dbabde527bec56becf04bc5",
+      "path": "frontend/src/admin/settings/WebSearchSettingsCard.tsx"
+    }
+  ],
+  "providerOverride": "searxng"
+}

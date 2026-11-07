@@ -1,4 +1,5 @@
 const { streamOpenAIChat, streamGeminiContent } = require('./provider-stream');
+const { estimatePromptTokens, recordModelUsage } = require('./usage-meter');
 const {
   createConversationDocumentLeakError,
   isConversationDocumentLeak,
@@ -8,6 +9,25 @@ const {
   buildImmediateCompletionMessages,
   isDeferredWorkReply
 } = require('./immediate-response-guard');
+const {
+  MIN_PLAN_BUDGET_TOKENS,
+  buildHistoryWindow,
+  needsMemoryUpdate,
+  pendingForMemory
+} = require('./conversation-history');
+const {
+  RESULT_INPUT_ALLOWANCE,
+  WEB_SEARCH_LEVELS,
+  buildWebSearchInstruction,
+  minimumThinkingBudget,
+  resolveWebSearchSettings,
+  toPublicWebSearch
+} = require('./web-search');
+const { PLANNER_TOKEN_ALLOWANCE, PROVIDERS, resolveSearchSettings } = require('./search/search-settings');
+const { buildRetrievalInstruction } = require('./search/context-block');
+const { createQueryPlanner } = require('./search/query-planner');
+const { createSearxngClient } = require('./search/searxng-client');
+const { createWebSearchService } = require('./search/orchestrator');
 
 const normalizeHistory = (history, currentMessage) => {
   const clean = Array.isArray(history)
@@ -223,6 +243,29 @@ const buildGeminiParts = (content) => {
   return parts.length > 0 ? parts : [{ text: '' }];
 };
 
+const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
+const DEFAULT_THINKING_BUDGET = 1024;
+
+const boundedInteger = (value, fallback, minimum, maximum) => {
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? Math.max(minimum, Math.min(maximum, Math.round(number)))
+    : fallback;
+};
+
+// Streaming chat replies are bounded so token billing can reserve for the
+// longest possible turn.
+const readOutputLimits = (settings = {}) => ({
+  maxOutputTokens: boundedInteger(settings['ai.chat.max_output_tokens'], DEFAULT_MAX_OUTPUT_TOKENS, 256, 8192),
+  thinkingBudget: boundedInteger(settings['ai.chat.thinking_budget'], DEFAULT_THINKING_BUDGET, 0, 8192)
+});
+
+// Only Gemini 2.5 Flash and Pro think by default and accept a token budget.
+// Flash-Lite does not think unless given a budget, so it is left untouched, and
+// Gemini 3 uses a different (thinkingLevel) control.
+const acceptsThinkingBudget = (modelName) =>
+  /gemini-2\.5-(?:flash|pro)(?!-lite)/i.test(String(modelName || ''));
+
 const withTimeout = async (promise, timeoutMs) => {
   let timer = null;
 
@@ -260,6 +303,7 @@ function createAiService({
   conversationMemoryService = null,
   conversationMemoryWriterService = null,
   uploadedImagesRepository = null,
+  webSearchService = null,
   logger = console
 }) {
   const log = (scope, message, meta) => {
@@ -277,7 +321,8 @@ function createAiService({
       return {
         model: runtimeConfig.model || 'gemini-2.5-flash',
         timeoutMs: runtimeConfig.timeoutMs,
-        temperature: 0.6
+        temperature: 0.6,
+        ...readOutputLimits()
       };
     }
 
@@ -291,7 +336,8 @@ function createAiService({
         : runtimeConfig.timeoutMs,
       temperature: Number.isFinite(Number(settings['ai.chat.temperature']))
         ? Number(settings['ai.chat.temperature'])
-        : 0.6
+        : 0.6,
+      ...readOutputLimits(settings)
     };
   };
 
@@ -323,11 +369,201 @@ function createAiService({
     if (options.responseMimeType === 'application/json') {
       generationConfig.responseMimeType = 'application/json';
     }
+    if (Number.isFinite(Number(options.thinkingBudget)) && acceptsThinkingBudget(options.model)) {
+      generationConfig.thinkingConfig = { thinkingBudget: Math.max(0, Math.round(Number(options.thinkingBudget))) };
+    }
     if (Object.keys(generationConfig).length) {
       payload.generationConfig = generationConfig;
     }
+    // Google Search grounding: the model decides when to search and cites it.
+    if (options.webSearch === true) {
+      payload.tools = [{ google_search: {} }];
+    }
 
     return payload;
+  };
+
+  // ─── Conversation context (recent turns + lazily updated memory) ───────
+  // What the chat model is shown of the conversation so far. Off by default
+  // (budget 0): the model then sees only the memory document, which is rewritten
+  // after every message, exactly as before. With a budget it also sees the last
+  // turns word for word, and the document is updated only when turns are about
+  // to fall out of that window.
+  const readContextPlan = async (userId) => {
+    const off = { historyBudgetTokens: 0, memoryUpdateMode: 'every_turn' };
+    if (!settingsRepository || typeof settingsRepository.getAll !== 'function') return off;
+    const settings = await settingsRepository.getAll().catch(() => ({}));
+    const budget = boundedInteger(settings['ai.context.history_budget_tokens'], 0, 0, 8000);
+    if (budget < MIN_PLAN_BUDGET_TOKENS) return off;
+    const allowlist = Array.isArray(settings['ai.context.history_user_allowlist'])
+      ? settings['ai.context.history_user_allowlist'].map((item) => String(item).trim()).filter(Boolean)
+      : [];
+    // An allowlist limits the feature to those users (a staged rollout).
+    if (allowlist.length > 0 && !allowlist.includes(String(userId))) return off;
+    return {
+      historyBudgetTokens: budget,
+      memoryUpdateMode: settings['ai.conversation_memory.update_mode'] === 'on_overflow' ? 'on_overflow' : 'every_turn'
+    };
+  };
+
+  // The recent turns for this message, from the table only the server writes.
+  // Any trouble reading it means "no history": the turn then runs as it always
+  // did instead of failing.
+  const loadHistoryWindow = async ({ userId, conversationId, turnId, plan }) => {
+    const none = { messages: [], tokens: 0, turns: 0 };
+    if (!plan.historyBudgetTokens || !chatMessagesRepository || typeof chatMessagesRepository.listRecentMessages !== 'function') return none;
+    try {
+      const rows = await chatMessagesRepository.listRecentMessages({ userId, conversationId, limit: 60 });
+      return buildHistoryWindow(rows, { budgetTokens: plan.historyBudgetTokens, excludeTurnId: turnId });
+    } catch (error) {
+      log('CHAT', 'history_window_failed', { conversationId, message: error instanceof Error ? error.message : String(error) });
+      return none;
+    }
+  };
+
+  // Brings the memory document up to date after a turn. Per turn (the default):
+  // the writer rewrites it now and the turn waits for it. Lazy: nothing happens
+  // unless turns are about to leave the window; then one cheap call, in the
+  // background and on its own queue, absorbs everything not yet covered.
+  const updateMemoryAfterTurn = async ({ plan, userId, conversationId, previousDocument, userMessage, assistantResponse, loggedTurn }) => {
+    const writer = conversationMemoryWriterService;
+    if (!writer) return;
+    const lazy = plan.memoryUpdateMode === 'on_overflow'
+      && typeof writer.enqueueBatchUpdate === 'function'
+      && chatMessagesRepository && typeof chatMessagesRepository.listRecentMessages === 'function'
+      && conversationMemoryService && typeof conversationMemoryService.getLastProcessedMessageId === 'function';
+    if (lazy) {
+      void writer.enqueueBatchUpdate({
+        conversationId,
+        owner: { userId },
+        decide: async () => {
+          const [rows, lastProcessedId] = await Promise.all([
+            chatMessagesRepository.listRecentMessages({ userId, conversationId, limit: 80 }),
+            conversationMemoryService.getLastProcessedMessageId(conversationId)
+          ]);
+          if (!needsMemoryUpdate(rows, { lastProcessedId, budgetTokens: plan.historyBudgetTokens })) return null;
+          return { pendingMessages: pendingForMemory(rows, { lastProcessedId }) };
+        }
+      });
+      return;
+    }
+    if (typeof writer.updateAfterTurn === 'function') {
+      await writer.updateAfterTurn({
+        conversationId,
+        owner: { userId },
+        previousDocument,
+        userMessage,
+        assistantResponse,
+        sourceUserMessageId: loggedTurn?.userMessageId || null,
+        sourceAssistantMessageId: loggedTurn?.assistantMessageId || null
+      });
+    }
+  };
+
+  // A short, cheap model call for the search planner. It goes through the
+  // metered client, so its tokens are part of the turn's bill.
+  const callSideModel = async ({ model, systemPrompt, userText, timeoutMs, maxOutputTokens }) => {
+    if (!apiKey) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
+    const response = await httpClient.post(
+      `https://api.metisai.ir/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: userText }] }],
+        generationConfig: { temperature: 0, maxOutputTokens, responseMimeType: 'application/json' }
+      },
+      { headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, timeout: timeoutMs }
+    );
+    return extractReply(response?.data);
+  };
+
+  // The self-hosted search (SearXNG + page reading). Built on first use, so a
+  // deployment that never switches it on pays nothing for it.
+  const searchLogger = {
+    log: (scope, message, meta) => log(scope, message, meta),
+    warn: (message, meta) => log('SEARCH', message, meta)
+  };
+  const getWebSearchService = () => {
+    if (!webSearchService) {
+      webSearchService = createWebSearchService({
+        settingsRepository,
+        searxng: createSearxngClient({ httpClient, logger: searchLogger }),
+        planner: createQueryPlanner({ callModel: callSideModel, logger: searchLogger }),
+        logger: searchLogger
+      });
+    }
+    return webSearchService;
+  };
+
+  const usesRetrieval = (webSearch) => Boolean(webSearch && webSearch.provider && webSearch.provider !== PROVIDERS.gemini);
+
+  // The chat model, limits and timeout one web search level runs with, or null
+  // when search cannot run: switched off, or only Gemini's own search is chosen
+  // and the chat model is not Gemini. The SearXNG paths work with any model.
+  const getWebSearchProfile = async (level) => {
+    if (!WEB_SEARCH_LEVELS.includes(level)) return null;
+    const runtime = await getChatSettings();
+    const settings = settingsRepository && typeof settingsRepository.getAll === 'function'
+      ? await settingsRepository.getAll()
+      : {};
+    const search = resolveWebSearchSettings(settings);
+    const routing = resolveSearchSettings(settings);
+    const gemini = isGeminiModel(runtime.model);
+    if (!search.enabled || (!routing.usesRetrieval && !gemini)) return null;
+    const limits = search.levels[level];
+    return {
+      level,
+      model: runtime.model,
+      provider: routing.provider,
+      groundingFallback: routing.fallsBackToGemini && gemini,
+      timeoutMs: Math.max(runtime.timeoutMs, search.timeoutMs),
+      maxOutputTokens: limits.maxOutputTokens,
+      thinkingBudget: Math.max(limits.thinkingBudget, minimumThinkingBudget(runtime.model))
+    };
+  };
+
+  // Runs the self-hosted search for a turn and decides how the turn continues:
+  // answer from the pages found, fall back to Gemini's own search when the
+  // admin allowed it, or answer honestly without the web.
+  const prepareRetrievalSearch = async ({ webSearch, message, recentUserMessages, requestId, signal }) => {
+    let result;
+    try {
+      result = await getWebSearchService().retrieve({ message, recentUserMessages, level: webSearch.level, signal });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      result = { status: 'failed', error: error?.code || 'SEARCH_FAILED', queries: [], sources: [], contextBlock: '' };
+    }
+    log('SEARCH', 'retrieval_finished', {
+      requestId,
+      level: webSearch.level,
+      provider: webSearch.provider,
+      status: result.status,
+      error: result.error || null,
+      sources: result.sources.length
+    });
+    if (result.status === 'failed' && webSearch.groundingFallback) {
+      return {
+        search: { ...webSearch, mode: 'grounding' },
+        retrieval: null,
+        instruction: buildWebSearchInstruction(webSearch.level)
+      };
+    }
+    const kind = result.status === 'results' ? 'results'
+      : result.status === 'refused' ? 'refused'
+        : result.status === 'skipped' ? 'skipped'
+          : 'none';
+    return {
+      search: { ...webSearch, mode: 'retrieval' },
+      retrieval: result,
+      instruction: buildRetrievalInstruction(kind)
+    };
+  };
+
+  // The pages go with the question, in the user's turn: that is where the
+  // model expects data, and it keeps them out of the instructions it trusts.
+  const appendToLastUserMessage = (messages, block) => {
+    const index = messages.map((entry) => entry.role).lastIndexOf('user');
+    if (index < 0 || typeof messages[index].content !== 'string') return messages;
+    return messages.map((entry, position) => (position === index ? { ...entry, content: `${entry.content}\n\n${block}` } : entry));
   };
 
   const callGemini = async (messages, timeoutMs, requestId, options = {}) => {
@@ -474,6 +710,14 @@ function createAiService({
           sdkTimeoutMs
         );
         log('OPENAI', 'sdk_attempt_succeeded', { requestId });
+        // The SDK bypasses the metered HTTP client; the HTTP fallback below is
+        // metered by that client and must not be recorded twice.
+        recordModelUsage({
+          model: runtimeConfig.model,
+          usage: response?.usage || null,
+          estimate: { inputTokens: estimatePromptTokens(payload), outputTokens: 0 },
+          source: 'sdk'
+        });
       } catch (sdkError) {
         log('OPENAI', 'sdk_attempt_failed', {
           requestId,
@@ -561,28 +805,50 @@ function createAiService({
     }
   };
 
-  const callOpenAIStream = async (messages, { requestId = 'unknown', signal, onDelta } = {}) => {
+  const callOpenAIStream = async (messages, { requestId = 'unknown', signal, onDelta, webSearch = null } = {}) => {
     if (!apiKey) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
     const runtimeConfig = await getChatSettings();
+    // A search turn runs on the model its profile was priced for, with the
+    // level's limits and its own, longer timeout.
+    // `mode` is set once the turn knows how it searches: Gemini's own Google
+    // Search ("grounding", also what a profile without a mode means) or pages
+    // already placed in the prompt ("retrieval"), which needs no search tool.
+    const searching = Boolean(webSearch);
+    const grounding = searching && webSearch.mode !== 'retrieval';
+    if (grounding && !isGeminiModel(webSearch.model)) {
+      throw Object.assign(new Error('WEB_SEARCH_UNAVAILABLE'), { code: 'WEB_SEARCH_UNAVAILABLE' });
+    }
+    const model = searching ? webSearch.model : runtimeConfig.model;
+    const timeoutMs = searching ? webSearch.timeoutMs : runtimeConfig.timeoutMs;
     const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => timeoutController.abort(), Math.max(5000, runtimeConfig.timeoutMs));
+    const timeoutId = setTimeout(() => timeoutController.abort(), Math.max(5000, timeoutMs));
     const abortFromParent = () => timeoutController.abort();
     signal?.addEventListener('abort', abortFromParent, { once: true });
     try {
-      if (isGeminiModel(runtimeConfig.model)) {
+      if (isGeminiModel(model)) {
         const result = await streamGeminiContent({
-          endpoint: `https://api.metisai.ir/v1beta/models/${encodeURIComponent(runtimeConfig.model)}:streamGenerateContent`,
+          endpoint: `https://api.metisai.ir/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`,
           apiKey,
-          payload: buildGeminiPayload(messages),
+          payload: buildGeminiPayload(messages, {
+            model,
+            maxOutputTokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens,
+            thinkingBudget: searching ? webSearch.thinkingBudget : runtimeConfig.thinkingBudget,
+            webSearch: grounding
+          }),
           signal: timeoutController.signal,
           onDelta
         });
-        return { model: runtimeConfig.model, tokenUsage: result.tokenUsage };
+        return { model, tokenUsage: result.tokenUsage, grounding: result.grounding };
       }
       const result = await streamOpenAIChat({
         endpoint: `${baseUrl}/chat/completions`,
         apiKey,
-        payload: { model: runtimeConfig.model, messages: buildChatMessages(messages), temperature: runtimeConfig.temperature },
+        payload: {
+          model: runtimeConfig.model,
+          messages: buildChatMessages(messages),
+          temperature: runtimeConfig.temperature,
+          max_tokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens
+        },
         signal: timeoutController.signal,
         onDelta
       });
@@ -698,11 +964,14 @@ function createAiService({
       conversationMemoryService && typeof conversationMemoryService.readForConversation === 'function'
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;
+    const contextPlan = await readContextPlan(userId);
+    const recentTurns = await loadHistoryWindow({ userId, conversationId: normalizedConversationId, turnId, plan: contextPlan });
     let messages = [
       {
         role: 'system',
         content: systemPrompt
       },
+      ...recentTurns.messages,
       {
         role: 'user',
         content: trimmedMessage || messageForHistory
@@ -716,6 +985,8 @@ function createAiService({
           userMessage: trimmedMessage || messageForHistory,
           systemPrompt,
           owner: { userId },
+          history: recentTurns.messages,
+          skipEmptyDocument: contextPlan.historyBudgetTokens > 0,
           imageParts
         }));
       } else {
@@ -723,7 +994,9 @@ function createAiService({
           conversationId: normalizedConversationId,
           userMessage: trimmedMessage || messageForHistory,
           systemPrompt,
-          owner: { userId }
+          owner: { userId },
+          history: recentTurns.messages,
+          skipEmptyDocument: contextPlan.historyBudgetTokens > 0
         }));
       }
     }
@@ -776,17 +1049,15 @@ function createAiService({
     });
     conversationStore.set(memoryKey, nextConversationMessages);
 
-    if (conversationMemoryWriterService && typeof conversationMemoryWriterService.updateAfterTurn === 'function') {
-      await conversationMemoryWriterService.updateAfterTurn({
-        conversationId: normalizedConversationId,
-        owner: { userId },
-        previousDocument,
-        userMessage: messageForHistory,
-        assistantResponse: reply,
-        sourceUserMessageId: loggedTurn?.userMessageId || null,
-        sourceAssistantMessageId: loggedTurn?.assistantMessageId || null
-      });
-    }
+    await updateMemoryAfterTurn({
+      plan: contextPlan,
+      userId,
+      conversationId: normalizedConversationId,
+      previousDocument,
+      userMessage: messageForHistory,
+      assistantResponse: reply,
+      loggedTurn
+    });
 
     await eventsRepository.logEvent(userId, 'message_received', category, {
       responseLength: reply.length,
@@ -802,7 +1073,7 @@ function createAiService({
     return executeTurn();
   };
 
-  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta, withPersistence }) => {
+  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta, withPersistence, webSearch = null }) => {
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
     const normalizedImageIds = normalizeImageIds(imageIds);
     if (!trimmedMessage && normalizedImageIds.length === 0) {
@@ -820,11 +1091,33 @@ function createAiService({
 
     const executeTurn = async () => {
       const dbHistory = await conversationsRepository.getConversationMessages(userId, normalizedConversationId);
-      const systemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.`;
+      const baseSystemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.`;
       const previousDocument = conversationMemoryService?.readForConversation
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;
-      let messages = [{ role: 'system', content: systemPrompt }, { role: 'user', content: trimmedMessage || messageForHistory }];
+      const contextPlan = await readContextPlan(userId);
+      const recentTurns = await loadHistoryWindow({ userId, conversationId: normalizedConversationId, turnId, plan: contextPlan });
+
+      // How this turn searches. Gemini's own search is a tool the chat model
+      // calls itself; the self-hosted search runs here, first, and its pages
+      // reach the chat model together with the system prompt and the question.
+      let activeSearch = webSearch;
+      let retrieval = null;
+      let searchInstruction = webSearch ? buildWebSearchInstruction(webSearch.level) : '';
+      if (usesRetrieval(webSearch)) {
+        const recentUserMessages = [...dbHistory, ...recentTurns.messages]
+          .filter((entry) => entry?.role === 'user' && typeof entry.content === 'string')
+          .map((entry) => entry.content);
+        ({ search: activeSearch, retrieval, instruction: searchInstruction } = await prepareRetrievalSearch({
+          webSearch,
+          message: trimmedMessage || messageForHistory,
+          recentUserMessages,
+          requestId,
+          signal
+        }));
+      }
+      const systemPrompt = searchInstruction ? `${baseSystemPrompt}\n\n${searchInstruction}` : baseSystemPrompt;
+      let messages = [{ role: 'system', content: systemPrompt }, ...recentTurns.messages, { role: 'user', content: trimmedMessage || messageForHistory }];
       if (conversationContextBuilder?.buildChatMessages) {
         if (resolvedImages.length > 0 && conversationContextBuilder.buildImageChatMessages) {
           const imageParts = buildImageContentParts(trimmedMessage, resolvedImages).filter((part) => part.type === 'image_url');
@@ -833,6 +1126,8 @@ function createAiService({
             userMessage: trimmedMessage || messageForHistory,
             systemPrompt,
             owner: { userId },
+            history: recentTurns.messages,
+            skipEmptyDocument: contextPlan.historyBudgetTokens > 0,
             imageParts
           }));
         } else {
@@ -840,10 +1135,14 @@ function createAiService({
             conversationId: normalizedConversationId,
             userMessage: trimmedMessage || messageForHistory,
             systemPrompt,
-            owner: { userId }
+            owner: { userId },
+            history: recentTurns.messages,
+            skipEmptyDocument: contextPlan.historyBudgetTokens > 0
           }));
         }
       }
+
+      if (retrieval?.contextBlock) messages = appendToLastUserMessage(messages, retrieval.contextBlock);
 
       let reply = '';
       let heldDelta = '';
@@ -851,6 +1150,7 @@ function createAiService({
       let aiResult = await callOpenAIStream(messages, {
         requestId,
         signal,
+        webSearch: activeSearch,
         onDelta: async (delta) => {
           reply += delta;
           const next = releaseSafeStreamText(heldDelta + delta);
@@ -862,8 +1162,14 @@ function createAiService({
       reply = reply.trim();
       if (!reply) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
       if (isConversationDocumentLeak(reply)) throw createConversationDocumentLeakError();
+      // What the model searched and cited. A reply the repair call below
+      // rewrites without search no longer rests on these sources.
+      let webSearchInfo = webSearch
+        ? toPublicWebSearch(webSearch.level, retrieval ? { queries: retrieval.queries, sources: retrieval.sources } : aiResult.grounding)
+        : null;
       if (isDeferredWorkReply(reply)) {
         log('CHAT', 'deferred_work_reply_repaired', { requestId, turnId, conversationId: normalizedConversationId });
+        if (webSearchInfo) webSearchInfo = toPublicWebSearch(webSearch.level, null);
         aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId });
         reply = String(aiResult.reply || '').trim();
         heldDelta = '';
@@ -885,7 +1191,7 @@ function createAiService({
         const nextMessages = [
           ...latestHistory,
           { id: `${turnId}-user`, role: 'user', content: messageForHistory },
-          { id: `${turnId}-assistant`, role: 'assistant', content: reply }
+          { id: `${turnId}-assistant`, role: 'assistant', content: reply, ...(webSearchInfo ? { webSearch: webSearchInfo } : {}) }
         ];
         await conversationsRepository.saveConversationMessages(userId, normalizedConversationId, nextMessages, options);
         let loggedTurn = null;
@@ -905,25 +1211,29 @@ function createAiService({
         }
         return { loggedTurn };
       });
-      if (conversationMemoryWriterService?.updateAfterTurn) {
-        await conversationMemoryWriterService.updateAfterTurn({
-          conversationId: normalizedConversationId,
-          owner: { userId },
-          previousDocument,
-          userMessage: messageForHistory,
-          assistantResponse: reply,
-          sourceUserMessageId: loggedTurn?.userMessageId || null,
-          sourceAssistantMessageId: loggedTurn?.assistantMessageId || null
-        }).catch((error) => {
-          log('CHAT', 'stream_memory_update_failed', {
-            requestId,
-            turnId,
-            message: error instanceof Error ? error.message : String(error || '')
-          });
+      await updateMemoryAfterTurn({
+        plan: contextPlan,
+        userId,
+        conversationId: normalizedConversationId,
+        previousDocument,
+        userMessage: messageForHistory,
+        assistantResponse: reply,
+        loggedTurn
+      }).catch((error) => {
+        log('CHAT', 'stream_memory_update_failed', {
+          requestId,
+          turnId,
+          message: error instanceof Error ? error.message : String(error || '')
         });
-      }
+      });
       await eventsRepository.logEvent(userId, 'message_received', category, { responseLength: reply.length, requestId, turnId });
-      return { reply, conversationId: normalizedConversationId, model: aiResult.model, tokenUsage: aiResult.tokenUsage };
+      return {
+        reply,
+        conversationId: normalizedConversationId,
+        model: aiResult.model,
+        tokenUsage: aiResult.tokenUsage,
+        ...(webSearchInfo ? { webSearch: webSearchInfo } : {})
+      };
     };
 
     return conversationMemoryWriterService?.runExclusive
@@ -1353,6 +1663,33 @@ function createAiService({
       const runtime = await getChatSettings();
       return { model: runtime.model, temperature: runtime.temperature, engine: isGeminiModel(runtime.model) ? 'metis-gemini' : baseUrl };
     },
+    // What token billing needs to size a chat turn's reservation.
+    // `webSearch` is the profile of a search turn: it replaces the model and
+    // the reply limits the reservation ceiling is sized from.
+    getChatBillingProfile: async ({ webSearch = null } = {}) => {
+      const runtime = await getChatSettings();
+      const systemPrompt = await promptService.getSystemPrompt().catch(() => '');
+      const model = webSearch ? webSearch.model : runtime.model;
+      const maxOutputTokens = webSearch ? webSearch.maxOutputTokens : runtime.maxOutputTokens;
+      const thinkingBudget = webSearch ? webSearch.thinkingBudget : runtime.thinkingBudget;
+      return {
+        model,
+        maxOutputTokens,
+        // Only models that accept a budget think within one; others are
+        // bounded by maxOutputTokens alone.
+        thinkingBudget: isGeminiModel(model) && acceptsThinkingBudget(model) ? thinkingBudget : 0,
+        systemPromptChars: String(systemPrompt || '').length + (webSearch
+          ? (usesRetrieval(webSearch) ? buildRetrievalInstruction('results') : buildWebSearchInstruction(webSearch.level)).length
+          : 0),
+        // A retrieval turn also pays for the planner call that writes its queries.
+        extraInputTokens: webSearch
+          ? (RESULT_INPUT_ALLOWANCE[webSearch.level] || 0) + (usesRetrieval(webSearch) ? PLANNER_TOKEN_ALLOWANCE : 0)
+          : 0
+      };
+    },
+    getWebSearchProfile,
+    // What the chat model will be shown of the conversation (0: the document only).
+    getContextPlan: readContextPlan,
     callOpenAIStream,
     classifyIntent,
     enhanceImagePrompt,

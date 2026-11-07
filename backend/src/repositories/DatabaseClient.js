@@ -173,6 +173,8 @@ class DatabaseClient {
       `);
       await this.ensureColumn('app_chat_messages', 'turn_id', 'VARCHAR(64) NULL AFTER conversation_id');
       await this.ensureCompositeIndex('app_chat_messages', 'uq_chat_messages_turn_role', '`turn_id`, `role`', true);
+      // Reads of a conversation's newest messages (chat history window, memory updates).
+      await this.ensureCompositeIndex('app_chat_messages', 'idx_chat_messages_user_conversation_message', '`user_id`, `conversation_id`, `message_id`');
 
       await this.pool.query(`
         CREATE TABLE IF NOT EXISTS app_chat_turns (

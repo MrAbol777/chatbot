@@ -20,8 +20,11 @@ const dailyFreeConfig = (overrides: Record<string, unknown> = {}) => ({
 
 describe('NoaFinanceAdmin user wallet management', () => {
   beforeEach(() => {
+    // The active view lives in the URL; every test starts on the default view.
+    window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.startsWith('/api/admin/noa/cost-pricing')) return response({});
       if (url === '/api/admin/noa/pricing') return response({ items: [] });
       if (url === '/api/admin/noa/config') return response({ tomanPerNoa: '10000', version: '1' });
       if (url === '/api/admin/noa/daily-free') {
@@ -69,6 +72,7 @@ describe('NoaFinanceAdmin user wallet management', () => {
     const user = userEvent.setup();
     render(<ToastProvider><NoaFinanceAdmin /></ToastProvider>);
 
+    await user.click(await screen.findByRole('tab', { name: 'کیف پول کاربران' }));
     await screen.findByRole('heading', { name: 'مدیریت نوآ کاربران' });
     await user.type(screen.getByLabelText('کاربر مقصد'), 'کار');
     await screen.findByRole('option', { name: /کاربر اول/ });
@@ -92,6 +96,7 @@ describe('NoaFinanceAdmin user wallet management', () => {
     const user = userEvent.setup();
     render(<ToastProvider><NoaFinanceAdmin /></ToastProvider>);
 
+    await user.click(await screen.findByRole('tab', { name: 'تنظیمات' }));
     await screen.findByRole('heading', { name: 'سهمیه رایگان روزانه' });
     const daily = screen.getByLabelText(/سهمیه رایگان هر کاربر در روز/);
     const cap = screen.getByLabelText(/سقف کل مصرف رایگان/);
@@ -123,6 +128,7 @@ describe('NoaFinanceAdmin user wallet management', () => {
     const user = userEvent.setup();
     render(<ToastProvider><NoaFinanceAdmin /></ToastProvider>);
 
+    await user.click(await screen.findByRole('tab', { name: 'تنظیمات' }));
     await screen.findByRole('heading', { name: 'کارت مقصد واریز بانکی' });
     await user.type(screen.getByLabelText('شماره کارت'), '۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰');
     await user.type(screen.getByLabelText('به نام'), 'نام مالک');
@@ -146,6 +152,7 @@ describe('NoaFinanceAdmin user wallet management', () => {
   it('shows and saves the separate image-to-image price through the existing pricing form', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.startsWith('/api/admin/noa/cost-pricing')) return response({});
       if (url === '/api/admin/noa/pricing') return response({ items: [{ actionKey: 'image_to_image', unit: 'image', unitPrice: '2.500000', isActive: true, version: '4', updatedAt: null }] });
       if (url === '/api/admin/noa/config') return response({ tomanPerNoa: '10000', version: '1' });
       if (url === '/api/admin/noa/daily-free') return response(dailyFreeConfig());
@@ -156,6 +163,7 @@ describe('NoaFinanceAdmin user wallet management', () => {
     });
     const user = userEvent.setup();
     render(<ToastProvider><NoaFinanceAdmin /></ToastProvider>);
+    await user.click(await screen.findByRole('tab', { name: 'قیمت عملیات' }));
     await screen.findByText('ویرایش تصویر با مرجع');
     const price = screen.getByLabelText('هزینه (نوآ)');
     await user.clear(price);

@@ -24,6 +24,19 @@ MySQL/MariaDB. Current code and observed runtime take precedence over examples.
 - DB tests require a confirmed disposable DB; `NODE_ENV=test` is not isolation.
   Live provider/SMS/payment tests need an approved test account and cost limit.
 
+## Branches
+
+- `main` is the single source of truth. Do not create a branch for ordinary
+  work: small and medium changes, fixes, docs and UI tweaks go directly on
+  `main` (commit only when requested).
+- Create a branch only for a large, risky or long-running change, as a safe
+  place to work and test. Name it for the task (`feat/...`, `merge/...`).
+- When that work is finished and verified (build and relevant tests pass),
+  merge it back into `main`, push `main`, and delete the branch and any
+  temporary worktree. Never leave long-lived branches that drift behind `main`.
+- Before starting work, check `git branch -vv`; if a stale branch holds
+  unmerged work, bring it into `main` first instead of branching again.
+
 ## Production work
 
 Before release comparison, deployment, production settings/SSH changes, backup,

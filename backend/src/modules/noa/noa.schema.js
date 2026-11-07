@@ -1,5 +1,7 @@
 'use strict';
 
+const { ensureNoaPricingSchema } = require('./noa-pricing.schema');
+
 const NOA_CORE_DDL = Object.freeze([
   `
     CREATE TABLE IF NOT EXISTS app_noa_pricing_configs (
@@ -222,53 +224,64 @@ const NOA_CORE_DDL = Object.freeze([
   `
 ]);
 
-const NOA_SEED_DML = Object.freeze([
-  `
-    INSERT IGNORE INTO app_noa_pricing_configs
-      (action_key, unit, unit_price, is_active, version, created_at, updated_at)
-    VALUES ('text_chat', 'message', '0.120000', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `,
-  `
-    INSERT IGNORE INTO app_noa_pricing_configs
-      (action_key, unit, unit_price, is_active, version, created_at, updated_at)
-    VALUES ('image_understanding', 'image', '0.120000', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `,
-  `
-    INSERT IGNORE INTO app_noa_pricing_configs
-      (action_key, unit, unit_price, is_active, version, created_at, updated_at)
-    VALUES ('image_generation', 'image', '1.700000', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `,
-  `
-    INSERT IGNORE INTO app_noa_pricing_configs
-      (action_key, unit, unit_price, is_active, version, created_at, updated_at)
-    VALUES ('image_to_image', 'image', '1.700000', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `,
-  `
-    INSERT IGNORE INTO app_noa_pricing_configs
-      (action_key, unit, unit_price, is_active, version, created_at, updated_at)
-    VALUES ('video_generation', 'second', '0.800000', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `,
-  `
-    INSERT IGNORE INTO app_noa_settings
-      (setting_key, decimal_value, fiat_currency, is_active, version, created_at, updated_at)
-    VALUES ('toman_per_noa', '10000.000000', 'TOMAN', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `
-]);
+// Seed values depend on the Noa unit the database is in. Unit 1 is the original
+// 10,000-toman Noa; unit 2 is the 1,000-toman Noa, where every Noa amount is ten
+// times larger. A fresh install starts at the current unit; an existing install
+// stays on unit 1 until scripts/convert-noa-unit.js converts it, so a seed row
+// added later is never written in the wrong unit.
+const NOA_UNIT_LEGACY = 1;
+const NOA_UNIT_CURRENT = 2;
+const NOA_UNIT_SEEDS = Object.freeze({
+  [NOA_UNIT_LEGACY]: Object.freeze({
+    prices: { text_chat: '0.120000', image_understanding: '0.120000', image_generation: '1.700000', image_to_image: '1.700000', video_generation: '0.800000' },
+    tomanPerNoa: '10000.000000',
+    dailyFreeNoa: '0.600000',
+    dailyFreeGlobalCapNoa: '600.000000'
+  }),
+  [NOA_UNIT_CURRENT]: Object.freeze({
+    prices: { text_chat: '1.200000', image_understanding: '1.200000', image_generation: '17.000000', image_to_image: '17.000000', video_generation: '8.000000' },
+    tomanPerNoa: '1000.000000',
+    dailyFreeNoa: '6.000000',
+    dailyFreeGlobalCapNoa: '6000.000000'
+  })
+});
+const PRICING_UNITS = Object.freeze({
+  text_chat: 'message', image_understanding: 'image', image_generation: 'image', image_to_image: 'image', video_generation: 'second'
+});
+
+const pricingSeed = (actionKey, unitPrice) => [
+  `INSERT IGNORE INTO app_noa_pricing_configs
+     (action_key, unit, unit_price, is_active, version, created_at, updated_at)
+   VALUES (?, ?, ?, 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))`,
+  [actionKey, PRICING_UNITS[actionKey], unitPrice]
+];
+const settingSeed = (settingKey, value, currency) => [
+  `INSERT IGNORE INTO app_noa_settings
+     (setting_key, decimal_value, fiat_currency, is_active, version, created_at, updated_at)
+   VALUES (?, ?, ?, 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))`,
+  [settingKey, value, currency]
+];
+
+function noaSeedDml(unitVersion) {
+  const seeds = NOA_UNIT_SEEDS[unitVersion];
+  return [
+    ...Object.entries(seeds.prices).map(([actionKey, price]) => pricingSeed(actionKey, price)),
+    settingSeed('toman_per_noa', seeds.tomanPerNoa, 'TOMAN')
+  ];
+}
 
 // Seeded after ensureDailyFreeSchema relaxes the "> 0" setting constraint, so
 // an admin can later set either value to 0 to switch the free tier off.
-const NOA_DAILY_FREE_SEED_DML = Object.freeze([
-  `
-    INSERT IGNORE INTO app_noa_settings
-      (setting_key, decimal_value, fiat_currency, is_active, version, created_at, updated_at)
-    VALUES ('daily_free_noa', '0.600000', 'NOA', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `,
-  `
-    INSERT IGNORE INTO app_noa_settings
-      (setting_key, decimal_value, fiat_currency, is_active, version, created_at, updated_at)
-    VALUES ('daily_free_global_cap_noa', '600.000000', 'NOA', 1, 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-  `
-]);
+function noaDailyFreeSeedDml(unitVersion) {
+  const seeds = NOA_UNIT_SEEDS[unitVersion];
+  return [
+    settingSeed('daily_free_noa', seeds.dailyFreeNoa, 'NOA'),
+    settingSeed('daily_free_global_cap_noa', seeds.dailyFreeGlobalCapNoa, 'NOA')
+  ];
+}
+
+const NOA_SEED_DML = Object.freeze(noaSeedDml(NOA_UNIT_CURRENT));
+const NOA_DAILY_FREE_SEED_DML = Object.freeze(noaDailyFreeSeedDml(NOA_UNIT_CURRENT));
 
 async function tableExists(db, tableName) {
   const [rows] = await db.query(
@@ -380,7 +393,7 @@ async function ensureNoticeLogAmount(db) {
 // Reservation `amount` is the wallet-charged part. The daily free part lives in
 // `free_amount`, so the wallet ledger invariants keep working unchanged and a
 // fully free reservation simply has amount = 0.
-async function ensureDailyFreeSchema(db) {
+async function ensureDailyFreeSchema(db, unitVersion = NOA_UNIT_CURRENT) {
   if (!(await columnInfo(db, 'app_noa_reservations', 'free_amount'))) {
     await db.query(
       'ALTER TABLE app_noa_reservations ADD COLUMN free_amount DECIMAL(24,6) NOT NULL DEFAULT 0'
@@ -405,8 +418,8 @@ async function ensureDailyFreeSchema(db) {
       'ALTER TABLE app_noa_settings ADD CONSTRAINT chk_noa_setting_value_nonneg CHECK (decimal_value >= 0)'
     );
   }
-  for (const statement of NOA_DAILY_FREE_SEED_DML) {
-    await db.query(statement);
+  for (const [statement, params] of noaDailyFreeSeedDml(unitVersion)) {
+    await db.query(statement, params);
   }
 }
 
@@ -446,18 +459,42 @@ async function ensureReceiptDuplicateGuard(db) {
   }
 }
 
+// Reads (and on first sight records) which Noa unit the database is in. A
+// database that already has prices predates the marker and is on unit 1.
+async function ensureNoaUnitVersion(db) {
+  const [markers] = await db.query(
+    "SELECT decimal_value FROM app_noa_settings WHERE setting_key = 'noa_unit_version' LIMIT 1"
+  );
+  if (markers[0]) return Number(markers[0].decimal_value);
+  const [existing] = await db.query('SELECT COUNT(*) AS count FROM app_noa_pricing_configs');
+  const unitVersion = Number(existing[0]?.count || 0) > 0 ? NOA_UNIT_LEGACY : NOA_UNIT_CURRENT;
+  const [statement, params] = settingSeed('noa_unit_version', `${unitVersion}.000000`, 'NONE');
+  await db.query(statement, params);
+  const [stored] = await db.query(
+    "SELECT decimal_value FROM app_noa_settings WHERE setting_key = 'noa_unit_version' LIMIT 1"
+  );
+  return Number(stored[0]?.decimal_value || unitVersion);
+}
+
 async function ensureNoaSchema(db) {
   for (const statement of NOA_CORE_DDL) {
     await db.query(statement);
   }
-  for (const statement of NOA_SEED_DML) {
-    await db.query(statement);
+  // The marker row needs the relaxed (>= 0) settings constraint only for value
+  // 0, which it never uses, so it can be written before ensureDailyFreeSchema.
+  const unitVersion = await ensureNoaUnitVersion(db);
+  if (!NOA_UNIT_SEEDS[unitVersion]) {
+    throw new Error(`Unsupported Noa unit version ${unitVersion}.`);
+  }
+  for (const [statement, params] of noaSeedDml(unitVersion)) {
+    await db.query(statement, params);
   }
   await ensureImageOnlyReceiptSubmission(db);
   await ensureNegativeAdminBalances(db);
   await ensureNoticeLogAmount(db);
-  await ensureDailyFreeSchema(db);
+  await ensureDailyFreeSchema(db, unitVersion);
   await ensureReceiptDuplicateGuard(db);
+  await ensureNoaPricingSchema(db);
 
   await ensureIntegrationColumn(db, 'app_chat_turns');
   await ensureIntegrationColumn(db, 'image_generations');
@@ -469,10 +506,14 @@ module.exports = {
   NOA_CORE_DDL,
   NOA_SEED_DML,
   NOA_DAILY_FREE_SEED_DML,
+  NOA_UNIT_CURRENT,
+  NOA_UNIT_LEGACY,
+  NOA_UNIT_SEEDS,
   archiveLegacyRuntimeTables,
   ensureDailyFreeSchema,
   ensureImageOnlyReceiptSubmission,
   ensureNegativeAdminBalances,
   ensureNoaSchema,
+  ensureNoaUnitVersion,
   ensureReceiptDuplicateGuard
 };

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, FieldGroup, InlineMessage, TextAreaField, TextField, useNotification } from '../../design-system/components';
 import type { AdminIdentity, SiteSettingsPayload } from '../admin.types';
 import { handleAdminResponse } from '../admin.types';
+import WebSearchSettingsCard from './WebSearchSettingsCard';
 
 const VISION_MODE_OPTIONS = ['economy', 'balanced', 'accurate', 'pro'];
 
@@ -332,6 +333,8 @@ export default function SiteSettingsTab({ adminIdentity }: SiteSettingsTabProps)
               ) : null}
             </div>
           </div>
+
+          <WebSearchSettingsCard settings={siteSettings.settings} canEdit={canEdit} onChange={updateSiteSetting} />
 
           <div className="admin-card-box">
             <h4>ورود، ثبت‌نام و سن قانونی</h4>

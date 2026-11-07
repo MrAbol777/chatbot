@@ -20,6 +20,7 @@ const { createSmsRouter } = require('./modules/sms/sms.routes');
 const { createSmsService } = require('./modules/sms/sms.service');
 const { createAiRouter } = require('./modules/ai/ai.routes');
 const { createAiService } = require('./modules/ai/ai.service');
+const { createMeteredHttpClient } = require('./modules/ai/usage-meter');
 const { createStoryMakerRouter } = require('./modules/story-maker/story-maker.routes');
 const { StoryWorkspaceRepository } = require('./modules/story-maker/story-workspace.repository');
 const { createCharacterMakerRouter } = require('./modules/character-maker/character-maker.routes');
@@ -64,6 +65,8 @@ const {
   createNoaRepository,
   createNoaUserRouter
 } = require('./modules/noa');
+const { createNoaPricingRepository } = require('./modules/noa/noa-pricing.repository');
+const { createNoaPricingService } = require('./modules/noa/noa-pricing.service');
 const { createUserBroadcastMessagesRouter } = require('./modules/broadcast-messages/broadcast-messages.routes');
 const { createSupportUserRouter, createSupportAdminRouter, createSupportBodyParser } = require('./modules/support/support.routes');
 const { createRequireAdminRole, createAdminActionLimiter } = require('./modules/admin/common/auth');
@@ -248,7 +251,15 @@ function createApp({ repositories, runtimeConfig }) {
   const vianaRepository = createVianaRepository({ db: repositories.db });
   const vianaService = viana.enabled ? createVianaService({ config: viana }) : null;
   const noaRepository = createNoaRepository(repositories.db);
-  const noaBillingService = createNoaBillingService({ repository: noaRepository });
+  // Cost-based pricing (live USD rate, model costs, markup) feeds token-based
+  // chat billing and automatic unit prices.
+  const noaPricingService = createNoaPricingService({
+    pricingRepository: createNoaPricingRepository(repositories.db),
+    noaRepository,
+    logger: console
+  });
+  const noaBillingService = createNoaBillingService({ repository: noaRepository, tokenPricing: noaPricingService });
+  noaPricingService.attachBillingService(noaBillingService);
   const noaReceiptService = createNoaReceiptService({
     repository: noaRepository,
     billingService: noaBillingService
@@ -487,9 +498,13 @@ function createApp({ repositories, runtimeConfig }) {
   }));
   app.use('/api/noa', noaUserRouter);
 
+  // Model calls made while a chat turn is metered (token-based Noa billing)
+  // are recorded by this client; outside a turn it behaves exactly like axios.
+  const meteredAxios = createMeteredHttpClient(axios);
+
   // Input optimizer & conversation title
   const inputOptimizerService = createInputOptimizerService({
-    httpClient: axios,
+    httpClient: meteredAxios,
     settingsRepository: repositories.settings,
     optimizationRepository: repositories.inputOptimizations,
     optimizerConfig: ai.inputOptimizer,
@@ -497,7 +512,7 @@ function createApp({ repositories, runtimeConfig }) {
     logger: console
   });
   const conversationTitleService = createConversationTitleService({
-    httpClient: axios,
+    httpClient: meteredAxios,
     settingsRepository: repositories.settings,
     conversationsRepository: repositories.conversations,
     titleConfig: ai.conversationTitle,
@@ -555,7 +570,7 @@ function createApp({ repositories, runtimeConfig }) {
 
   // Image understanding / vision
   const imageUnderstandingModule = createImageUnderstandingRouter({
-    httpClient: axios,
+    httpClient: meteredAxios,
     settingsRepository: repositories.settings,
     visionConfig: ai.vision,
     chatConfig: ai.chat,
@@ -570,7 +585,7 @@ function createApp({ repositories, runtimeConfig }) {
 
   // Intent router & Conversation memory
   const intentRouterService = createIntentRouterService({
-    httpClient: axios,
+    httpClient: meteredAxios,
     settingsRepository: repositories.settings,
     routerConfig: ai.intentRouter,
     chatConfig: ai.chat,
@@ -603,7 +618,7 @@ function createApp({ repositories, runtimeConfig }) {
     personalizationService
   });
   const conversationMemoryWriterService = createConversationMemoryWriterService({
-    httpClient: axios,
+    httpClient: meteredAxios,
     settingsRepository: repositories.settings,
     memoryConfig: ai.conversationMemory,
     chatConfig: ai.chat,
@@ -617,7 +632,7 @@ function createApp({ repositories, runtimeConfig }) {
     apiKey: metisApiKey,
     baseUrl: metisBaseUrl,
     openaiClient,
-    httpClient: axios,
+    httpClient: meteredAxios,
     promptService,
     usersRepository: repositories.users,
     conversationsRepository: repositories.conversations,
@@ -777,6 +792,7 @@ function createApp({ repositories, runtimeConfig }) {
   });
   app.use('/api/admin/noa', createNoaAdminRouter({
     billingService: noaBillingService,
+    pricingService: noaPricingService,
     receiptService: noaReceiptService,
     receiptStorage: noaReceiptStorage,
     usersRepository: repositories.users,
@@ -873,6 +889,7 @@ function createApp({ repositories, runtimeConfig }) {
   return {
     app,
     noaBillingService,
+    noaPricingService,
     conversationMemoryService,
     personalizationNightlyService,
     personalizationService,

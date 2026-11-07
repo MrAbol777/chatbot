@@ -3,6 +3,7 @@
 const fs = require('fs/promises');
 const { constants: fsConstants } = require('fs');
 const { performance } = require('perf_hooks');
+const { normalizeTokenUsage } = require('../../ai/token-usage');
 
 const RANGE_CONFIG = {
   '1h': { durationMs: 60 * 60 * 1000, bucketMs: 5 * 60 * 1000 },
@@ -35,19 +36,9 @@ const changePct = (current, previous) => {
   return round(((now - before) / before) * 100, 1);
 };
 
-const safeJson = (value) => {
-  if (!value) return {};
-  if (typeof value === 'object') return value;
-  try { return JSON.parse(value); } catch (_) { return {}; }
-};
-
-const tokenTotal = (value) => {
-  const usage = safeJson(value);
-  const direct = usage.total_tokens ?? usage.totalTokens ?? usage.total ?? usage.total_token_count;
-  if (Number.isFinite(Number(direct))) return Number(direct);
-  return number(usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokenCount)
-    + number(usage.completion_tokens ?? usage.output_tokens ?? usage.candidatesTokenCount);
-};
+// Gemini's thinking tokens are billed but are not part of candidatesTokenCount,
+// so the shared normalizer is used instead of summing fields here.
+const tokenTotal = (value) => normalizeTokenUsage(value)?.totalTokens || 0;
 
 const rowTime = (row) => new Date(row.created_at || row.createdAt || 0).getTime();
 

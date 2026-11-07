@@ -1,5 +1,11 @@
 import type {
   AdminIdentity,
+  AdminNoaActionCost,
+  AdminNoaCostPricing,
+  AdminNoaMarginReport,
+  AdminNoaModelCost,
+  AdminNoaPricingPolicy,
+  AdminNoaUsdRate,
   AdminNoaDailyFreeConfig,
   AdminNoaDailyFreeSetting,
   AdminNoaUserWallet,
@@ -469,7 +475,7 @@ function normalizeDailyFreeConfig(payload: unknown): AdminNoaDailyFreeConfig {
     dailyFree: normalizeDailyFreeSetting(pick(source, 'dailyFree')),
     globalCap: normalizeDailyFreeSetting(pick(source, 'globalCap')),
     globalUsedTodayNoa: asString(pick(source, 'globalUsedTodayNoa'), '0').trim(),
-    maxNoa: asString(pick(source, 'maxNoa'), '100000').trim(),
+    maxNoa: asString(pick(source, 'maxNoa'), '1000000').trim(),
     resetsAt: asNullableString(pick(source, 'resetsAt'))
   };
 }
@@ -575,4 +581,182 @@ export async function rejectAdminNoaReceipt(receiptId: string, reason: string): 
   });
   const payload = asRecord(await assertOk(response, 'رد رسید انجام نشد.'));
   return normalizeReceipt(pick(payload, 'receipt', 'item', 'data') || payload);
+}
+
+// Cost-based pricing (admin): live USD rate, provider costs, markup, chat mode.
+
+const asNumber = (value: unknown, fallback = 0): number => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+};
+
+const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+function normalizeUsdRate(payload: unknown): AdminNoaUsdRate {
+  const source = asRecord(payload);
+  const status = asString(pick(source, 'status'));
+  return {
+    rateId: asString(pick(source, 'rateId')),
+    tomanPerUsd: asString(pick(source, 'tomanPerUsd'), '0'),
+    source: asString(pick(source, 'source')),
+    status: status === 'accepted' || status === 'rejected' ? status : 'pending_review',
+    reason: asNullableString(pick(source, 'reason')),
+    observedAt: asNullableString(pick(source, 'observedAt')),
+    createdByAdminId: asNullableString(pick(source, 'createdByAdminId')),
+    reviewedByAdminId: asNullableString(pick(source, 'reviewedByAdminId'))
+  };
+}
+
+function normalizePricingPolicy(payload: unknown): AdminNoaPricingPolicy {
+  const source = asRecord(payload);
+  const mode = asString(pick(source, 'chatPricingMode'));
+  return {
+    markupPercent: asString(pick(source, 'markupPercent'), '0'),
+    chatPricingMode: mode === 'token' || mode === 'fixed' ? mode : 'shadow',
+    fallbackModelKey: asString(pick(source, 'fallbackModelKey')),
+    rateMinToman: asString(pick(source, 'rateMinToman'), '0'),
+    rateMaxToman: asString(pick(source, 'rateMaxToman'), '0'),
+    maxRateJumpPercent: asString(pick(source, 'maxRateJumpPercent'), '0'),
+    rateStaleAfterMinutes: asNumber(pick(source, 'rateStaleAfterMinutes'), 1440),
+    manualRateLocked: asBoolean(pick(source, 'manualRateLocked')),
+    version: asString(pick(source, 'version'), '0'),
+    updatedAt: asNullableString(pick(source, 'updatedAt'))
+  };
+}
+
+function normalizeModelCost(payload: unknown): AdminNoaModelCost {
+  const source = asRecord(payload);
+  return {
+    modelKey: asString(pick(source, 'modelKey')),
+    inputUsdPerMillion: asString(pick(source, 'inputUsdPerMillion'), '0'),
+    outputUsdPerMillion: asString(pick(source, 'outputUsdPerMillion'), '0'),
+    isActive: asBoolean(pick(source, 'isActive'), true),
+    note: asNullableString(pick(source, 'note')),
+    version: asString(pick(source, 'version'), '0')
+  };
+}
+
+function normalizeActionCost(payload: unknown): AdminNoaActionCost {
+  const source = asRecord(payload);
+  return {
+    actionKey: asString(pick(source, 'actionKey')),
+    usdUnitCost: asNullableString(pick(source, 'usdUnitCost')),
+    autoPrice: asBoolean(pick(source, 'autoPrice')),
+    note: asNullableString(pick(source, 'note')),
+    version: asString(pick(source, 'version'), '0')
+  };
+}
+
+export function normalizeCostPricing(payload: unknown): AdminNoaCostPricing {
+  const source = asRecord(payload);
+  const current = pick(source, 'currentRate');
+  return {
+    policy: normalizePricingPolicy(pick(source, 'policy')),
+    currentRate: current
+      ? {
+        ...normalizeUsdRate(current),
+        ageMinutes: asNumber(pick(asRecord(current), 'ageMinutes')),
+        stale: asBoolean(pick(asRecord(current), 'stale'))
+      }
+      : null,
+    noaPerUsd: asNullableString(pick(source, 'noaPerUsd')),
+    tomanPerNoa: asString(pick(source, 'tomanPerNoa'), '0'),
+    recentRates: asArray(pick(source, 'recentRates')).map(normalizeUsdRate),
+    modelCosts: asArray(pick(source, 'modelCosts')).map(normalizeModelCost),
+    actionCosts: asArray(pick(source, 'actionCosts')).map(normalizeActionCost),
+    alerts: asArray(pick(source, 'alerts')).map((item) => {
+      const alert = asRecord(item);
+      return {
+        code: asString(pick(alert, 'code')),
+        ageMinutes: pick(alert, 'ageMinutes') === undefined ? undefined : asNumber(pick(alert, 'ageMinutes')),
+        rateIds: asArray(pick(alert, 'rateIds')).map((value) => asString(value)),
+        models: asArray(pick(alert, 'models')).map((value) => asString(value))
+      };
+    })
+  };
+}
+
+const jsonRequest = (method: string, body: unknown): RequestInit => ({
+  method,
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body)
+});
+
+export async function fetchAdminNoaCostPricing(): Promise<AdminNoaCostPricing> {
+  const response = await fetch('/api/admin/noa/cost-pricing', { credentials: 'include' });
+  return normalizeCostPricing(await assertOk(response, 'دریافت قیمت‌گذاری مبتنی بر هزینه انجام نشد.'));
+}
+
+export async function fetchAdminNoaMarginReport(days = 7): Promise<AdminNoaMarginReport> {
+  const response = await fetch(`/api/admin/noa/cost-pricing/margin-report?days=${encodeURIComponent(String(days))}`, { credentials: 'include' });
+  const source = asRecord(await assertOk(response, 'دریافت گزارش سود انجام نشد.'));
+  return {
+    days: asNumber(pick(source, 'days'), days),
+    since: asString(pick(source, 'since')),
+    rows: asArray(pick(source, 'rows')).map((item) => {
+      const row = asRecord(item);
+      return {
+        actionKey: asString(pick(row, 'actionKey')),
+        pricingMode: asString(pick(row, 'pricingMode')),
+        reservations: asNumber(pick(row, 'reservations')),
+        chargedNoa: asString(pick(row, 'chargedNoa'), '0'),
+        freeNoa: asString(pick(row, 'freeNoa'), '0'),
+        uncollectedNoa: asString(pick(row, 'uncollectedNoa'), '0'),
+        shadowTokenNoa: asString(pick(row, 'shadowTokenNoa'), '0'),
+        shadowSamples: asNumber(pick(row, 'shadowSamples'))
+      };
+    })
+  };
+}
+
+export async function updateAdminNoaPricingPolicy(input: Partial<Omit<AdminNoaPricingPolicy, 'version' | 'updatedAt'>> & {
+  expectedVersion: string;
+}): Promise<AdminNoaPricingPolicy> {
+  const response = await fetch('/api/admin/noa/cost-pricing/policy', jsonRequest('PUT', input));
+  return normalizePricingPolicy(await assertOk(response, 'ذخیرهٔ سیاست قیمت‌گذاری انجام نشد.'));
+}
+
+export async function refreshAdminNoaUsdRate(): Promise<{ status: string; reason: string | null; tomanPerUsd: string | null }> {
+  const response = await fetch('/api/admin/noa/cost-pricing/usd-rates/refresh', jsonRequest('POST', {}));
+  const source = asRecord(await assertOk(response, 'دریافت نرخ دلار انجام نشد.'));
+  return {
+    status: asString(pick(source, 'status')),
+    reason: asNullableString(pick(source, 'reason')),
+    tomanPerUsd: asNullableString(pick(source, 'tomanPerUsd'))
+  };
+}
+
+export async function setAdminNoaManualUsdRate(input: { tomanPerUsd: string; lock: boolean; note?: string }): Promise<AdminNoaUsdRate> {
+  const response = await fetch('/api/admin/noa/cost-pricing/usd-rates/manual', jsonRequest('POST', input));
+  return normalizeUsdRate(await assertOk(response, 'ثبت نرخ دستی دلار انجام نشد.'));
+}
+
+export async function reviewAdminNoaUsdRate(rateId: string, decision: 'accept' | 'reject'): Promise<AdminNoaUsdRate> {
+  const response = await fetch(`/api/admin/noa/cost-pricing/usd-rates/${encodeURIComponent(rateId)}/review`, jsonRequest('POST', { decision }));
+  return normalizeUsdRate(await assertOk(response, 'بررسی نرخ دلار انجام نشد.'));
+}
+
+export async function saveAdminNoaModelCost(input: {
+  modelKey: string;
+  inputUsdPerMillion: string;
+  outputUsdPerMillion: string;
+  isActive: boolean;
+  note?: string | null;
+  expectedVersion?: string;
+}): Promise<AdminNoaModelCost> {
+  const { modelKey, ...body } = input;
+  const response = await fetch(`/api/admin/noa/cost-pricing/model-costs/${encodeURIComponent(modelKey)}`, jsonRequest('PUT', body));
+  return normalizeModelCost(await assertOk(response, 'ذخیرهٔ هزینهٔ مدل انجام نشد.'));
+}
+
+export async function saveAdminNoaActionCost(input: {
+  actionKey: string;
+  usdUnitCost: string | null;
+  autoPrice: boolean;
+  expectedVersion: string;
+}): Promise<AdminNoaActionCost> {
+  const { actionKey, ...body } = input;
+  const response = await fetch(`/api/admin/noa/cost-pricing/action-costs/${encodeURIComponent(actionKey)}`, jsonRequest('PUT', body));
+  return normalizeActionCost(await assertOk(response, 'ذخیرهٔ هزینهٔ عملیات انجام نشد.'));
 }

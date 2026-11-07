@@ -36,7 +36,7 @@ const { auditNoaLedger } = require('./modules/noa/noa-ledger-integrity.service')
 
 const runtimeConfig = loadRuntimeConfig(process.env);
 const repositories = createRepositories();
-const { app, noaBillingService, conversationMemoryService, personalizationNightlyService, videoGenerationModule, setVideoWorkerRuntimeGetter } = createApp({
+const { app, noaBillingService, noaPricingService, conversationMemoryService, personalizationNightlyService, videoGenerationModule, setVideoWorkerRuntimeGetter } = createApp({
   repositories,
   runtimeConfig
 });
@@ -51,6 +51,7 @@ async function startServer({ installSignalHandlers = true } = {}) {
   let server;
   let noaExpiryTimer = null;
   let stopPersonalizationNightly = null;
+  let usdRateTimer = null;
   let shutdownPromise = null;
 
   const shutdown = async () => {
@@ -62,6 +63,7 @@ async function startServer({ installSignalHandlers = true } = {}) {
       await videoWorkerRuntime?.stop?.();
       if (noaExpiryTimer) clearInterval(noaExpiryTimer);
       stopPersonalizationNightly?.();
+      if (usdRateTimer) clearInterval(usdRateTimer);
       if (server) await new Promise((resolve) => server.close(resolve));
       await repositories.db.close();
       console.log('[BOOT] Graceful shutdown completed.');
@@ -162,6 +164,28 @@ async function startServer({ installSignalHandlers = true } = {}) {
     // Opt-in nightly personalization summaries; the service itself checks the
     // admin switch, the Tehran 03:00-06:00 window and per-day idempotency.
     stopPersonalizationNightly = personalizationNightlyService.start();
+    // Cost-based Noa prices follow the free-market USD rate. A failed fetch keeps
+    // the last accepted rate in force; held or rejected rates are logged for the
+    // admin pricing page. NOA_USD_RATE_REFRESH=off disables fetching (manual rate).
+    if (String(process.env.NOA_USD_RATE_REFRESH || 'on').toLowerCase() !== 'off') {
+      const refreshIntervalMs = Math.max(5 * 60_000, Number(process.env.NOA_USD_RATE_REFRESH_MS) || 15 * 60_000);
+      const refreshUsdRate = async () => {
+        const result = await noaPricingService.refreshRate();
+        if (!['accepted', 'skipped'].includes(result.status)) {
+          console.warn('[NOA_PRICING] USD rate refresh:', { status: result.status, reason: result.reason });
+        }
+        return result;
+      };
+      await refreshUsdRate().catch((error) => {
+        console.error('[NOA_PRICING] Initial USD rate refresh failed:', error.message);
+      });
+      usdRateTimer = setInterval(() => {
+        refreshUsdRate().catch((error) => {
+          console.error('[NOA_PRICING] USD rate refresh failed:', error.message);
+        });
+      }, refreshIntervalMs);
+      usdRateTimer.unref?.();
+    }
   } catch (err) {
     console.error('[BOOT] Database initialization failed:', err.message);
     throw err;

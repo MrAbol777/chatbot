@@ -16,6 +16,7 @@ import './SupportCenter.css';
 
 type Props = { onBackToChat: () => void };
 type Pane = 'list' | 'detail';
+type TicketFilter = 'all' | 'active' | 'completed';
 type FieldErrors = { subject?: string; message?: string };
 
 export const SUPPORT_ISSUE_KEY = 'danoa:support-issue-summary';
@@ -28,6 +29,8 @@ const LIST_POLL_EVERY = 4; // list refresh every 4 detail polls (~32s)
 const OFFLINE_AFTER_FAILURES = 3;
 const NEW_REPLY_ANNOUNCEMENT = 'پاسخ جدید از پشتیبانی';
 const CLOSED_STATUSES = new Set(['resolved', 'closed']);
+const normalizeTicketSearch = (value: string) => value.trim().toLocaleLowerCase('fa-IR')
+  .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ');
 
 const readSession = (key: string) => { try { return sessionStorage.getItem(key) || ''; } catch { return ''; } };
 const writeSession = (key: string, value: string) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch { /* optional convenience */ } };
@@ -61,16 +64,6 @@ function DateTime({ value, dateOnly = false, className }: { value: string; dateO
   return <time className={className} dateTime={value}>{dateFormatter.format(date)}{dateOnly ? null : <>{' '}<bdi dir="ltr">{timeFormatter.format(date)}</bdi></>}</time>;
 }
 
-function SupportSteps() {
-  return (
-    <ol className="support-steps" aria-label="روند رسیدگی به درخواست">
-      <li><span aria-hidden="true">۱</span>ثبت درخواست</li>
-      <li><span aria-hidden="true">۲</span>بررسی تیم پشتیبانی</li>
-      <li><span aria-hidden="true">۳</span>پاسخ در همین صفحه</li>
-    </ol>
-  );
-}
-
 const submitOnShortcut = (event: KeyboardEvent<HTMLTextAreaElement>) => {
   if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
   event.preventDefault();
@@ -79,6 +72,8 @@ const submitOnShortcut = (event: KeyboardEvent<HTMLTextAreaElement>) => {
 
 function SupportCenter({ onBackToChat }: Props) {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>('all');
   const [listStatus, setListStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [listError, setListError] = useState('');
   const [selectedId, setSelectedId] = useState('');
@@ -107,9 +102,12 @@ function SupportCenter({ onBackToChat }: Props) {
   const nearBottomRef = useRef(true);
   const lastScrolledIdRef = useRef('');
   const focusHeadingRef = useRef(false);
+  const focusNewRef = useRef(false);
+  const focusListRef = useRef(false);
   const previousRef = useRef<{ pane: Pane }>({ pane: 'list' });
   const messagesRef = useRef<HTMLDivElement>(null);
   const threadHeadingRef = useRef<HTMLHeadingElement>(null);
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
@@ -227,19 +225,34 @@ function SupportCenter({ onBackToChat }: Props) {
   const detail = selected && selected.id === selectedId ? selected : null;
   const activeTicket = tickets.find((item) => item.id === selectedId) || detail;
   const isClosed = Boolean(activeTicket && CLOSED_STATUSES.has(activeTicket.status));
+  const searchTerm = normalizeTicketSearch(ticketSearch);
+  const visibleTickets = tickets.filter((item) =>
+    (ticketFilter === 'all' || (ticketFilter === 'completed') === CLOSED_STATUSES.has(item.status)) &&
+    (!searchTerm || normalizeTicketSearch(`${item.subject} ${item.code}`).includes(searchTerm))
+  );
 
   useLayoutEffect(() => {
     const box = messagesRef.current;
-    if (!box || !detail) return;
+    // On mobile, the selected ticket may load while its pane is hidden.
+    // Scroll when the pane becomes visible, rather than consuming that update offscreen.
+    if (!box || !detail || box.clientHeight === 0) return;
     const switched = lastScrolledIdRef.current !== detail.id;
     lastScrolledIdRef.current = detail.id;
     if (!switched && !nearBottomRef.current) return;
     if (box.scrollHeight > box.clientHeight + 1) box.scrollTop = box.scrollHeight;
     else if (!switched) box.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
     nearBottomRef.current = true;
-  }, [detail?.id, detail?.messages.length]);
+  }, [detail?.id, detail?.messages.length, pane, showNew]);
 
   useEffect(() => {
+    if (focusNewRef.current && subjectRef.current) {
+      focusNewRef.current = false;
+      subjectRef.current.focus();
+    }
+    if (focusListRef.current && listHeadingRef.current) {
+      focusListRef.current = false;
+      listHeadingRef.current.focus();
+    }
     if (!focusHeadingRef.current || !threadHeadingRef.current) return;
     focusHeadingRef.current = false;
     threadHeadingRef.current.focus();
@@ -249,11 +262,13 @@ function SupportCenter({ onBackToChat }: Props) {
   useEffect(() => { if (reopenOpen) replyRef.current?.focus(); }, [reopenOpen]);
 
   const openTicket = (id: string) => {
+    focusHeadingRef.current = true;
     setConfirmation(''); setShowNew(false); setPane('detail');
     if (id !== activeIdRef.current) { nearBottomRef.current = true; selectTicket(id); }
   };
 
   const openNew = () => {
+    focusNewRef.current = true;
     if (!showNew) previousRef.current = { pane };
     setConfirmation(''); setFieldErrors({}); setFormError(''); setShowNew(true); setPane('detail');
   };
@@ -263,6 +278,7 @@ function SupportCenter({ onBackToChat }: Props) {
     writeSession(SUPPORT_ISSUE_KEY, '');
     if (!activeIdRef.current && tickets[0]) selectTicket(tickets[0].id);
     setPane(previousRef.current.pane);
+    document.getElementById('support-create-request')?.focus();
   };
 
   const handleCreate = async (event: FormEvent) => {
@@ -323,16 +339,16 @@ function SupportCenter({ onBackToChat }: Props) {
   };
 
   const updateReply = (value: string) => { setReply(value); setReplyError(''); writeSession(supportReplyDraftKey(selectedId), value); };
-  // With no tickets yet there is nothing to list: one centered column with the form inline.
+  // With no tickets yet, show the form directly without an empty list.
   const isEmpty = listStatus === 'ready' && tickets.length === 0;
   const formVisible = showNew || isEmpty;
 
   const replyForm = (
     <form className="support-reply" onSubmit={handleReply} noValidate>
-      <TextAreaField ref={replyRef} label="پیام جدید" value={reply} onChange={(event) => updateReply(event.target.value)} onKeyDown={submitOnShortcut} placeholder="پاسخ یا توضیح تکمیلی خود را بنویسید…" rows={3} maxLength={10000} readOnly={sending} errorText={replyError || undefined} />
+      <TextAreaField ref={replyRef} label="پیام جدید" aria-label="پیام جدید" value={reply} onChange={(event) => updateReply(event.target.value)} onKeyDown={submitOnShortcut} placeholder="پاسخ یا توضیح تکمیلی خود را بنویسید…" rows={2} maxLength={10000} readOnly={sending} errorText={replyError || undefined} />
       <div className="support-reply__actions">
         <span className="support-shortcut" aria-hidden="true"><bdi dir="ltr">Ctrl + Enter</bdi> برای ارسال</span>
-        <Button type="submit" loading={sending} aria-keyshortcuts="Control+Enter">ارسال</Button>
+        <Button type="submit" loading={sending} startIcon={<Icon name="send" size={18} aria-hidden="true" />} aria-keyshortcuts="Control+Enter">ارسال</Button>
       </div>
     </form>
   );
@@ -343,9 +359,9 @@ function SupportCenter({ onBackToChat }: Props) {
         <button type="button" className="support-back" onClick={onBackToChat} aria-label="بازگشت به گفتگو">
           <Icon name="chevron-right" size={22} aria-hidden="true" />
         </button>
-        <h1 id="support-page-title">پشتیبانی دانوآ</h1>
-        <p>مشکل یا سؤال خود را بنویسید و پاسخ را همین‌جا دنبال کنید. معمولاً ظرف یک روز کاری پاسخ می‌دهیم.</p>
-        {isEmpty ? null : <Button className="support-page__create" onClick={openNew} startIcon={<Icon name="plus" size={18} aria-hidden="true" />}>درخواست جدید</Button>}
+        <h1 id="support-page-title">پشتیبانی</h1>
+        <p>درخواست‌ها و پاسخ‌ها را همین‌جا دنبال کنید.</p>
+        {isEmpty ? null : <Button id="support-create-request" className="support-page__create" onClick={openNew} startIcon={<Icon name="plus" size={18} aria-hidden="true" />}>درخواست جدید</Button>}
       </header>
 
       {connectionLost ? <div className="support-connection" role="status"><Icon name="info-circle" size={16} aria-hidden="true" /><span>اتصال قطع است. با برقراری دوباره‌ی اتصال، پیام‌ها خودکار به‌روز می‌شوند.</span></div> : null}
@@ -354,9 +370,24 @@ function SupportCenter({ onBackToChat }: Props) {
       <div className="support-layout" data-pane={isEmpty ? 'detail' : pane} data-empty={isEmpty || undefined}>
         {isEmpty ? null : <Card className="support-list-card" padding="sm">
           <div className="support-list-card__header">
-            <h2 id="support-list-title">درخواست‌های من</h2>
+            <h2 id="support-list-title" ref={listHeadingRef} tabIndex={-1}>درخواست‌های من</h2>
             {listStatus === 'ready' ? <span className="support-count" aria-label={`${tickets.length.toLocaleString('fa-IR')} درخواست`}>{tickets.length.toLocaleString('fa-IR')}</span> : null}
           </div>
+          {listStatus === 'ready' && tickets.length > 0 ? (
+            <div className="support-list-filters">
+              <label className="support-list-search">
+                <span className="support-sr-only">جستجوی درخواست‌ها</span>
+                <Icon name="search" size={18} aria-hidden="true" />
+                <input type="search" value={ticketSearch} onChange={(event) => setTicketSearch(event.target.value)} placeholder="موضوع یا کد درخواست" />
+              </label>
+              <div className="support-list-filter-buttons" role="group" aria-label="وضعیت درخواست‌ها">
+                {([['all', 'همه'], ['active', 'در جریان'], ['completed', 'پایان‌یافته']] as const).map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={ticketFilter === value} onClick={() => setTicketFilter(value)}>{label}</button>
+                ))}
+              </div>
+              {searchTerm || ticketFilter !== 'all' ? <button className="support-list-filter-reset" type="button" onClick={() => { setTicketSearch(''); setTicketFilter('all'); }}>پاک کردن فیلترها</button> : null}
+            </div>
+          ) : null}
           <div className="support-list-body">
             {listStatus === 'loading' ? <p className="support-muted" role="status">در حال بارگذاری…</p> : null}
             {listStatus === 'error' ? (
@@ -368,15 +399,14 @@ function SupportCenter({ onBackToChat }: Props) {
             ) : null}
             {listStatus === 'ready' && tickets.length > 0 ? (
               <ul className="support-ticket-list" aria-labelledby="support-list-title">
-                {tickets.map((ticket) => {
+                {visibleTickets.map((ticket) => {
                   const active = ticket.id === selectedId && !showNew;
                   return (
                     <li key={ticket.id}>
                       <button type="button" className={`support-ticket-row${active ? ' is-active' : ''}${ticket.status === 'waiting_user' ? ' is-waiting' : ''}`} onClick={() => openTicket(ticket.id)} aria-current={active ? 'true' : undefined}>
-                        <span className="support-ticket-row__icon" aria-hidden="true"><Icon name={ticket.category === 'technical' ? 'info-circle' : 'chat-bubble'} size={18} /></span>
                         <span className="support-ticket-row__copy">
-                          <strong>{ticket.subject}</strong>
-                          <span className="support-ticket-row__meta"><span className="support-ticket-row__code">{ticket.code}</span><span className={`support-status support-status--${ticket.status}`}>{supportStatusLabels[ticket.status]}</span></span>
+                          <strong title={ticket.subject}>{ticket.subject}</strong>
+                          <span className="support-ticket-row__meta"><bdi dir="ltr" className="support-ticket-row__code">{ticket.code}</bdi><span className={`support-status support-status--${ticket.status}`}>{supportStatusLabels[ticket.status]}</span></span>
                         </span>
                         <DateTime className="support-ticket-row__time" value={ticket.updatedAt} dateOnly />
                       </button>
@@ -384,6 +414,9 @@ function SupportCenter({ onBackToChat }: Props) {
                   );
                 })}
               </ul>
+            ) : null}
+            {listStatus === 'ready' && tickets.length > 0 && visibleTickets.length === 0 ? (
+              <p className="support-muted" role="status">درخواستی با این فیلتر پیدا نشد.</p>
             ) : null}
           </div>
         </Card>}
@@ -397,13 +430,12 @@ function SupportCenter({ onBackToChat }: Props) {
               </div>
               <fieldset className="support-form__fields" disabled={creating}>
                 <legend className="support-sr-only">اطلاعات درخواست</legend>
-                <SupportSteps />
-                <TextField ref={subjectRef} label="موضوع" value={subject} onChange={(event) => { setSubject(event.target.value); setFieldErrors((current) => ({ ...current, subject: undefined })); }} placeholder="مثلاً: ساخت تصویر کامل نمی‌شود" maxLength={255} aria-required="true" errorText={fieldErrors.subject} />
+                <TextField ref={subjectRef} label="موضوع" aria-label="موضوع" value={subject} onChange={(event) => { setSubject(event.target.value); setFieldErrors((current) => ({ ...current, subject: undefined })); }} placeholder="مثلاً: ساخت تصویر کامل نمی‌شود" maxLength={255} aria-required="true" errorText={fieldErrors.subject} />
                 <label className="ds-field support-select-field">
                   <span className="ds-field__label">نوع درخواست</span>
                   <select className="ds-field__input support-select" value={category} onChange={(event) => setCategory(event.target.value as SupportCategory)}>{Object.entries(supportCategoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                 </label>
-                <TextAreaField ref={messageRef} label="توضیح مشکل" value={message} onChange={(event) => { setMessage(event.target.value); setFieldErrors((current) => ({ ...current, message: undefined })); }} onKeyDown={submitOnShortcut} placeholder="چه اتفاقی افتاد؟ اگر پیغام خطایی دیدید، متن آن را هم بنویسید." rows={7} maxLength={10000} aria-required="true" helperText="هرچه جزئیات بیشتری بنویسید (متن خطا، مراحلی که انجام دادید)، بررسی سریع‌تر می‌شود." errorText={fieldErrors.message} />
+                <TextAreaField ref={messageRef} label="توضیح مشکل" aria-label="توضیح مشکل" value={message} onChange={(event) => { setMessage(event.target.value); setFieldErrors((current) => ({ ...current, message: undefined })); }} onKeyDown={submitOnShortcut} placeholder="چه اتفاقی افتاد؟ اگر پیغام خطایی دیدید، متن آن را هم بنویسید." rows={7} maxLength={10000} aria-required="true" helperText="هرچه جزئیات بیشتری بنویسید (متن خطا، مراحلی که انجام دادید)، بررسی سریع‌تر می‌شود." errorText={fieldErrors.message} />
               </fieldset>
               <div className="support-form__footer">
                 <p className="support-form__privacy">آدرس صفحه، نوع مرورگر و اندازه‌ی صفحه همراه درخواست ثبت می‌شود؛ محتوای گفتگوی بچه ارسال نمی‌شود.</p>
@@ -413,10 +445,10 @@ function SupportCenter({ onBackToChat }: Props) {
             </form>
           ) : activeTicket ? (
             <section className="support-thread" aria-labelledby="support-thread-title">
-              <button type="button" className="support-list-back" onClick={() => setPane('list')}><Icon name="chevron-right" size={18} aria-hidden="true" />بازگشت به لیست</button>
+              <button type="button" className="support-list-back" onClick={() => { focusListRef.current = true; setPane('list'); }}><Icon name="chevron-right" size={18} aria-hidden="true" />بازگشت به لیست</button>
               <div className="support-thread-header">
                 <div className="support-thread-header__copy">
-                  <div className="support-thread-header__meta"><span className="support-eyebrow">{activeTicket.code}</span><span className={`support-status support-status--${activeTicket.status}`}>{supportStatusLabels[activeTicket.status]}</span></div>
+                  <div className="support-thread-header__meta"><bdi dir="ltr" className="support-eyebrow">{activeTicket.code}</bdi><span className={`support-status support-status--${activeTicket.status}`}>{supportStatusLabels[activeTicket.status]}</span></div>
                   <h2 id="support-thread-title" ref={threadHeadingRef} tabIndex={-1} title={activeTicket.subject}>{activeTicket.subject}</h2>
                 </div>
               </div>

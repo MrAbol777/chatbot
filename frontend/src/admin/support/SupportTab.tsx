@@ -16,7 +16,7 @@ import {
 } from './supportAdmin.model';
 import {
   countAdvancedFilters, detectPreset, filtersToSearch, formatDuration, formatNumber, isTypingTarget,
-  parseFiltersFromSearch, readScheme, writeScheme
+  parseFiltersFromSearch
 } from './supportAdmin.utils';
 import './SupportTab.css';
 
@@ -68,7 +68,8 @@ export default function SupportTab({ adminIdentity = null }: Props) {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkStatus, setBulkStatus] = useState<TicketStatus>('in_progress');
   const [bulkPriority, setBulkPriority] = useState<TicketPriority>('high');
-  const [scheme, setScheme] = useState<'light' | 'dark'>(readScheme);
+  // The whole admin area is dark; the inbox no longer has its own light mode.
+  const scheme = 'dark' as const;
   const [compact, setCompact] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
@@ -214,12 +215,6 @@ export default function SupportTab({ adminIdentity = null }: Props) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-
-  const toggleScheme = () => {
-    const next = scheme === 'dark' ? 'light' : 'dark';
-    setScheme(next);
-    writeScheme(next);
-  };
 
   // ---------- filters ----------
   const updateFilters = (patch: Partial<TicketFilters>) => setFilters((current) => ({ ...current, ...patch, page: patch.page ?? 1 }));
@@ -453,7 +448,6 @@ export default function SupportTab({ adminIdentity = null }: Props) {
           </a>
         ) : null}
         <Button variant="ghost" size="sm" iconOnly aria-label="تازه‌سازی فهرست و آمار" title="تازه‌سازی" startIcon={<Icon name="retry" size={17} />} onClick={() => { void loadList('replace'); void loadStats(); }} />
-        <Button variant="ghost" size="sm" iconOnly aria-pressed={scheme === 'dark'} aria-label={scheme === 'dark' ? 'حالت روشن' : 'حالت تیره'} title={scheme === 'dark' ? 'حالت روشن' : 'حالت تیره'} startIcon={<Icon name={scheme === 'dark' ? 'sparkle' : 'star'} size={17} />} onClick={toggleScheme} />
         <Button variant="ghost" size="sm" iconOnly aria-label="راهنمای میان‌برهای صفحه‌کلید" title="میان‌برها (?)" startIcon={<Icon name="question" size={17} />} onClick={() => setHelpOpen(true)} />
       </div>
 

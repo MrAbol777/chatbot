@@ -18,6 +18,7 @@ let db;
 let billing;
 let dbAvailable = false;
 let originalConfig = null;
+let originalChatPrice = null;
 const userIds = new Set();
 
 const fixtureId = (prefix) => `${prefix}-${crypto.randomUUID()}`;
@@ -97,6 +98,11 @@ test.before(async (t) => {
     await ensureNoaSchema(db);
     billing = createNoaBillingService({ repository: createNoaRepository(db) });
     originalConfig = await billing.getDailyFreeConfig();
+    // The allowance arithmetic below is written for a 0.12 Noa message; a fresh
+    // database seeds the 1,000-toman unit (1.2 Noa), so pin the price here.
+    const [[chatPrice]] = await db.query("SELECT unit_price FROM app_noa_pricing_configs WHERE action_key = 'text_chat'");
+    originalChatPrice = String(chatPrice.unit_price);
+    await db.query("UPDATE app_noa_pricing_configs SET unit_price = '0.120000' WHERE action_key = 'text_chat'");
     dbAvailable = true;
   } catch (err) {
     t.skip(`Skipping Noa integration tests: database unreachable (${err.message})`);
@@ -115,6 +121,9 @@ test.afterEach(async () => {
 });
 
 test.after(async () => {
+  if (dbAvailable && originalChatPrice) {
+    await db.query("UPDATE app_noa_pricing_configs SET unit_price = ? WHERE action_key = 'text_chat'", [originalChatPrice]);
+  }
   if (db?.pool) await db.pool.end();
 });
 

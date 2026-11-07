@@ -4094,7 +4094,6 @@ function ChatApp() {
               </button>
               <div>
                 <h1>کیف پول نوآ</h1>
-                <p>موجودی، سهمیه و وضعیت واریزها در یک‌جا</p>
               </div>
               <Button
                 className="noa-page__refresh"
