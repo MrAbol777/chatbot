@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Button, TextField } from '../design-system/components';
 import type { UserProfile } from '../types';
 import type { ColorModePreference } from '../theme/colorMode';
+import { TEXT_SIZE_OPTIONS, type TextSize } from '../theme/textSize';
 
 type ProfileFormProps = {
   profile: UserProfile & { id?: number | string; phone?: string };
@@ -11,6 +12,8 @@ type ProfileFormProps = {
   /** The appearance switch is shown only when a caller supplies a change handler. */
   colorMode?: ColorModePreference;
   onColorModeChange?: (mode: ColorModePreference) => void;
+  textSize?: TextSize;
+  onTextSizeChange?: (size: TextSize) => void;
   onNameChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onAgeChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onSave: () => void;
@@ -26,6 +29,8 @@ function ProfileForm({
   profileFormErrors,
   colorMode = 'system',
   onColorModeChange,
+  textSize = 'normal',
+  onTextSizeChange,
   onNameChange,
   onAgeChange,
   onSave,
@@ -108,6 +113,30 @@ function ProfileForm({
                   value={mode}
                   checked={colorMode === mode}
                   onChange={() => onColorModeChange(mode)}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
+
+      {onTextSizeChange ? (
+        <fieldset className="profile-form-appearance">
+          <legend className="profile-form-appearance__label">اندازه نوشته‌ها در گفتگو</legend>
+          <div className="profile-form-appearance__options">
+            {TEXT_SIZE_OPTIONS.map(([size, label]) => (
+              <label
+                key={size}
+                className={`profile-form-appearance__option${textSize === size ? ' is-selected' : ''}`}
+              >
+                <input
+                  className="visually-hidden"
+                  type="radio"
+                  name={`${appearanceName}-text-size`}
+                  value={size}
+                  checked={textSize === size}
+                  onChange={() => onTextSizeChange(size)}
                 />
                 <span>{label}</span>
               </label>

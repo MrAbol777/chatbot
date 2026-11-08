@@ -6,6 +6,7 @@ import './theme/colorMode.css';
 import './theme/chatTheme.css';
 import './ChatShell.css';
 import './components/chat/ChatSidebar.css';
+import './components/chat/ChatScrollControls.css';
 import './ChatWorkspace.css';
 import { randomUuid } from './utils/randomId';
 import { ChatMessage, Conversation, UserProfile, ImageStudioHandoff } from './types';
@@ -19,6 +20,8 @@ import ProfileForm from './components/ProfileForm';
 import ProfileHub, { ProfilePanel } from './profile/ProfileHub';
 import StarterIdeasDialog from './components/chat/StarterIdeasDialog';
 import { getColorModePreference, persistColorMode, subscribeColorMode } from './theme/colorMode';
+import { getTextSize, persistTextSize, subscribeTextSize } from './theme/textSize';
+import './theme/textSize.css';
 import NoaWalletPanel from './noa/NoaWalletPanel';
 import { formatDecimalFa } from './noa/decimal';
 import { fetchPendingNoaNotifications } from './noa/noa.service';
@@ -626,6 +629,7 @@ function ChatApp() {
   const [profileFormErrors, setProfileFormErrors] = useState<{ name?: string; age?: string }>({});
   const colorMode = useSyncExternalStore(subscribeColorMode, getColorModePreference, () => 'system' as const);
   const handleColorModeChange = persistColorMode;
+  const textSize = useSyncExternalStore(subscribeTextSize, getTextSize, () => 'normal' as const);
   const [, setTheme] = useState<'energy' | 'calm'>('energy');
   const { notify, confirm } = useNotification();
 
@@ -3971,6 +3975,8 @@ function ChatApp() {
                   onLogout={handleLogout}
                   colorMode={colorMode}
                   onColorModeChange={handleColorModeChange}
+                  textSize={textSize}
+                  onTextSizeChange={persistTextSize}
                   showAccountActions={false}
                 />
               </ProfilePanel>
@@ -4154,6 +4160,8 @@ function ChatApp() {
                 onLogout={handleLogout}
                 colorMode={colorMode}
                 onColorModeChange={handleColorModeChange}
+                  textSize={textSize}
+                  onTextSizeChange={persistTextSize}
               />
 
               <div className="modal-buttons">

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Icon from '../Icon';
@@ -8,6 +8,7 @@ import { formatMessageTime, getDisplayContent } from '../../utils/chatMessages';
 import MessageImage from './MessageImage';
 import InsufficientBalanceNotice from '../InsufficientBalanceNotice';
 import { WebSearchProgress, WebSearchSources } from './WebSearchSources';
+import { collectTextMap, rangeFor, setSpeakingHighlight } from './speechHighlight';
 
 interface ChatMessageItemProps {
   message: ChatMessage;
@@ -117,20 +118,70 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     }
   }, [displayContent]);
 
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const stopSpeakingRef = useRef<(() => void) | null>(null);
+
   const handleSpeak = useCallback(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     if (isSpeaking) {
       window.speechSynthesis.cancel();
+      stopSpeakingRef.current?.();
       setIsSpeaking(false);
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(displayContent);
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
+    stopSpeakingRef.current?.();
+
+    // Read the rendered text (no markdown symbols) so the spoken word can be highlighted.
+    const root = contentRef.current;
+    const map = root ? collectTextMap(root) : null;
+    const spokenText = map?.text.trim() ? map.text : displayContent;
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+
+    // Keep the spoken word in view, until the reader scrolls by themselves.
+    const scroller = root?.closest<HTMLElement>('.messages-area') ?? null;
+    let readerScrolled = false;
+    const markScrolled = () => { readerScrolled = true; };
+    scroller?.addEventListener('wheel', markScrolled, { passive: true });
+    scroller?.addEventListener('touchstart', markScrolled, { passive: true });
+
+    const stop = () => {
+      setSpeakingHighlight(null);
+      scroller?.removeEventListener('wheel', markScrolled);
+      scroller?.removeEventListener('touchstart', markScrolled);
+      stopSpeakingRef.current = null;
+    };
+    stopSpeakingRef.current = stop;
+
+    utterance.onboundary = (event) => {
+      if (!map || (event.name && event.name !== 'word')) return;
+      const rest = spokenText.slice(event.charIndex);
+      const wordEnd = rest.search(/\s/);
+      const length = event.charLength || (wordEnd > 0 ? wordEnd : rest.length || 1);
+      const range = rangeFor(map, event.charIndex, event.charIndex + length);
+      setSpeakingHighlight(range);
+      if (range && scroller && !readerScrolled) {
+        const rect = range.getBoundingClientRect();
+        const box = scroller.getBoundingClientRect();
+        if (rect.bottom > box.bottom - 96 || rect.top < box.top + 24) {
+          const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          scroller.scrollBy({ top: rect.top - box.top - box.height * 0.35, behavior: reduced ? 'auto' : 'smooth' });
+        }
+      }
+    };
+    utterance.onend = () => { stop(); setIsSpeaking(false); };
+    utterance.onerror = () => { stop(); setIsSpeaking(false); };
     setIsSpeaking(true);
     window.speechSynthesis.speak(utterance);
   }, [isSpeaking, displayContent]);
+
+  // Leaving the conversation while a reply is being read must not leave a stale highlight behind.
+  useEffect(() => () => {
+    if (stopSpeakingRef.current) {
+      window.speechSynthesis?.cancel();
+      stopSpeakingRef.current();
+    }
+  }, []);
 
   return (
     <div
@@ -154,7 +205,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       {isAssistant ? (
         <div className={`bubble markdown-body chatgpt-assistant-body ${message.streamStatus === 'streaming' ? 'streaming-bubble' : ''}`}>
           <ChatReplyIdentity avatar={renderBotAvatar()} isWriting={message.streamStatus === 'streaming'} isSearching={isSearching} />
-          <div className="chat-reply__content" dir="auto">
+          <div className="chat-reply__content" dir="auto" ref={contentRef}>
             {displayContent ? (
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
