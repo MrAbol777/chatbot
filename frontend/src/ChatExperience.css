@@ -7910,3 +7910,43 @@ html[data-color-mode='dark'] .chat-shell.view-chat .chat-card.chat-card--empty .
   .chat-jump-bottom__arrow { width: 16px; height: 16px; }
   .chat-jump-bottom__dots i { width: 3px; height: 3px; }
 }
+
+/* "New reply" mark on the jump button. */
+.chat-jump-bottom.has-new::after {
+  content: '';
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary, #630ed4);
+  border: 2px solid var(--card-bg, #fff);
+}
+
+/* "Back to where I was reading" chip, shown briefly after a long jump to the end. */
+.chat-resume-reading {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--primary, #630ed4) 22%, var(--surface-border, #d9d9e3));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-bg, #fff) 94%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--primary, #630ed4);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary, #630ed4) 16%, transparent), 0 1px 2px rgba(25, 28, 30, .1);
+  animation: chat-jump-bottom-in .18s ease-out;
+}
+.chat-resume-reading:focus-visible { outline: 2px solid var(--primary, #630ed4); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .chat-resume-reading { animation: none; } }
+
+/* The messages area takes programmatic focus after the jump button (keyboard users); no ring needed. */
+.chat-shell.view-chat .messages-area:focus { outline: none; }

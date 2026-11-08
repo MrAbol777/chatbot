@@ -1697,7 +1697,7 @@ function ChatApp() {
     setConversationMenu(null);
   }, [currentView, sidebarOpen]);
 
-  const { showJump: showJumpToBottom, scrollToBottom } = useChatScrollAnchor(messagesContainerRef, messagesSpacerRef, activeConversationId, visibleMessages, currentView === 'chat');
+  const { showJump: showJumpToBottom, unseenReply, scrollToBottom, hasResume, resumeReading } = useChatScrollAnchor(messagesContainerRef, messagesSpacerRef, activeConversationId, visibleMessages, currentView === 'chat', isSending);
 
   useEffect(() => {
     const SpeechRecognitionApi = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -4260,7 +4260,7 @@ function ChatApp() {
        ) : null}
 
         {currentView === 'chat' ? (
-        <main id="chat-messages" className="messages-area" ref={messagesContainerRef} aria-live="polite" aria-busy={isSending}>
+        <main id="chat-messages" className="messages-area" ref={messagesContainerRef} tabIndex={-1} aria-live="polite" aria-busy={isSending}>
           {visibleMessages.length ? (
             visibleMessages.map((message, index) => (
               <ChatMessageItem
@@ -4314,9 +4314,14 @@ function ChatApp() {
           <div ref={messagesSpacerRef} className="messages-scroll-spacer" aria-hidden="true" />
           <div className="chat-jump-bottom-anchor" aria-live="off">
             {showJumpToBottom ? (
-              <button type="button" className={`chat-jump-bottom ${isSending ? 'is-busy' : ''}`} onClick={scrollToBottom} aria-label={isSending ? 'رفتن به آخر گفتگو (دانوآ در حال نوشتن است)' : 'رفتن به آخر گفتگو'} title="رفتن به آخر گفتگو">
+              <button type="button" className={`chat-jump-bottom ${isSending ? 'is-busy' : ''} ${unseenReply ? 'has-new' : ''}`} onClick={(event) => { const usedKeyboard = event.currentTarget.matches(':focus-visible'); scrollToBottom(); if (usedKeyboard) messagesContainerRef.current?.focus({ preventScroll: true }); }} aria-label={unseenReply ? 'پاسخ جدید؛ رفتن به آخر گفتگو' : isSending ? 'رفتن به آخر گفتگو (دانوآ در حال نوشتن است)' : 'رفتن به آخر گفتگو'} title="رفتن به آخر گفتگو">
                 <span className="chat-jump-bottom__dots" aria-hidden="true"><i /><i /><i /></span>
                 <Icon className="chat-jump-bottom__arrow" name="arrow-down" size={18} aria-hidden="true" />
+              </button>
+            ) : hasResume ? (
+              <button type="button" className="chat-resume-reading" onClick={resumeReading}>
+                <Icon name="arrow-up" size={14} aria-hidden="true" />
+                <span>ادامه از جای قبلی</span>
               </button>
             ) : null}
           </div>
