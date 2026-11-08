@@ -1,4 +1,4 @@
-import { RefObject, useLayoutEffect, useRef } from 'react';
+import { RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 interface AnchorMessage {
   id?: string;
@@ -7,6 +7,13 @@ interface AnchorMessage {
 }
 
 const ANCHOR_OFFSET = 16;
+const JUMP_THRESHOLD = 160;
+
+/** True when the reader is far enough above the real end of the content to need a jump button. */
+export function isFarFromBottom(input: { scrollTop: number; clientHeight: number; scrollHeight: number; spacerHeight: number; threshold?: number }): boolean {
+  const contentEnd = input.scrollHeight - input.spacerHeight;
+  return contentEnd - input.scrollTop - input.clientHeight > (input.threshold ?? JUMP_THRESHOLD);
+}
 
 /**
  * Height of the blank spacer that lets the anchored (latest user) message sit at
@@ -42,6 +49,47 @@ export function useChatScrollAnchor(
 ) {
   const anchorRef = useRef<HTMLElement | null>(null);
   const seenRef = useRef<{ conversationId: string | null | undefined; lastUserKey: string | null } | null>(null);
+
+  const [showJump, setShowJump] = useState(false);
+
+  const measureJump = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    // Sticky offsets are measured from the padding edge, so cancel the container's bottom padding
+    // and the button can sit a fixed, small distance above the composer.
+    container.style.setProperty('--jump-pb', getComputedStyle(container).paddingBottom || '0px');
+    const far = isFarFromBottom({
+      scrollTop: container.scrollTop,
+      clientHeight: container.clientHeight,
+      scrollHeight: container.scrollHeight,
+      spacerHeight: spacerRef.current?.offsetHeight ?? 0
+    });
+    setShowJump((current) => (current === far ? current : far));
+  }, [containerRef, spacerRef]);
+
+  const scrollToBottom = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const contentEnd = container.scrollHeight - (spacerRef.current?.offsetHeight ?? 0);
+    container.scrollTo({
+      top: Math.max(0, contentEnd - container.clientHeight),
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+  }, [containerRef, spacerRef]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!enabled || !container) { setShowJump(false); return undefined; }
+    container.addEventListener('scroll', measureJump, { passive: true });
+    window.addEventListener('resize', measureJump);
+    return () => {
+      container.removeEventListener('scroll', measureJump);
+      window.removeEventListener('resize', measureJump);
+    };
+  }, [containerRef, enabled, measureJump, conversationId]);
+
+  // Streaming grows the content without a scroll event, so re-measure on every update.
+  useEffect(() => { if (enabled) measureJump(); }, [enabled, messages, measureJump]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -99,4 +147,6 @@ export function useChatScrollAnchor(
 
     return () => { if (frame) window.cancelAnimationFrame(frame); };
   }, [containerRef, spacerRef, conversationId, messages, enabled]);
+
+  return { showJump, scrollToBottom };
 }

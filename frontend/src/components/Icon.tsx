@@ -6,6 +6,7 @@ export type IconName =
   | 'chevron-down'
   | 'chevron-up'
   | 'arrow-up'
+  | 'arrow-down'
   | 'x-close'
   | 'chat-bubble'
   | 'chat-dots'
@@ -110,6 +111,13 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
 
     case 'chevron-up':
       return <svg {...commonProps}><path d="m18 15-6-6-6 6" /></svg>;
+
+    case 'arrow-down':
+      return (
+        <svg {...commonProps}>
+          <path d="m6 13 6 6 6-6M12 5v14" />
+        </svg>
+      );
 
     case 'arrow-up':
       return (

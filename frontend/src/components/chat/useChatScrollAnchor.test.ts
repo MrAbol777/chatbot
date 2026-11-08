@@ -12,3 +12,17 @@ describe('computeSpacerHeight', () => {
     expect(computeSpacerHeight({ anchorTop: 4, clientHeight: 600, scrollHeightWithoutSpacer: 300 })).toBe(300);
   });
 });
+
+import { isFarFromBottom } from './useChatScrollAnchor';
+
+describe('isFarFromBottom', () => {
+  it('is false at the end of the real content even with a spacer below', () => {
+    expect(isFarFromBottom({ scrollTop: 400, clientHeight: 600, scrollHeight: 1400, spacerHeight: 400 })).toBe(false);
+  });
+  it('is true when well above the end', () => {
+    expect(isFarFromBottom({ scrollTop: 0, clientHeight: 600, scrollHeight: 2000, spacerHeight: 0 })).toBe(true);
+  });
+  it('ignores small distances', () => {
+    expect(isFarFromBottom({ scrollTop: 1300, clientHeight: 600, scrollHeight: 2000, spacerHeight: 0 })).toBe(false);
+  });
+});

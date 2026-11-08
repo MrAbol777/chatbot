@@ -1697,7 +1697,7 @@ function ChatApp() {
     setConversationMenu(null);
   }, [currentView, sidebarOpen]);
 
-  useChatScrollAnchor(messagesContainerRef, messagesSpacerRef, activeConversationId, visibleMessages, currentView === 'chat');
+  const { showJump: showJumpToBottom, scrollToBottom } = useChatScrollAnchor(messagesContainerRef, messagesSpacerRef, activeConversationId, visibleMessages, currentView === 'chat');
 
   useEffect(() => {
     const SpeechRecognitionApi = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -4312,6 +4312,14 @@ function ChatApp() {
             </div>
           ) : null}
           <div ref={messagesSpacerRef} className="messages-scroll-spacer" aria-hidden="true" />
+          <div className="chat-jump-bottom-anchor" aria-live="off">
+            {showJumpToBottom ? (
+              <button type="button" className={`chat-jump-bottom ${isSending ? 'is-busy' : ''}`} onClick={scrollToBottom} aria-label={isSending ? 'رفتن به آخر گفتگو (دانوآ در حال نوشتن است)' : 'رفتن به آخر گفتگو'} title="رفتن به آخر گفتگو">
+                <span className="chat-jump-bottom__dots" aria-hidden="true"><i /><i /><i /></span>
+                <Icon className="chat-jump-bottom__arrow" name="arrow-down" size={18} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </main>
        ) : null}
 

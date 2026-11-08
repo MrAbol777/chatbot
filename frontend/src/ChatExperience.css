@@ -7850,3 +7850,63 @@ html[data-color-mode='dark'] .chat-shell.view-chat .chat-card.chat-card--empty .
   pointer-events: none;
   overflow-anchor: none;
 }
+
+/* "Jump to latest" button: zero-height sticky anchor so it never takes layout space. */
+.chat-shell.view-chat .messages-area > .chat-jump-bottom-anchor {
+  position: sticky;
+  inset-block-end: calc(8px - var(--jump-pb, 0px));
+  flex: none;
+  height: 0;
+  margin-block-start: calc(var(--chat-section-gap, 8px) * -1);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  z-index: 3;
+  pointer-events: none;
+  overflow-anchor: none;
+}
+.chat-jump-bottom {
+  pointer-events: auto;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--primary, #630ed4) 22%, var(--surface-border, #d9d9e3));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card-bg, #fff) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--primary, #630ed4);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary, #630ed4) 18%, transparent), 0 1px 3px rgba(25, 28, 30, .1);
+  cursor: pointer;
+  transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease;
+  animation: chat-jump-bottom-in .18s ease-out;
+}
+.chat-jump-bottom > * { grid-area: 1 / 1; transition: opacity .15s ease, transform .15s ease; }
+.chat-jump-bottom__dots { display: none; align-items: center; gap: 3px; }
+.chat-jump-bottom__dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: chat-jump-dot 1.2s ease-in-out infinite; }
+.chat-jump-bottom__dots i:nth-child(2) { animation-delay: .15s; }
+.chat-jump-bottom__dots i:nth-child(3) { animation-delay: .3s; }
+/* While Danoa is writing: three soft dots; on hover or focus they become the arrow. */
+.chat-jump-bottom.is-busy .chat-jump-bottom__dots { display: inline-flex; }
+.chat-jump-bottom.is-busy .chat-jump-bottom__arrow { opacity: 0; transform: translateY(-4px); }
+.chat-jump-bottom.is-busy:hover .chat-jump-bottom__dots,
+.chat-jump-bottom.is-busy:focus-visible .chat-jump-bottom__dots { opacity: 0; transform: translateY(4px); }
+.chat-jump-bottom.is-busy:hover .chat-jump-bottom__arrow,
+.chat-jump-bottom.is-busy:focus-visible .chat-jump-bottom__arrow { opacity: 1; transform: none; }
+.chat-jump-bottom:hover { transform: translateY(-1px); background: var(--card-bg, #fff); }
+.chat-jump-bottom:active { transform: scale(.94); }
+.chat-jump-bottom:focus-visible { outline: 2px solid var(--primary, #630ed4); outline-offset: 2px; }
+@keyframes chat-jump-dot { 0%, 60%, 100% { opacity: .35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+@keyframes chat-jump-bottom-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .chat-jump-bottom, .chat-jump-bottom > * { animation: none; transition: none; } .chat-jump-bottom__dots i { animation: none; opacity: .7; } }
+@media (pointer: coarse), (max-width: 640px) {
+  .chat-shell.view-chat .messages-area > .chat-jump-bottom-anchor { inset-block-end: calc(6px - var(--jump-pb, 0px)); }
+  /* Compact look, but the invisible ::before keeps a 44px touch target. */
+  .chat-jump-bottom { width: 32px; height: 32px; box-shadow: 0 3px 10px color-mix(in srgb, var(--primary, #630ed4) 16%, transparent), 0 1px 2px rgba(25, 28, 30, .1); }
+  .chat-jump-bottom::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
+  .chat-jump-bottom__arrow { width: 16px; height: 16px; }
+  .chat-jump-bottom__dots i { width: 3px; height: 3px; }
+}
