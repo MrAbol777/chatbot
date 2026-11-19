@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS app_conversations (
   updated_at DATETIME NOT NULL,
   UNIQUE KEY uq_app_conversations_user_conversation (user_id, conversation_id),
   INDEX idx_app_conversations_user_id (user_id),
+  INDEX idx_app_conversations_conversation_id (conversation_id),
   INDEX idx_app_conversations_updated_at (updated_at),
   INDEX idx_app_conversations_title_generation (title_generation_status, updated_at),
   CONSTRAINT fk_app_conversations_user
@@ -402,3 +403,63 @@ CREATE TABLE IF NOT EXISTS app_admin_audit_logs (
   INDEX idx_admin_audit_username (admin_username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Ownership registries (see migrations/061 and 062 and docs/image-sharing-api.md). No foreign key points at
+-- app_users on purpose: deleting an account must not delete, and so free, what it owned.
+CREATE TABLE IF NOT EXISTS uploaded_images (
+  image_id CHAR(36) NOT NULL PRIMARY KEY,
+  owner_user_id VARCHAR(191) NOT NULL,
+  storage_key VARCHAR(191) NOT NULL,
+  mime_type VARCHAR(64) NOT NULL,
+  size_bytes BIGINT UNSIGNED NOT NULL,
+  status ENUM('pending','active','quarantined','deleted','owner_deleted') NOT NULL DEFAULT 'active',
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  INDEX idx_uploaded_images_owner (owner_user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS image_access_grants (
+  grant_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  image_id CHAR(36) NOT NULL,
+  grantee_user_id VARCHAR(191) NOT NULL,
+  can_view TINYINT(1) NOT NULL DEFAULT 0,
+  can_use_in_chat TINYINT(1) NOT NULL DEFAULT 0,
+  granted_by_user_id VARCHAR(191) NOT NULL,
+  granted_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  revoked_at DATETIME NULL,
+  UNIQUE KEY uq_image_access_grants_image_grantee (image_id, grantee_user_id),
+  INDEX idx_image_access_grants_grantee (grantee_user_id, revoked_at),
+  INDEX idx_image_access_grants_owner (granted_by_user_id, granted_at),
+  CONSTRAINT fk_image_access_grants_image FOREIGN KEY (image_id) REFERENCES uploaded_images(image_id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS conversation_owners (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  conversation_id VARCHAR(191) NOT NULL,
+  ownership_scope ENUM('global','user') NOT NULL DEFAULT 'global',
+  scope_user_id VARCHAR(191) NOT NULL DEFAULT '',
+  owner_user_id VARCHAR(191) NULL,
+  status ENUM('active','quarantined','tombstone') NOT NULL DEFAULT 'active',
+  claim_source VARCHAR(32) NOT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  UNIQUE KEY uq_conversation_owners_scope (conversation_id, scope_user_id),
+  INDEX idx_conversation_owners_owner (owner_user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Phase 1.3.2 durable ownership assignment attempts; preserve through rollback.
+-- Prepared only; not executed. Durable attempts and outcomes. Keep this table
+-- through rollback; no FK cascade may erase its evidence with an account.
+CREATE TABLE IF NOT EXISTS ownership_manifest_runs (
+  run_id CHAR(64) CHARACTER SET ascii NOT NULL PRIMARY KEY,
+  manifest_sha256 CHAR(64) CHARACTER SET ascii NOT NULL,
+  plan_sha256 CHAR(64) CHARACTER SET ascii NOT NULL,
+  approved_by VARCHAR(191) NOT NULL,
+  approval_json LONGTEXT NOT NULL,
+  entries_json LONGTEXT NOT NULL,
+  status ENUM('pending','committed','failed') NOT NULL DEFAULT 'pending',
+  outcome_json LONGTEXT NULL,
+  error_code VARCHAR(100) NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -15,7 +15,7 @@ function createConversationMemoryController({
 
   const resetMemory = async (req, res) => {
     try {
-      const metadata = await conversationMemoryService.reset(req.params.conversationId);
+      const metadata = await conversationMemoryService.reset(req.params.conversationId, null, { systemAccess: true });
       return res.json({ success: true, metadata });
     } catch (error) {
       const status = error?.code === 'INVALID_CONVERSATION_ID' ? 400 : 500;
@@ -26,11 +26,13 @@ function createConversationMemoryController({
   const rebuildMemory = async (req, res) => {
     try {
       const conversationId = String(req.params.conversationId || '').trim();
+      const userId = await conversationsRepository.getConversationOwnerId(conversationId);
+      if (!userId) return res.status(404).json({ error: 'CONVERSATION_NOT_FOUND' });
       let messages = [];
       if (chatMessagesRepository && typeof chatMessagesRepository.listConversationMessages === 'function') {
-        messages = await chatMessagesRepository.listConversationMessages({ conversationId, limit: 200 });
-      } else if (conversationsRepository && typeof conversationsRepository.getAnyConversationMessages === 'function') {
-        messages = await conversationsRepository.getAnyConversationMessages(conversationId);
+        messages = await chatMessagesRepository.listConversationMessages({ conversationId, userId, limit: 200 });
+      } else if (typeof conversationsRepository.getConversationMessages === 'function') {
+        messages = await conversationsRepository.getConversationMessages(userId, conversationId);
       }
       const metadata = await conversationMemoryService.rebuildFromMessages({ conversationId, messages });
       return res.json({ success: true, metadata, messageCount: messages.length });

@@ -5,6 +5,7 @@ const { createAuthMiddleware } = require('../image-generation/auth.middleware');
 const { createFollowupSuggestionsService } = require('./followup-suggestions.service');
 const { createImageStudioDraftBudgetService } = require('./image-studio-draft-budget.service');
 const { createImageStudioDraftBudgetRepository } = require('./image-studio-draft-budget.repository');
+const { assertStoredTurnAccess } = require('../conversations/conversation-access');
 
 function createAiRouter(deps) {
   const router = express.Router();
@@ -45,6 +46,7 @@ function createAiRouter(deps) {
   const followupService = createFollowupSuggestionsService({
     aiService,
     chatTurnsRepository: deps.chatTurnsRepository,
+    conversationsRepository: deps.conversationsRepository,
     usersRepository: deps.usersRepository
   });
   const bodyText = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -57,9 +59,7 @@ function createAiRouter(deps) {
     }
     try {
       const turn = await deps.chatTurnsRepository.getTurn(turnId);
-      if (!turn || String(turn.user_id) !== req.user.id) {
-        return res.status(404).json({ success: false, error: 'TURN_NOT_FOUND' });
-      }
+      await assertStoredTurnAccess({ turn, userId: req.user.id, conversationsRepository: deps.conversationsRepository });
       const saved = await deps.chatFeedbackRepository.setFeedback({
         userId: req.user.id,
         turnId,
@@ -68,6 +68,7 @@ function createAiRouter(deps) {
       });
       return res.json({ success: true, ...saved });
     } catch (error) {
+      if (error?.code === 'TURN_NOT_FOUND') return res.status(404).json({ success: false, error: 'TURN_NOT_FOUND' });
       return res.status(500).json({ success: false, error: 'FEEDBACK_FAILED' });
     }
   });

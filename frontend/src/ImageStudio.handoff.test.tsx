@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ImageStudio from './ImageStudio';
+import { setActiveStorageUser } from './accountScope';
 import { stageImageStudioDraft } from './services/imageStudioHandoff';
 import type { ImageStudioHandoff } from './types';
 
@@ -23,6 +24,7 @@ const draft: ImageStudioHandoff = {
 
 beforeEach(() => {
   sessionStorage.clear();
+  setActiveStorageUser('studio-test-user');
   vi.clearAllMocks();
   api.list.mockResolvedValue({ items: [], nextCursor: null });
 });

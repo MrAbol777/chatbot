@@ -215,6 +215,7 @@ function createConversationMemoryWriterService({
       }
 
       const document = previousDocument || await conversationMemoryService.readForConversation(conversationId, owner, { createIfMissing: true });
+      if (conversationMemoryService.authorizeForConversation) await conversationMemoryService.authorizeForConversation(conversationId, owner);
       const apiKeyInfo = resolveApiKey(settings);
       const models = [settings.model];
       if (settings.allowModelFallback && settings.fallbackModel && settings.fallbackModel !== settings.model) {
@@ -225,6 +226,7 @@ function createConversationMemoryWriterService({
       for (const model of models) {
         attemptedModel = model;
         try {
+          if (conversationMemoryService.authorizeForConversation) await conversationMemoryService.authorizeForConversation(conversationId, owner);
           const content = await callWriterModel({
             previousDocument: document.content || document,
             userMessage,
@@ -236,6 +238,7 @@ function createConversationMemoryWriterService({
             apiKeyInfo
           });
           const saved = await conversationMemoryService.saveUpdatedDocument({
+            owner,
             conversationId,
             content,
             model,
@@ -328,6 +331,7 @@ function createConversationMemoryWriterService({
       for (const model of models) {
         attemptedModel = model;
         try {
+          if (conversationMemoryService.authorizeForConversation) await conversationMemoryService.authorizeForConversation(conversationId, owner);
           const content = await callWriterModel({
             previousDocument: document.content || document,
             turns: pending,
@@ -339,6 +343,7 @@ function createConversationMemoryWriterService({
             apiKeyInfo
           });
           const saved = await conversationMemoryService.saveUpdatedDocument({
+            owner,
             conversationId,
             content,
             model,

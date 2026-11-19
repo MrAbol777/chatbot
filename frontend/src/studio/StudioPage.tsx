@@ -6,9 +6,9 @@ import type { StudioTool } from './studio.types';
 import './StudioPage.css';
 
 const tools: readonly StudioTool[] = [
-  { id: 'image', title: 'تصویر بساز', description: 'ایده‌ات رو بنویس و تصویرش رو ببین.' },
+  { id: 'image', title: 'تصویر بساز', description: 'ایده‌ات رو بنویس، تصویرش رو ببین.' },
   { id: 'video', title: 'ویدیو بساز', description: 'از متن یا عکس، یه کلیپ کوتاه بساز.' },
-  { id: 'story', title: 'داستان بنویس', description: 'قهرمانت رو انتخاب کن و قصه بساز.' }
+  { id: 'story', title: 'داستان بنویس', description: 'برای قهرمانت یه قصه بساز.' }
 ];
 
 type Props = {

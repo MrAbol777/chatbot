@@ -19,7 +19,7 @@ const buildService = ({ turn, aiReply, calls = [] }) => createFollowupSuggestion
 });
 
 const completedTurn = (overrides = {}) => ({
-  user_id: 'u1', status: 'completed', intent: 'chat', user_message: 'چرا آسمان آبیه؟', reply: LONG_REPLY, ...overrides
+  user_id: 'u1', conversation_id: 'default', status: 'completed', intent: 'chat', user_message: 'چرا آسمان آبیه؟', reply: LONG_REPLY, ...overrides
 });
 
 test('parseSuggestions dedupes, trims, drops non-strings and over-long items, caps at three', () => {

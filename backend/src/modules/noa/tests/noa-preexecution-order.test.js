@@ -185,7 +185,7 @@ test('chat rejects insufficient Noa before calling optimizer or intent router', 
       capture: async () => undefined,
       release: async () => undefined
     },
-    jwt: { verify: () => ({ sub: 'user-1' }) },
+    jwt: { verify: () => ({ sub: 'user-1', type: 'user' }) },
     jwtSecret: 'test-secret'
   });
   const req = {
@@ -215,7 +215,7 @@ test('a paid chat awaiting review cannot start a new charge or provider attempt'
     usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
     chatTurnsRepository: repository, conversationsRepository: {},
     noaBillingService: { reserve: async () => calls.push('reserve'), capture: async () => {}, release: async () => {} },
-    jwt: { verify: () => ({ sub: 'user-1' }) }, jwtSecret: 'test-secret'
+    jwt: { verify: () => ({ sub: 'user-1', type: 'user' }) }, jwtSecret: 'test-secret'
   });
   const response = createJsonResponse();
   await controller.postChat({ headers: { authorization: 'Bearer valid' }, body: {
@@ -235,7 +235,7 @@ test('a lost execution claim cannot reserve chat funds', async () => {
     usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
     chatTurnsRepository: repository, conversationsRepository: {},
     noaBillingService: { reserve: async () => calls.push('reserve'), capture: async () => {}, release: async () => {} },
-    jwt: { verify: () => ({ sub: 'user-1' }) }, jwtSecret: 'test-secret'
+    jwt: { verify: () => ({ sub: 'user-1', type: 'user' }) }, jwtSecret: 'test-secret'
   });
   const response = createJsonResponse();
   await controller.postChat({ headers: { authorization: 'Bearer valid' }, body: {
@@ -323,7 +323,7 @@ test('chat image requests prepare a studio draft without executing or charging a
       capture: async () => undefined,
       release: async () => undefined
     },
-    jwt: { verify: () => ({ sub: 'user-1' }) },
+    jwt: { verify: () => ({ sub: 'user-1', type: 'user' }) },
     jwtSecret: 'test-secret'
   });
   const req = {

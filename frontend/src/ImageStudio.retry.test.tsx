@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ImageStudio from './ImageStudio';
+import { imageStudioKeyFor, setActiveStorageUser } from './accountScope';
 import { stageImageStudioDraft } from './services/imageStudioHandoff';
 import { readPendingImageStudioOperations } from './services/imageStudioOperation';
 
@@ -16,6 +17,7 @@ vi.mock('./ImageGenerationProgressModal', () => ({ default: () => null }));
 
 beforeEach(() => {
   sessionStorage.clear();
+  setActiveStorageUser('studio-test-user');
   vi.clearAllMocks();
   api.start.mockReset();
   api.fromImages.mockReset();
@@ -51,7 +53,7 @@ describe('image submission recovery', () => {
   });
 
   it('cannot submit a restored edit as generation before its source finishes loading', async () => {
-    sessionStorage.setItem('danoa:image-studio-state', JSON.stringify({ tab: 'create', prompt: 'پس‌زمینه تصویر را روشن‌تر کن', ratio: '1:1', editSourceId: 'original-image' }));
+    sessionStorage.setItem(imageStudioKeyFor('studio-test-user'), JSON.stringify({ tab: 'create', prompt: 'پس‌زمینه تصویر را روشن‌تر کن', ratio: '1:1', editSourceId: 'original-image' }));
     let resolve!: (value: unknown) => void;
     api.list.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
     const { container } = render(<ImageStudio onBack={vi.fn()} />);
@@ -68,7 +70,7 @@ describe('image submission recovery', () => {
   });
 
   it('blocks a missing restored edit source until the user explicitly starts a fresh request', async () => {
-    sessionStorage.setItem('danoa:image-studio-state', JSON.stringify({ tab: 'create', prompt: 'پس‌زمینه تصویر را روشن‌تر کن', ratio: '1:1', editSourceId: 'missing-image' }));
+    sessionStorage.setItem(imageStudioKeyFor('studio-test-user'), JSON.stringify({ tab: 'create', prompt: 'پس‌زمینه تصویر را روشن‌تر کن', ratio: '1:1', editSourceId: 'missing-image' }));
     const { container } = render(<ImageStudio onBack={vi.fn()} />);
     await screen.findByText('تصویر مبدا ویرایش در دسترس نیست');
     fireEvent.submit(container.querySelector('form')!);
@@ -81,7 +83,7 @@ describe('image submission recovery', () => {
   });
 
   it('requires the reference again when explicitly retrying a failed edit instead of changing to generation', async () => {
-    sessionStorage.setItem('danoa:image-studio-state', JSON.stringify({ tab: 'gallery', prompt: '', ratio: '1:1', editSourceId: null }));
+    sessionStorage.setItem(imageStudioKeyFor('studio-test-user'), JSON.stringify({ tab: 'gallery', prompt: '', ratio: '1:1', editSourceId: null }));
     api.list.mockResolvedValue({ items: [{ id: 'failed-edit', taskId: 'failed-edit', status: 'ERROR', operation: 'edit', originalPrompt: 'پس‌زمینه تصویر را روشن‌تر کن', refinedPrompt: 'پس‌زمینه تصویر را روشن‌تر کن', aspectRatio: '1:1', createdAt: '2026-10-28', updatedAt: '2026-10-28' }], nextCursor: null });
     const { container } = render(<ImageStudio onBack={vi.fn()} />);
     const retry = await screen.findByRole('button', { name: /آماده‌سازی درخواست تازه/ });

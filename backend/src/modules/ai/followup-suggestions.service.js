@@ -1,3 +1,4 @@
+const { assertStoredTurnAccess } = require('../conversations/conversation-access');
 const MAX_SUGGESTIONS = 3;
 const MAX_SUGGESTION_LENGTH = 42;
 const MIN_REPLY_LENGTH = 40;
@@ -60,7 +61,7 @@ const parseSuggestions = (raw) => {
   return result;
 };
 
-function createFollowupSuggestionsService({ aiService, chatTurnsRepository, usersRepository, logger = console }) {
+function createFollowupSuggestionsService({ aiService, chatTurnsRepository, usersRepository, conversationsRepository, logger = console }) {
   const cache = new Map();
   const userHits = new Map();
 
@@ -89,7 +90,7 @@ function createFollowupSuggestionsService({ aiService, chatTurnsRepository, user
     if (!owner || !id) throw Object.assign(new Error('INVALID_TURN_ID'), { code: 'INVALID_TURN_ID' });
 
     const turn = await chatTurnsRepository.getTurn(id);
-    if (!turn || String(turn.user_id) !== owner) throw Object.assign(new Error('TURN_NOT_FOUND'), { code: 'TURN_NOT_FOUND' });
+    await assertStoredTurnAccess({ turn, userId: owner, conversationsRepository });
     if (turn.status !== 'completed' || turn.intent !== 'chat') return [];
     const reply = String(turn.reply || '').trim();
     if (reply.length < MIN_REPLY_LENGTH) return [];
@@ -103,6 +104,7 @@ function createFollowupSuggestionsService({ aiService, chatTurnsRepository, user
     const age = Number(user?.age) > 0 ? Number(user.age) : 10;
 
     try {
+      await assertStoredTurnAccess({ turn, userId: owner, conversationsRepository });
       const result = await aiService.callOpenAI(
         [
           { role: 'system', content: FOLLOWUP_SYSTEM_PROMPT },
@@ -114,6 +116,7 @@ function createFollowupSuggestionsService({ aiService, chatTurnsRepository, user
         { requestId, timeoutMs: 15000, maxOutputTokens: 1024, responseFormat: 'json_object' }
       );
       const suggestions = parseSuggestions(result?.reply);
+      await assertStoredTurnAccess({ turn, userId: owner, conversationsRepository });
       if (suggestions.length === 0) {
         // Empty is legitimate for sensitive topics, but also the symptom of a malformed model reply.
         logger.info?.('[followups] no suggestions', { requestId, rawReply: String(result?.reply || '').slice(0, 300) });
@@ -121,6 +124,7 @@ function createFollowupSuggestionsService({ aiService, chatTurnsRepository, user
       remember(cacheKey, suggestions);
       return suggestions;
     } catch (error) {
+      if (error?.code === 'TURN_NOT_FOUND') throw error;
       logger.warn?.('[followups] generation failed', { requestId, message: error instanceof Error ? error.message : String(error) });
       return [];
     }

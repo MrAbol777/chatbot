@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { createRequirePrincipal } = require('../auth/principal');
+const { userIdFromSessionPayload } = require('../auth/token-claims');
 
 function createAuthMiddleware({ jwtSecret, db, principalResolver }) {
   if (principalResolver) {
@@ -22,7 +23,7 @@ function createAuthMiddleware({ jwtSecret, db, principalResolver }) {
     const token = authHeader.split(' ')[1];
     try {
       const decoded = jwt.verify(token, jwtSecret);
-      const userId = typeof decoded?.sub === 'string' || typeof decoded?.sub === 'number' ? String(decoded.sub).trim() : '';
+      const userId = userIdFromSessionPayload(decoded);
       if (!userId) {
         return res.status(401).json({
           success: false,

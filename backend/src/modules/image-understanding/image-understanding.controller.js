@@ -75,7 +75,7 @@ function createImageUnderstandingController({
     }))
     .digest('hex');
 
-  const collectRequestImages = async (req, res) => {
+  const collectRequestImages = async (req, res, userId) => {
     const images = [];
     for (const file of Array.isArray(req.files) ? req.files : []) {
       images.push({
@@ -117,7 +117,8 @@ function createImageUnderstandingController({
         req,
         res,
         imageIds: req.body?.imageIds,
-        history: req.body?.history
+        history: req.body?.history,
+        userId
       });
       images.push(...resolved);
     }
@@ -133,7 +134,7 @@ function createImageUnderstandingController({
       const prompt = typeof req.body?.prompt === 'string'
         ? req.body.prompt
         : typeof req.body?.message === 'string' ? req.body.message : '';
-      const images = await collectRequestImages(req, res);
+      const images = await collectRequestImages(req, res, userId);
       const operationId = operationIdFor(req, res);
       reservation = await requireNoaBillingService().reserve({
         userId,

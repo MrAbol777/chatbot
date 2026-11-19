@@ -767,9 +767,11 @@ function createImageUnderstandingService({
     }
   };
 
-  const resolveUploadedImages = async (imageIds) => {
+  // The images are sent to an AI provider, so the user needs the use_in_chat permission on every
+  // one of them; one that is not allowed fails the whole request (IMAGE_NOT_FOUND).
+  const resolveUploadedImages = async (imageIds, userId) => {
     if (!uploadedImagesRepository || typeof uploadedImagesRepository.getByIds !== 'function') return [];
-    const uploaded = await uploadedImagesRepository.getByIds(imageIds);
+    const uploaded = await uploadedImagesRepository.getByIds(imageIds, { userId, action: 'use_in_chat' });
     return uploaded.map((image) => ({
       id: image.imageId,
       source: 'upload',
@@ -793,7 +795,7 @@ function createImageUnderstandingService({
     };
   };
 
-  const resolveImageFromHistoryItem = async (req, res, image) => {
+  const resolveImageFromHistoryItem = async (req, res, image, userId) => {
     const url = typeof image?.url === 'string' ? image.url : typeof image === 'string' ? image : '';
     if (!url || /^blob:/i.test(url)) return null;
     const dataUrl = parseDataImageUrl(url);
@@ -810,7 +812,7 @@ function createImageUnderstandingService({
     if (generatedTaskId) return resolveGeneratedImage(req, res, generatedTaskId);
     const uploadId = parseUploadedImageId(url);
     if (uploadId) {
-      const uploaded = await resolveUploadedImages([uploadId]);
+      const uploaded = await resolveUploadedImages([uploadId], userId);
       return uploaded[0] || null;
     }
     if (/^https?:\/\//i.test(url)) {
@@ -828,15 +830,15 @@ function createImageUnderstandingService({
     return null;
   };
 
-  const resolveImagesForChat = async ({ req, res, imageIds = [], history = [] }) => {
+  const resolveImagesForChat = async ({ req, res, imageIds = [], history = [], userId = null }) => {
     const images = [];
-    const explicit = Array.isArray(imageIds) && imageIds.length > 0 ? await resolveUploadedImages(imageIds) : [];
+    const explicit = Array.isArray(imageIds) && imageIds.length > 0 ? await resolveUploadedImages(imageIds, userId) : [];
     images.push(...explicit);
 
     if (images.length === 0 && Array.isArray(history)) {
       const recentWithImages = [...history].reverse().find((item) => Array.isArray(item?.images) && item.images.length > 0);
       for (const image of Array.isArray(recentWithImages?.images) ? recentWithImages.images : []) {
-        const resolved = await resolveImageFromHistoryItem(req, res, image);
+        const resolved = await resolveImageFromHistoryItem(req, res, image, userId);
         if (resolved) images.push(resolved);
         if (images.length >= 5) break;
       }
@@ -845,14 +847,14 @@ function createImageUnderstandingService({
     return images;
   };
 
-  const streamAnalyzeChatImages = async ({ req, res, message, imageIds, history, requestId, signal, onDelta }) => {
+  const streamAnalyzeChatImages = async ({ req, res, message, imageIds, history, requestId, signal, onDelta, userId = null }) => {
     const startedAt = Date.now();
     const settings = await settingsResolver.getRuntimeSettings();
     settingsResolver.validateVisionSettings(settings);
     if (!settings.enabled) throw Object.assign(new Error('VISION_DISABLED'), { code: 'VISION_DISABLED' });
     const key = getApiKey(settings);
     if (!key.apiKey) throw Object.assign(new Error('METIS_VISION_API_KEY is missing'), { code: 'API_KEY_MISSING' });
-    const images = (await resolveImagesForChat({ req, res, imageIds, history })).map(sanitizeImageInput);
+    const images = (await resolveImagesForChat({ req, res, imageIds, history, userId })).map(sanitizeImageInput);
     if (images.length === 0) throw Object.assign(new Error('IMAGE_NOT_FOUND'), { code: 'IMAGE_NOT_FOUND' });
     const tooLarge = images.find((image) => image.size > settings.maxImageMb * 1024 * 1024);
     if (tooLarge) throw Object.assign(new Error('IMAGE_TOO_LARGE'), { code: 'IMAGE_TOO_LARGE' });
@@ -898,8 +900,8 @@ function createImageUnderstandingService({
     };
   };
 
-  const analyzeChatImages = async ({ req, res, message, imageIds, history, requestId }) => {
-    const images = await resolveImagesForChat({ req, res, imageIds, history });
+  const analyzeChatImages = async ({ req, res, message, imageIds, history, requestId, userId = null }) => {
+    const images = await resolveImagesForChat({ req, res, imageIds, history, userId });
     return analyzeImages({
       userPrompt: buildChatVisionExtractionPrompt(message),
       images,

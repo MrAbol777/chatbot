@@ -107,3 +107,10 @@
 
 /* The messages area takes programmatic focus after the jump button (keyboard users); no ring needed. */
 .chat-shell.view-chat .messages-area:focus { outline: none; }
+
+/* The empty (welcome) state lays the messages area out as a block, not a flex column, so there is
+   no gap to cancel: negative margins there would pull the composer over the greeting. */
+.chat-shell.view-chat .chat-card--empty .messages-area > .messages-scroll-spacer,
+.chat-shell.view-chat .chat-card--empty .messages-area > .chat-jump-bottom-anchor {
+  margin-block-start: 0;
+}

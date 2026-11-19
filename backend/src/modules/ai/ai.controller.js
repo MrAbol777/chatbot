@@ -12,6 +12,33 @@ const { LEVEL_LABELS, WEB_SEARCH_LEVELS, normalizeWebSearchRequest } = require('
 const { createImageStudioHandoffService } = require('./image-studio-handoff.service');
 const { estimateChatTurnTokens } = require('./chat-token-estimate');
 const { runWithUsageMeter } = require('./usage-meter');
+const { assertConversationAccess, assertStoredTurnAccess } = require('../conversations/conversation-access');
+const { userIdFromSessionPayload } = require('../auth/token-claims');
+
+// The uploaded images an image-understanding turn would take from the request's history when no image is
+// attached: the same selection the vision service makes (the latest history item that has images, at most
+// five), so the user's permission can be checked BEFORE a turn is begun and Noa is reserved.
+const HISTORY_IMAGE_LIMIT = 5;
+const uploadedImageIdFromReference = (value) => {
+  const raw = String(value || '').trim();
+  try {
+    const match = new URL(raw, 'https://local.invalid').pathname.match(/^\/api\/uploads\/images\/([^/?#]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  } catch (_error) {
+    return '';
+  }
+};
+const uploadedImageIdsFromHistory = (history) => {
+  if (!Array.isArray(history)) return [];
+  const recent = [...history].reverse().find((item) => Array.isArray(item?.images) && item.images.length > 0);
+  const ids = [];
+  for (const image of Array.isArray(recent?.images) ? recent.images : []) {
+    const id = uploadedImageIdFromReference(typeof image?.url === 'string' ? image.url : typeof image === 'string' ? image : '');
+    if (id) ids.push(id);
+    if (ids.length >= HISTORY_IMAGE_LIMIT) break;
+  }
+  return [...new Set(ids)];
+};
 
 // A token-billed turn waits this long for the concurrent title generation so
 // its tokens are part of the turn's charge; a slower title is not charged.
@@ -156,21 +183,22 @@ const parseUploadedImageId = (value) => {
   }
 };
 
-const getUploadedImageInputs = async (imageIds, uploadedImagesRepository) => {
+const getUploadedImageInputs = async (imageIds, uploadedImagesRepository, userId) => {
   if (!uploadedImagesRepository || typeof uploadedImagesRepository.getByIds !== 'function') return [];
   const uniqueIds = [...new Set((Array.isArray(imageIds) ? imageIds : [])
     .map((item) => (typeof item === 'string' ? item.trim() : ''))
     .filter(Boolean))].slice(0, MAX_IMAGE_EDIT_INPUTS);
   if (uniqueIds.length === 0) return [];
-  const images = await uploadedImagesRepository.getByIds(uniqueIds);
+  // Sent to an AI provider: use_in_chat on every image, or the whole request fails.
+  const images = await uploadedImagesRepository.getByIds(uniqueIds, { userId, action: 'use_in_chat' });
   return (Array.isArray(images) ? images : []).map(toDataImageUrl).filter(Boolean);
 };
 
-const getImageInputUrls = async (req, res, imageIds, history, imageGenerationController, uploadedImagesRepository) => {
+const getImageInputUrls = async (req, res, imageIds, history, imageGenerationController, uploadedImagesRepository, userId) => {
   const urls = [];
   let hasPrivateImage = false;
 
-  urls.push(...(await getUploadedImageInputs(imageIds, uploadedImagesRepository)));
+  urls.push(...(await getUploadedImageInputs(imageIds, uploadedImagesRepository, userId)));
 
   const recentWithImages = urls.length === 0 && Array.isArray(history)
     ? [...history].reverse().find((item) => Array.isArray(item?.images) && item.images.length > 0)
@@ -187,7 +215,7 @@ const getImageInputUrls = async (req, res, imageIds, history, imageGenerationCon
       }
       const uploadedImageId = parseUploadedImageId(url);
       if (uploadedImageId) {
-        const uploadedInputs = await getUploadedImageInputs([uploadedImageId], uploadedImagesRepository);
+        const uploadedInputs = await getUploadedImageInputs([uploadedImageId], uploadedImagesRepository, userId);
         if (uploadedInputs.length > 0) {
           urls.push(...uploadedInputs);
         } else {
@@ -287,6 +315,8 @@ function createAiController({
       const resolution = await principalResolver.resolve(req);
       return {
         userId: resolution.principal?.userId || '',
+        // The server's own record of the user (read from the database by the resolver).
+        profile: resolution.principal?.profile || null,
         tokenProvided: resolution.supplied.bearer || resolution.supplied.session,
         invalid: Boolean(resolution.error),
         error: resolution.error
@@ -299,7 +329,7 @@ function createAiController({
 
     try {
       const payload = jwt.verify(token, jwtSecret);
-      const userId = typeof payload?.sub === 'string' || typeof payload?.sub === 'number' ? String(payload.sub).trim() : '';
+      const userId = userIdFromSessionPayload(payload);
       if (!userId) {
         return { userId: '', tokenProvided: true, invalid: true };
       }
@@ -309,9 +339,15 @@ function createAiController({
         if (!user) {
           return { userId: '', tokenProvided: true, invalid: true };
         }
+        return {
+          userId,
+          profile: { id: userId, name: user.name, age: Number(user.age || 0), ...(user.phone ? { phone: user.phone } : {}) },
+          tokenProvided: true,
+          invalid: false
+        };
       }
 
-      return { userId, tokenProvided: true, invalid: false };
+      return { userId, profile: null, tokenProvided: true, invalid: false };
     } catch (_error) {
       return { userId: '', tokenProvided: true, invalid: true };
     }
@@ -398,9 +434,9 @@ function createAiController({
 
   // Resolves what a requested search runs with, or throws a client-facing error.
   // Runs before anything is reserved, so a refusal costs nothing.
-  const resolveWebSearchPlan = async ({ level }) => {
+  const resolveWebSearchPlan = async ({ level, settingsSource }) => {
     const profile = typeof aiService?.getWebSearchProfile === 'function'
-      ? await aiService.getWebSearchProfile(level).catch(() => null)
+      ? await aiService.getWebSearchProfile(level, settingsSource).catch(() => null)
       : null;
     if (!profile) throw searchUnavailable();
     // Without a live dollar rate and a priced model the turn cannot be charged
@@ -445,6 +481,11 @@ function createAiController({
   const postChat = (req, res) => runWithUsageMeter((usageMeter) => handlePostChat(req, res, usageMeter));
 
   const handlePostChat = async (req, res, usageMeter = null) => {
+    // One snapshot of the settings for this request: every read below sees the
+    // same values and the database is asked once. The next request reads afresh.
+    const settingsSource = typeof aiService?.createSettingsSnapshot === 'function'
+      ? aiService.createSettingsSnapshot()
+      : undefined;
     let releaseTurnLock = null;
     let titleGenerationTask = null;
     // Calls before the reservation (for example an image studio draft) are not
@@ -531,7 +572,9 @@ function createAiController({
       : work(null);
 
     try {
-      const { message, profile, history, conversationId, imageIds, clientMessageId, turnId, attemptId } = req.body || {};
+      // The body's `profile` (phone, id, age, ...) is deliberately not read: who the user
+      // is comes from the authenticated principal alone.
+      const { message, history, conversationId, imageIds, clientMessageId, turnId, attemptId } = req.body || {};
       const wantsStream = wantsStreamingResponse(req);
       let requestedWebSearch;
       try {
@@ -552,12 +595,36 @@ function createAiController({
 
       const authenticatedUserId = authContext.userId;
       req.user = { id: authenticatedUserId };
-      let effectiveProfile = profile;
+      // The server's record of the authenticated user, never the request body.
+      const effectiveProfile = { ...(authContext.profile || {}), id: authenticatedUserId };
 
-      effectiveProfile = {
-        ...(profile && typeof profile === 'object' ? profile : {}),
-        id: authenticatedUserId
-      };
+      // A conversation that belongs to someone else is not found, whatever the user is
+      // and before anything is locked, read or written.
+      try {
+        await assertConversationAccess({ conversationsRepository, userId: authenticatedUserId, conversationId });
+      } catch (accessError) {
+        if (accessError?.code === 'CONVERSATION_NOT_FOUND') {
+          return res.status(404).json({ error: 'CONVERSATION_NOT_FOUND', message: 'گفتگو پیدا نشد.' });
+        }
+        throw accessError;
+      }
+
+      // Images the user may not send to an AI provider stop the request here, before a turn is
+      // begun and before any Noa is reserved. Everything else about an image id (format, count)
+      // keeps its existing handling in the service.
+      const requestedImageIds = (Array.isArray(imageIds) ? imageIds : [])
+        .map((item) => (typeof item === 'string' ? item.trim() : ''))
+        .filter((item) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item));
+      if (requestedImageIds.length > 0 && uploadedImagesRepository && typeof uploadedImagesRepository.assertAccess === 'function') {
+        try {
+          await uploadedImagesRepository.assertAccess(requestedImageIds, authenticatedUserId, 'use_in_chat');
+        } catch (imageError) {
+          if (imageError?.code === 'IMAGE_NOT_FOUND') {
+            return res.status(404).json({ error: 'IMAGE_NOT_FOUND', message: 'تصویر پیدا نشد.' });
+          }
+          throw imageError;
+        }
+      }
 
       if (
         conversationId &&
@@ -628,6 +695,28 @@ function createAiController({
         });
         if (!result.continueChat) return res.json(result);
       }
+      // An image-understanding turn with no attached image looks at the images of the latest history item.
+      // Their permission is checked here too, before a turn is begun and before any Noa is reserved, so a
+      // reference the user may no longer use (a revoked share, someone else's image) stops the request
+      // without a reservation. The vision service checks again before any byte reaches a provider.
+      if (
+        !shouldRedirectToImageStudio &&
+        preliminaryIntent === 'image_understanding' &&
+        requestedImageIds.length === 0 &&
+        uploadedImagesRepository && typeof uploadedImagesRepository.assertAccess === 'function'
+      ) {
+        const historyImageIds = uploadedImageIdsFromHistory(history);
+        if (historyImageIds.length > 0) {
+          try {
+            await uploadedImagesRepository.assertAccess(historyImageIds, authenticatedUserId, 'use_in_chat');
+          } catch (imageError) {
+            if (imageError?.code === 'IMAGE_NOT_FOUND') {
+              return res.status(404).json({ error: 'IMAGE_NOT_FOUND', message: 'تصویر پیدا نشد.' });
+            }
+            throw imageError;
+          }
+        }
+      }
       if (!shouldRedirectToImageStudio) {
         if (!chatTurnsRepository) {
           return res.status(500).json({
@@ -662,6 +751,14 @@ function createAiController({
         const existingTurn = await chatTurnsRepository.getTurn(operationTurnId);
         if (existingTurn && String(existingTurn.user_id) !== authenticatedUserId) {
           return res.status(409).json({ error: 'TURN_ID_CONFLICT' });
+        }
+        if (existingTurn) {
+          try {
+            await assertStoredTurnAccess({ turn: existingTurn, userId: authenticatedUserId, conversationsRepository, conversationId });
+          } catch (error) {
+            if (error?.code === 'TURN_NOT_FOUND') return res.status(404).json({ error: 'TURN_NOT_FOUND' });
+            throw error;
+          }
         }
         if (existingTurn?.status === 'completed') {
           const replayReply = String(existingTurn.reply || '');
@@ -738,7 +835,7 @@ function createAiController({
           }
           if (preliminaryIntent === 'chat' && !routeContext.hasCurrentImageAttachment) {
             try {
-              searchPlan = await resolveWebSearchPlan(requestedWebSearch);
+              searchPlan = await resolveWebSearchPlan({ ...requestedWebSearch, settingsSource });
             } catch (searchError) {
               if (searchError?.code === 'WEB_SEARCH_UNAVAILABLE') {
                 return res.status(409).json({
@@ -759,6 +856,9 @@ function createAiController({
           userMessage: normalizedUserMessage,
           intent: preliminaryIntent
         });
+        // Another request may have won the unique turn_id between getTurn and beginTurn.
+        // Recheck the actual stored row before claiming an execution lease or reserving Noa.
+        if (!created) await assertStoredTurnAccess({ turn: preparedTurn, userId: authenticatedUserId, conversationsRepository, conversationId });
         if (!created) {
           const claimed = typeof chatTurnsRepository.claimTurnForExecution === 'function'
             ? await chatTurnsRepository.claimTurnForExecution(operationTurnId)
@@ -800,10 +900,10 @@ function createAiController({
         let reservation;
         try {
           const billingProfile = typeof aiService?.getChatBillingProfile === 'function'
-            ? await aiService.getChatBillingProfile({ webSearch: searchPlan?.profile || null }).catch(() => null)
+            ? await aiService.getChatBillingProfile({ webSearch: searchPlan?.profile || null, settingsSource }).catch(() => null)
             : null;
           const contextPlan = typeof aiService?.getContextPlan === 'function'
-            ? await aiService.getContextPlan(authenticatedUserId).catch(() => null)
+            ? await aiService.getContextPlan(authenticatedUserId, settingsSource).catch(() => null)
             : null;
           reservation = await reserveChatNoa({
             userId: authenticatedUserId,
@@ -879,9 +979,19 @@ function createAiController({
         status: 'skipped',
         fallbackUsed: false
       };
+      // Experimental switch for the CHAT optimizer only (input_optimizer.chat_mode).
+      // Default and any failure: the optimizer runs, exactly as before. The
+      // image and video studios call the optimizer themselves and are not
+      // affected by this.
+      let optimizerEnabledForChat = true;
+      if (typeof aiService?.getPromptFlags === 'function') {
+        const promptFlags = await aiService.getPromptFlags(authenticatedUserId, { source: settingsSource }).catch(() => null);
+        if (promptFlags && promptFlags.optimizerChatEnabled === false) optimizerEnabledForChat = false;
+      }
       if (
         !shouldRedirectToImageStudio &&
         rawMessage &&
+        optimizerEnabledForChat &&
         inputOptimizerService &&
         typeof inputOptimizerService.optimizeInput === 'function'
       ) {
@@ -1161,6 +1271,7 @@ function createAiController({
             streamResult = await imageUnderstandingService.streamAnalyzeChatImages({
               req,
               res,
+              userId: authenticatedUserId,
               message: optimizedMessage || normalizedUserMessage,
               imageIds,
               history,
@@ -1190,6 +1301,7 @@ function createAiController({
             }
             await aiService.persistVisionChatTurn({
               withPersistence,
+              userId: authenticatedUserId,
               profile: effectiveProfile,
               conversationId,
               userMessage: rawMessage || normalizedUserMessage,
@@ -1204,8 +1316,10 @@ function createAiController({
           } else {
             streamResult = await aiService.streamChatMessage({
               withPersistence,
+              settingsSource,
               message: optimizedMessage || normalizedUserMessage,
               originalMessage: rawMessage || normalizedUserMessage,
+              userId: authenticatedUserId,
               profile: effectiveProfile,
               history,
               conversationId,
@@ -1368,6 +1482,7 @@ function createAiController({
           const visionResult = await imageUnderstandingService.analyzeChatImages({
             req,
             res,
+            userId: authenticatedUserId,
             message: optimizedMessage || rawMessage,
             imageIds,
             history,
@@ -1387,6 +1502,7 @@ function createAiController({
           const userVisionPrompt =
             typeof message === 'string' && message.trim() ? message.trim() : 'لطفاً محتوای عکس را توضیح بده.';
           const composedResult = await aiService.composeVisionChatReply({
+            userId: authenticatedUserId,
             profile: effectiveProfile,
             conversationId,
             userMessage: optimizedMessage || userVisionPrompt,
@@ -1411,6 +1527,7 @@ function createAiController({
           const persisted = await aiService.persistVisionChatTurn({
             withPersistence,
             turnId: nonStreamTurnId,
+            userId: authenticatedUserId,
             profile: effectiveProfile,
             conversationId,
             userMessage: rawMessage || userVisionPrompt,
@@ -1458,6 +1575,7 @@ function createAiController({
             withPersistence,
             turnId: nonStreamTurnId,
             errorCode: visionError?.code || 'VISION_ANALYZE_FAILED',
+            userId: authenticatedUserId,
             profile: effectiveProfile,
             conversationId,
             userMessage: typeof message === 'string' && message.trim() ? message.trim() : 'لطفاً محتوای عکس را توضیح بده.',
@@ -1495,9 +1613,11 @@ function createAiController({
 
       const result = await aiService.sendChatMessage({
         withPersistence,
+        settingsSource,
         turnId: nonStreamTurnId,
         message: optimizedMessage || rawMessage,
         originalMessage: rawMessage,
+        userId: authenticatedUserId,
         profile: effectiveProfile,
         history,
         conversationId,
@@ -1610,6 +1730,8 @@ function createAiController({
       if (noaPayload) {
         return res.status(Number(error?.statusCode || error?.status) || 500).json(noaPayload);
       }
+
+      if (error?.code === 'TURN_NOT_FOUND') return res.status(404).json({ error: 'TURN_NOT_FOUND' });
 
       if (error && typeof error === 'object' && error.code === 'API_KEY_MISSING') {
         await errorsRepository.logError('api_key_missing', '/api/chat', 500, 'METIS_API_KEY is missing');

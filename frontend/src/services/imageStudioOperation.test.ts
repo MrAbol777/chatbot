@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { acknowledgeImageStudioOperation, fingerprintImageStudioOperation, hashStudioBytes, IMAGE_STUDIO_OPERATIONS_KEY, prepareImageStudioOperation, readPendingImageStudioOperations } from './imageStudioOperation';
+import { imageStudioOperationsKeyFor, setActiveStorageUser } from '../accountScope';
+import { acknowledgeImageStudioOperation, fingerprintImageStudioOperation, hashStudioBytes,  prepareImageStudioOperation, readPendingImageStudioOperations } from './imageStudioOperation';
 
 const input = { prompt: 'یک قلعه در برف', aspectRatio: '1:1', operation: 'generate' as const, conversationId: 'conversation-1' };
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => { sessionStorage.clear(); setActiveStorageUser('studio-test-user'); });
 
 describe('durable studio operation identity', () => {
   it('hashes exact bytes correctly on HTTP contexts without SubtleCrypto', async () => {
@@ -22,6 +23,8 @@ describe('durable studio operation identity', () => {
     const first = await prepareImageStudioOperation(input);
     expect(readPendingImageStudioOperations()).toEqual([first]);
     vi.resetModules();
+    // a real reload re-establishes the verified account from the session before the studio is used
+    (await import('../accountScope')).setActiveStorageUser('studio-test-user');
     const reloaded = await import('./imageStudioOperation');
     expect(await reloaded.prepareImageStudioOperation(input)).toEqual(first);
     expect(await prepareImageStudioOperation({ ...input, prompt: 'یک قلعه در نور صبح' })).not.toEqual(first);
@@ -53,7 +56,7 @@ describe('durable studio operation identity', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
     await expect(prepareImageStudioOperation(input)).rejects.toThrow(/ذخیرهٔ شناسه/);
     setItem.mockRestore();
-    sessionStorage.setItem(IMAGE_STUDIO_OPERATIONS_KEY, '{corrupted');
+    sessionStorage.setItem(imageStudioOperationsKeyFor('studio-test-user'), '{corrupted');
     await expect(prepareImageStudioOperation(input)).rejects.toThrow(/سوابق ارسال/);
   });
 });

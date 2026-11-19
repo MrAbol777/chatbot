@@ -24,7 +24,7 @@ describe('authenticated profile resolution', () => {
     expect(resolveAuthenticatedProfile({ authenticated: false }, cachedProfile)).toBeNull();
   });
 
-  it('preserves a valid OTP bearer session and uses the server identity', () => {
+  it('uses the server identity and does NOT adopt the personalization of a cached profile that belongs to another account', () => {
     expect(resolveAuthenticatedProfile({
       authenticated: true,
       provider: 'otp',
@@ -35,8 +35,12 @@ describe('authenticated profile resolution', () => {
       id: 'otp-user',
       name: 'کاربر OTP',
       authProvider: 'otp',
-      personality: cachedProfile.personality
+      personality: expect.objectContaining({ interests: [], lastTopics: [] })
     }));
+  });
+
+  it('keeps the personalization of a cached profile that belongs to the verified account', () => {
+    expect(resolveAuthenticatedProfile({ authenticated: true, provider: 'otp', authMethods: ['bearer'], userId: 'cached-user', profile: { id: 'cached-user', name: 'کاربر', age: 12 } }, cachedProfile)?.personality).toEqual(cachedProfile.personality);
   });
 
   it('preserves a valid Viana cookie session and uses the server identity', () => {

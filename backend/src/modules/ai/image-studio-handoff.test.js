@@ -78,7 +78,7 @@ test('chat controller cannot invoke generation or billing, including streaming r
       aiService: f.aiService, draftBudgetService: f.draftBudgetService, conversationsRepository: f.repositories,
       errorsRepository: { logError: forbidden }, imageGenerationController: { createImageTask: forbidden },
       noaBillingService: { reserve: forbidden, capture: forbidden, release: forbidden },
-      jwt: { verify: () => ({ sub: 'owner' }) }, jwtSecret: 'test'
+      jwt: { verify: () => ({ sub: 'owner', type: 'user' }) }, jwtSecret: 'test'
     });
     const res = { locals: {}, json(data) { this.payload = data; return this; }, status(code) { this.statusCode = code; return this; } };
     await controller.postChat({ headers: { authorization: 'Bearer test', accept: 'application/x-ndjson' }, body: {

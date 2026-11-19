@@ -104,7 +104,7 @@ function setup({ pricingMode = 'token', failAfterDelta = false } = {}) {
     },
     intentRouterService: { async route() { return { ok: true, route: { intent: 'chat' }, metadata: null }; } },
     noaBillingService: billing,
-    jwt: { verify: () => ({ sub: 'user-1' }) },
+    jwt: { verify: () => ({ sub: 'user-1', type: 'user' }) },
     jwtSecret: 'test-secret'
   });
   return { controller, calls };

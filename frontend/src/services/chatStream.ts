@@ -1,3 +1,4 @@
+import { authHeadersFor, captureAuthSnapshot, StaleAccountError } from '../authTransition';
 import {
   ApiErrorData,
   ChatImageIntentResponse,
@@ -121,16 +122,26 @@ export const updatePersonalityFromMessage = (current: PersonalityProfile, messag
 export const postChatStream = async (
   payload: ChatStreamPayload,
   signal: AbortSignal,
-  onEvent: (event: ChatStreamEvent) => void | Promise<void>
+  onEvent: (event: ChatStreamEvent) => void | Promise<void>,
+  options: { accountId?: string } = {}
 ): Promise<{ kind: 'json'; response: Response; data: ChatImageIntentResponse } | { kind: 'stream'; done: ChatStreamEvent }> => {
+  // With `accountId` the credentials come from a fresh auth snapshot that must belong to that account: a
+  // message written under one account is never sent with another account's token.
+  let authorization: Record<string, string>;
+  if (options.accountId) {
+    const snapshot = captureAuthSnapshot();
+    if (!snapshot || snapshot.userId !== options.accountId) throw new StaleAccountError();
+    authorization = authHeadersFor(snapshot);
+  } else {
+    const token = localStorage.getItem('chat_auth_token');
+    authorization = token ? { Authorization: `Bearer ${token}` } : {};
+  }
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/x-ndjson',
-      ...(localStorage.getItem('chat_auth_token')
-        ? { Authorization: `Bearer ${localStorage.getItem('chat_auth_token')}` }
-        : {})
+      ...authorization
     },
     credentials: 'include',
     body: JSON.stringify(payload),

@@ -8,7 +8,8 @@ import { formatDecimalFa } from './noa/decimal';
 import { fetchNoaPublicConfig } from './noa/noa.service';
 import { getInsufficientBalanceDetails, isInsufficientBalanceError, type InsufficientBalanceDetails } from './noa/insufficientBalance';
 import { Button } from './design-system/components';
-import { IMAGE_STUDIO_SESSION_KEY, normalizeImageStudioHandoff } from './services/imageStudioHandoff';
+import { currentImageStudioKey, normalizeImageStudioHandoff } from './services/imageStudioHandoff';
+import { getActiveStorageUser } from './accountScope';
 import type { ImageStudioHandoff } from './types';
 import { acknowledgeImageStudioOperation, fingerprintImageStudioOperation, prepareImageStudioOperation, readPendingImageStudioOperations, type PendingImageStudioOperation } from './services/imageStudioOperation';
 import './ImageStudio.css';
@@ -22,7 +23,6 @@ const promptIdeas = ['شهر خیالی در غروب', 'کاراکتر سه‌�
 const editIdeas = ['پس‌زمینه را سینمایی کن', 'نور را طبیعی‌تر کن', 'متن تصویر را تغییر بده'];
 const pendingText = ['دارم ایده‌ات رو آماده می‌کنم...', 'جزئیات تصویر در حال ساخته‌شدنه...', 'تقریباً آماده است...'];
 const requestKey = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-const STUDIO_SESSION_KEY = IMAGE_STUDIO_SESSION_KEY;
 const MAX_REFERENCE_IMAGES = 4;
 const MAX_REFERENCE_IMAGE_BYTES = 10 * 1024 * 1024;
 const REFERENCE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -41,7 +41,10 @@ type StudioSessionState = {
 const readStudioSession = (): StudioSessionState => {
   const fallback: StudioSessionState = { tab: 'create', prompt: '', ratio: '1:1', editSourceId: null };
   try {
-    const raw = sessionStorage.getItem(STUDIO_SESSION_KEY);
+    // Only the verified account's own studio state; the old shared key has no owner and is never shown.
+    const key = currentImageStudioKey();
+    if (!key) return fallback;
+    const raw = sessionStorage.getItem(key);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<StudioSessionState>;
     return {
@@ -110,6 +113,8 @@ export default function ImageStudio({
   backLabel?: string;
   onInsufficientBalance?: (details: InsufficientBalanceDetails) => void;
 }) {
+  // The account this studio instance was opened for (the App also remounts the studio when the account changes).
+  const ownerAtMountRef = useRef(getActiveStorageUser());
   const [savedSession] = useState(readStudioSession);
   const [handoff, setHandoff] = useState(savedSession.handoff);
   const [referencesLoading, setReferencesLoading] = useState(Boolean(savedSession.handoff?.referenceImageUrls.length));
@@ -162,9 +167,12 @@ export default function ImageStudio({
 
   useEffect(() => {
     if (editSourceToRestoreRef.current && !editSource) return;
+    // Written only for the account this studio was opened for, and only while it is still the active one.
+    const key = currentImageStudioKey();
+    if (!key || getActiveStorageUser() !== ownerAtMountRef.current) return;
     try {
       sessionStorage.setItem(
-        STUDIO_SESSION_KEY,
+        key,
         JSON.stringify({ tab, prompt, ratio, editSourceId: editSource?.id || null, referenceFileCount: Math.max(referenceImages.length, requiredReferenceCount), handoff } satisfies StudioSessionState)
       );
     } catch { /* best-effort */ }

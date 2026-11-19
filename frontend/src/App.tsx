@@ -63,19 +63,49 @@ import {
   fetchChatFollowups
 } from './services/chatStream';
 import { buildImageDownloadName } from './components/chat/MessageImage';
-import { loadProfile, PROFILE_KEY, resolveAuthenticatedProfile, type AppProfile } from './appSession';
+import {
+  archiveUnownedProfile,
+  cachedProfileBelongsTo,
+  loadProfile,
+  loadScopedPersonality,
+  PROFILE_KEY,
+  resolveAuthenticatedProfile,
+  saveScopedPersonality,
+  type AppProfile
+} from './appSession';
+import {
+  activeConversationKeyFor,
+  conversationsKeyFor,
+  draftKeyFor,
+  getActiveStorageUser,
+  setActiveStorageUser,
+  storedProfileUserId
+} from './accountScope';
+import {
+  authHeadersFor,
+  captureAuthSnapshot,
+  isAuthSnapshotCurrent,
+  isStaleAccountError,
+  resumeAccountActivity,
+  StaleAccountError,
+  suspendAccountActivity,
+  tokenSubject,
+  writeProfileIfSameAccount,
+  type AuthSnapshot
+} from './authTransition';
 import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
 import { useChatScrollAnchor } from './components/chat/useChatScrollAnchor';
 import { ChatInputBar } from './components/chat/ChatInputBar';
 import { ChatWelcome } from './components/chat/ChatWelcome';
-import { DEFAULT_SUGGESTION_PROMPTS } from './components/chat/ChatSuggestions';
 import { saveCharacterScenarioHandoff } from './character-maker/characterScenarioHandoff';
 import BroadcastMessageLayer from './components/BroadcastMessageLayer';
 import { AuthForm } from './components/auth/AuthForm';
 import { AuthAside } from './components/auth/AuthAside';
 import NotFound from './NotFound';
 import RouteLoader from './components/RouteLoader';
+import { PrepareImageError, prepareImageForUpload } from './utils/prepareImageForUpload';
+import { uploadChatImage } from './services/chatImageUpload';
 import {
   THEME_KEY,
   SIDEBAR_COLLAPSED_KEY,
@@ -114,8 +144,6 @@ const PersonalizationSettings = lazy(() => import('./personalization/Personaliza
 const StudioRouteFallback = () => <RouteLoader label="در حال آماده‌سازی استودیو…" />;
 
 const PROFILES_KEY = 'chat_profiles';
-const CONVERSATIONS_KEY = 'chat_conversations';
-const ACTIVE_CONVERSATION_KEY = 'chat_active_conversation_id';
 const WAITING_MESSAGES = [
   'دارم فکر می‌کنم',
   'دارم جواب رو آماده می‌کنم',
@@ -134,12 +162,28 @@ const joinSpeechText = (head: string, tail: string) => {
   return left && right ? `${left} ${right}` : left || right;
 };
 const BOT_AVATAR_FALLBACK_URL = PUBLIC_ASSETS.danoaMark;
-const CHAT_DRAFT_NEW_KEY = 'danoa:chat-draft:new';
 const LAST_STUDIO_CHAT_PATH_KEY = 'danoa:studio-return-chat-path';
-const getChatDraftKey = (conversationId: string) =>
-  conversationId ? `danoa:chat-draft:${conversationId}` : CHAT_DRAFT_NEW_KEY;
+// Drafts belong to the verified account: with nobody verified the key is '' and nothing is read or written.
+const getChatDraftKey = (conversationId: string) => draftKeyFor(getActiveStorageUser(), conversationId);
+
+// The account's local conversation cache and active-conversation pointer (never the unowned legacy keys).
+const removeLocalConversationCache = () => {
+  const userId = getActiveStorageUser();
+  if (!userId) return;
+  localStorage.removeItem(conversationsKeyFor(userId));
+  localStorage.removeItem(activeConversationKeyFor(userId));
+};
+const removeLocalActiveConversation = () => {
+  const userId = getActiveStorageUser();
+  if (userId) localStorage.removeItem(activeConversationKeyFor(userId));
+};
+const writeLocalActiveConversation = (conversationId: string) => {
+  const userId = getActiveStorageUser();
+  if (userId && conversationId) localStorage.setItem(activeConversationKeyFor(userId), conversationId);
+};
 
 const readSessionValue = (key: string) => {
+  if (!key) return '';
   try {
     return sessionStorage.getItem(key) || '';
   } catch {
@@ -148,6 +192,7 @@ const readSessionValue = (key: string) => {
 };
 
 const writeSessionValue = (key: string, value: string) => {
+  if (!key) return;
   try {
     if (value) sessionStorage.setItem(key, value);
     else sessionStorage.removeItem(key);
@@ -394,17 +439,14 @@ const registerProfile = async (profile: {
   return (await response.json()) as { userId: string; profile: { name: string; age: number; phone: string }; token?: string } & AuthFamilyPayload;
 };
 
-const loadRemoteConversations = async (profile: UserProfile & { id?: string | number }) => {
+// Account-scoped requests are built from ONE auth snapshot (account + token read together) and name the account
+// they were built for; the server refuses a request whose intended account is not the authenticated one.
+const loadRemoteConversations = async (profile: UserProfile & { id?: string | number }, snapshot: AuthSnapshot) => {
   const response = await safeFetch('/api/conversations/load', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(localStorage.getItem('chat_auth_token')
-        ? { Authorization: `Bearer ${localStorage.getItem('chat_auth_token')}` }
-        : {})
-    },
+    headers: { 'Content-Type': 'application/json', ...authHeadersFor(snapshot) },
     credentials: 'include',
-    body: JSON.stringify({ profile })
+    body: JSON.stringify({ profile, expectedAccountId: snapshot.userId })
   });
   if (!response.ok) {
     throw new Error('بارگذاری گفتگوها انجام نشد.');
@@ -423,18 +465,20 @@ const loadRemoteConversations = async (profile: UserProfile & { id?: string | nu
   };
 };
 
-const syncRemoteConversations = async (profile: UserProfile & { id?: string | number }, conversations: Conversation[]) => {
+const syncRemoteConversations = async (
+  profile: UserProfile & { id?: string | number },
+  conversations: Conversation[],
+  snapshot: AuthSnapshot
+) => {
   try {
+    // The conversations belong to snapshot.userId. The credentials come from the same snapshot, nothing is
+    // re-read from storage, and the request is refused if the account changed in the meantime.
+    if (!isAuthSnapshotCurrent(snapshot)) return;
     const response = await safeFetch('/api/conversations/sync', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(localStorage.getItem('chat_auth_token')
-          ? { Authorization: `Bearer ${localStorage.getItem('chat_auth_token')}` }
-          : {})
-      },
+      headers: { 'Content-Type': 'application/json', ...authHeadersFor(snapshot) },
       credentials: 'include',
-      body: JSON.stringify({ profile, items: conversations })
+      body: JSON.stringify({ profile, items: conversations, expectedAccountId: snapshot.userId })
     });
     if (!response.ok) {
       console.warn('[conversations] Sync failed:', response.status);
@@ -461,17 +505,12 @@ const updateRemoteConversationTitle = async (conversationId: string, title: stri
   return (await response.json()) as { title: string; titleSource: 'manual' };
 };
 
-const createRemoteConversation = async (profile: UserProfile & { id?: string | number }) => {
+const createRemoteConversation = async (profile: UserProfile & { id?: string | number }, snapshot: AuthSnapshot) => {
   const response = await safeFetch('/api/conversations', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(localStorage.getItem('chat_auth_token')
-        ? { Authorization: `Bearer ${localStorage.getItem('chat_auth_token')}` }
-        : {})
-    },
+    headers: { 'Content-Type': 'application/json', ...authHeadersFor(snapshot) },
     credentials: 'include',
-    body: JSON.stringify({ profile })
+    body: JSON.stringify({ profile, expectedAccountId: snapshot.userId })
   });
   if (!response.ok) {
     throw new Error('ساخت گفتگوی جدید انجام نشد.');
@@ -501,20 +540,6 @@ const createRemoteConversation = async (profile: UserProfile & { id?: string | n
   } as Conversation;
 };
 
-const createConversation = (): Conversation => {
-  const now = new Date().toISOString();
-  return {
-    id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-    title: DEFAULT_TITLE,
-    messages: [],
-    pinned: false,
-    createdAt: now,
-    updatedAt: now
-  };
-};
-
 const sortConversations = (items: Conversation[]): Conversation[] => {
   return [...items].sort((a, b) => {
     if (a.pinned !== b.pinned) {
@@ -528,6 +553,8 @@ function ChatApp() {
   // Persisted profile data is only a recovery/personalization hint. The server session
   // is the sole authority that can promote it into authenticated application state.
   const [profile, setProfile] = useState<AppProfile | null>(null);
+  // Local storage is partitioned by the verified account id; keep the partition in step with the profile.
+  setActiveStorageUser(profile?.id);
   const [landingStep, setLandingStep] = useState<LandingStep>('landing');
   const [currentView, setCurrentView] = useState<AppView>(() =>
     typeof window === 'undefined' ? 'chat' : getAppViewFromPath(window.location.pathname)
@@ -574,6 +601,10 @@ function ChatApp() {
   const [welcomeRevision, setWelcomeRevision] = useState(0);
   const [, setRouteRefresh] = useState(0);
   const [hasHydratedRemoteConversations, setHasHydratedRemoteConversations] = useState(false);
+  // Whose conversations / draft the screen currently holds. Persisting or syncing is allowed only when this
+  // equals the authenticated account.
+  const [conversationsOwnerId, setConversationsOwnerId] = useState('');
+  const [draftOwnerId, setDraftOwnerId] = useState('');
   const [conversationLoadingId, setConversationLoadingId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(getInitialSidebarState);
   const [starterIdeasOpen, setStarterIdeasOpen] = useState(false);
@@ -833,15 +864,19 @@ function ChatApp() {
     if (currentView !== 'chat' || preserveDraftDuringSendRef.current) {
       return;
     }
+    const draftUser = getActiveStorageUser();
     setInputValue(readSessionValue(getChatDraftKey(activeConversationId)));
-  }, [activeConversationId, currentView]);
+    setDraftOwnerId(draftUser);
+  }, [activeConversationId, currentView, profile?.id]);
 
   useEffect(() => {
     if (currentView !== 'chat' || (preserveDraftDuringSendRef.current && !inputValue)) {
       return;
     }
+    // The text on screen may still be the previous account's for one render: never store it under this one.
+    if (!draftOwnerId || draftOwnerId !== getActiveStorageUser()) return;
     writeSessionValue(getChatDraftKey(activeConversationId), inputValue);
-  }, [activeConversationId, currentView, inputValue]);
+  }, [activeConversationId, currentView, inputValue, draftOwnerId]);
 
   // Fit the chat to the visible touch viewport while keeping the draft mounted
   // as the keyboard opens, closes, or leaves the textarea focused on Android.
@@ -1378,7 +1413,6 @@ function ChatApp() {
         const requestedAuthMode: AuthMode | null = authParam === 'login' || authParam === 'signup' ? authParam : null;
         removeLegacyLocalDevelopmentCredentials();
         const rawProfiles = localStorage.getItem(PROFILES_KEY);
-        const rawConversations = localStorage.getItem(CONVERSATIONS_KEY);
         const routeConversationId = getConversationIdFromPath(window.location.pathname);
         const storedAuthToken = localStorage.getItem('chat_auth_token') || '';
         let sessionLookupFailed = false;
@@ -1403,6 +1437,8 @@ function ChatApp() {
         const profileData = resolveAuthenticatedProfile(serverSession, cachedProfile);
         const routeView = getAppViewFromPath(window.location.pathname);
         if (profileData) {
+          // A cached profile of another account (or with no recorded owner) is not adopted; keep it for review.
+          if (cachedProfile && !cachedProfileBelongsTo(cachedProfile, profileData.id as string | number)) archiveUnownedProfile(cachedProfile);
           localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData));
           if (serverSession.provider === 'viana' && serverSession.authMethods?.includes('session')) {
             localStorage.removeItem('chat_auth_token');
@@ -1451,6 +1487,12 @@ function ChatApp() {
           return;
         }
 
+        // Only the verified account's own cache is read. The old unpartitioned cache has no reliable owner:
+        // it is neither shown nor synchronised (and it is left in place, not deleted).
+        const cacheOwnerId = profileData?.id ? String(profileData.id) : '';
+        resumeAccountActivity(cacheOwnerId);
+        setConversationsOwnerId(cacheOwnerId);
+        const rawConversations = cacheOwnerId ? localStorage.getItem(conversationsKeyFor(cacheOwnerId)) : null;
         if (rawConversations) {
           const parsedConversations = JSON.parse(rawConversations) as Conversation[];
           if (parsedConversations.length > 0) {
@@ -1527,16 +1569,68 @@ function ChatApp() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [hasCheckedSession, profile]);
 
+  // The authenticated account changed (logout then login, or another account in the same tab): nothing the
+  // screen holds for the previous account may remain, and the new account starts from its own cache only.
   useEffect(() => {
-    if (!profile?.id || landingStep !== 'chat') {
+    const currentId = profile?.id ? String(profile.id) : '';
+    if (conversationsOwnerId === currentId) return;
+    setConversationsOwnerId(currentId);
+    setHasHydratedRemoteConversations(false);
+    setActiveConversationId('');
+    setInputValue('');
+    setAttachments([]);
+    let cached: Conversation[] = [];
+    try {
+      const raw = currentId ? localStorage.getItem(conversationsKeyFor(currentId)) : null;
+      const parsed = raw ? (JSON.parse(raw) as Conversation[]) : [];
+      cached = Array.isArray(parsed) ? sortConversations(parsed.map((conversation) => ({
+        ...conversation,
+        messages: dedupeChatMessages(Array.isArray(conversation.messages) ? conversation.messages : [])
+      }))) : [];
+    } catch {
+      cached = [];
+    }
+    setConversations(cached);
+  }, [profile?.id, conversationsOwnerId]);
+
+  // Another tab signed in as a different account: this tab's screen belongs to the old one. Reload so it is
+  // rebuilt from the server session; until then the automatic requests below refuse to run.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== PROFILE_KEY && event.key !== 'chat_auth_token' && event.key !== null) return;
+      const shown = profile?.id ? String(profile.id) : '';
+      if (!shown) return;
+      // Either store naming another account (the token is written before the profile by the other tab, and
+      // the two writes are not atomic), or the profile gone, means this screen no longer matches the browser.
+      const stored = storedProfileUserId(PROFILE_KEY);
+      const subject = tokenSubject(localStorage.getItem('chat_auth_token') || '');
+      const profileChanged = (event.key === PROFILE_KEY || event.key === null) && stored !== shown;
+      const tokenChanged = Boolean(subject) && subject !== shown;
+      if (profileChanged || tokenChanged || (stored && stored !== shown)) {
+        suspendAccountActivity();
+        window.location.reload();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [profile?.id]);
+
+  useEffect(() => {
+    if (!profile?.id || landingStep !== 'chat' || conversationsOwnerId !== String(profile.id)) {
       return;
     }
 
+    const requestedFor = String(profile.id);
+    const loadSnapshot = captureAuthSnapshot();
+    if (!loadSnapshot || loadSnapshot.userId !== requestedFor) return;
     let cancelled = false;
     const run = async () => {
       try {
-        const payload = await loadRemoteConversations(profile);
-        if (cancelled) return;
+        const payload = await loadRemoteConversations(profile, loadSnapshot);
+        // A late answer for an account that is no longer the signed-in one is dropped, and so is an answer
+        // that names a different account than the one asked for.
+        if (cancelled || !isAuthSnapshotCurrent(loadSnapshot)) return;
+        if (payload.userId !== undefined && payload.userId !== null && String(payload.userId) !== requestedFor) return;
 
         const remote = Array.isArray(payload.items) ? payload.items.map(normalizeConversationFromServer) : [];
         if (remote.length === 0) {
@@ -1548,13 +1642,13 @@ function ChatApp() {
         setConversations(sorted);
         const routeConversationId = getConversationIdFromPath(window.location.pathname);
         setActiveConversationId(routeConversationId && sorted.some((item) => item.id === routeConversationId) ? routeConversationId : '');
-        localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(sorted));
+        localStorage.setItem(conversationsKeyFor(requestedFor), JSON.stringify(sorted));
         setHasHydratedRemoteConversations(true);
       } catch (error) {
         // Keep local data if remote load fails.
         console.error('[conversations] Remote load failed, keeping local data:', error);
       } finally {
-        setHasHydratedRemoteConversations(true);
+        if (!cancelled && isAuthSnapshotCurrent(loadSnapshot)) setHasHydratedRemoteConversations(true);
       }
     };
 
@@ -1562,7 +1656,7 @@ function ChatApp() {
     return () => {
       cancelled = true;
     };
-  }, [profile?.id, landingStep]);
+  }, [profile?.id, landingStep, conversationsOwnerId]);
 
   useEffect(() => {
     if (profile) {
@@ -1588,34 +1682,46 @@ function ChatApp() {
   }, [profile, showProfileModal, currentView]);
 
   useEffect(() => {
+    const ownerId = profile?.id ? String(profile.id) : '';
+    // Only the verified account's own conversations are written, and only to that account's key.
+    if (!ownerId || conversationsOwnerId !== ownerId || getActiveStorageUser() !== ownerId) return;
+    // No cache write during an account transition or for an account the browser has since left.
+    if (captureAuthSnapshot()?.userId !== ownerId) return;
     if (conversations.length > 0) {
       const normalized = conversations.map((conversation) => ({
         ...conversation,
         messages: dedupeChatMessages(Array.isArray(conversation.messages) ? conversation.messages : [])
       }));
-      localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(normalized));
+      localStorage.setItem(conversationsKeyFor(ownerId), JSON.stringify(normalized));
     }
-  }, [conversations]);
+  }, [conversations, conversationsOwnerId, profile?.id]);
 
   useEffect(() => {
     if (!profile?.id || landingStep !== 'chat' || conversations.length === 0 || !hasHydratedRemoteConversations) {
       return;
     }
+    const syncOwnerId = String(profile.id);
+    if (conversationsOwnerId !== syncOwnerId) return;
 
     const timeoutId = window.setTimeout(() => {
-      void syncRemoteConversations(profile, conversations);
+      // Checked again at send time: this tab's account, and the browser's stored signed-in account
+      // (another tab may have switched it), must both still be the one these conversations belong to.
+      // The snapshot (account + token) is taken NOW, in one step, and the whole request is built from it.
+      const syncSnapshot = captureAuthSnapshot();
+      if (!syncSnapshot || syncSnapshot.userId !== syncOwnerId) return;
+      void syncRemoteConversations(profile, conversations, syncSnapshot);
     }, 500);
 
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [profile, conversations, landingStep, hasHydratedRemoteConversations]);
+  }, [profile, conversations, landingStep, hasHydratedRemoteConversations, conversationsOwnerId]);
 
   useEffect(() => {
-    if (activeConversationId) {
-      localStorage.setItem(ACTIVE_CONVERSATION_KEY, activeConversationId);
+    if (activeConversationId && conversationsOwnerId && conversationsOwnerId === getActiveStorageUser()) {
+      writeLocalActiveConversation(activeConversationId);
     }
-  }, [activeConversationId]);
+  }, [activeConversationId, conversationsOwnerId]);
 
   useEffect(() => {
     if (!isSending) {
@@ -1909,8 +2015,11 @@ function ChatApp() {
 
   const refreshConversationTitle = async (conversationId: string) => {
     if (!profile?.id) return;
+    const titleSnapshot = captureAuthSnapshot();
+    if (!titleSnapshot) return;
     try {
-      const payload = await loadRemoteConversations(profile);
+      const payload = await loadRemoteConversations(profile, titleSnapshot);
+      if (!isAuthSnapshotCurrent(titleSnapshot)) return;
       const remote = (payload.items || []).find((item) => item.conversation_id === conversationId);
       if (remote?.title?.trim()) {
         updateConversation(conversationId, (item) => ({ ...item, title: remote.title!.trim() }));
@@ -1920,34 +2029,24 @@ function ChatApp() {
     }
   };
 
-  const ensureConversation = (): Conversation => {
-    if (activeConversation) {
-      return activeConversation;
-    }
-
-    const created = createConversation();
-    setConversations((prev) => [created, ...prev]);
-    setActiveConversationId(created.id);
-    return created;
-  };
-
-  const ensureConversationFromBackend = async (): Promise<Conversation> => {
+  const ensureConversationFromBackend = async (snapshot: AuthSnapshot): Promise<Conversation> => {
     if (activeConversation && CONVERSATION_UUID_PATTERN.test(activeConversation.id)) {
       return activeConversation;
     }
-    if (!profile) {
-      return ensureConversation();
-    }
+    if (!profile) throw new Error('AUTHENTICATION_REQUIRED');
     try {
-      const created = await createRemoteConversation(profile);
+      const created = await createRemoteConversation(profile, snapshot);
+      // The answer belongs to the account the request was started for. If the account changed meanwhile, the
+      // conversation stays with that account on the server; this screen takes nothing from it.
+      if (!isAuthSnapshotCurrent(snapshot)) throw new StaleAccountError();
       setConversations((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       setActiveConversationId(created.id);
-      localStorage.setItem(ACTIVE_CONVERSATION_KEY, created.id);
+      writeLocalActiveConversation(created.id);
       navigateToConversation(created.id, 'replace');
       return created;
     } catch (error) {
-      notify.warning(error instanceof Error ? error.message : 'ساخت گفتگوی جدید انجام نشد.');
-      return ensureConversation();
+      if (!isStaleAccountError(error)) notify.warning(error instanceof Error ? error.message : 'ساخت گفتگوی جدید انجام نشد.');
+      throw error;
     }
   };
 
@@ -2077,6 +2176,9 @@ function ChatApp() {
     const normalizedPhone = typeof nextProfile.phone === 'string' ? normalizePhoneInput(nextProfile.phone) : '';
     const shouldReturnToSettings = showSettingsAuthModal && !returnToChatAfterAuth;
 
+    // The account changes before any credential is stored: an automatic request that fires from now on is
+    // checked against the new account, not the previous one.
+    setActiveStorageUser(nextProfile.id);
     if (token) {
       localStorage.setItem('chat_auth_token', token);
     }
@@ -2235,7 +2337,7 @@ function ChatApp() {
           age: Number(verificationResult.profile.age),
           phone: verificationResult.profile.phone,
           id: verificationResult.userId,
-          personality: createDefaultPersonality()
+          personality: loadScopedPersonality(verificationResult.userId) || createDefaultPersonality()
         };
 
         saveAuthenticatedProfile(normalizedProfile, verificationResult.token);
@@ -2299,7 +2401,7 @@ function ChatApp() {
           age: Number(registrationResult.profile.age),
           phone: registrationResult.profile.phone,
           id: registrationResult.userId,
-          personality: createDefaultPersonality()
+          personality: loadScopedPersonality(registrationResult.userId) || createDefaultPersonality()
         },
         registrationResult.token
       );
@@ -2339,6 +2441,8 @@ function ChatApp() {
       stoppedByUser: false
     };
 
+    // The account this stream was started for; the request is built from a fresh snapshot that must name it.
+    const streamAccountId = profile?.id ? String(profile.id) : '';
     try {
       return await postChatStream(payload, controller.signal, async (event) => {
         if (event.type === 'meta') {
@@ -2412,7 +2516,7 @@ function ChatApp() {
           patchAssistant({ streamStatus: 'failed', streamPhase: undefined, streamError: message });
           setSupportIssue(message);
         }
-      });
+      }, { accountId: streamAccountId });
     } catch (error) {
       const active = activeStreamRef.current;
       if ((error instanceof DOMException && error.name === 'AbortError') || controller.signal.aborted) {
@@ -2501,6 +2605,9 @@ function ChatApp() {
     if (!content && !hasAttachments) {
       return;
     }
+    // Everything this send does is built from ONE auth snapshot; if the account changes, the send stops.
+    const sendSnapshot = captureAuthSnapshot();
+    if (!sendSnapshot) return;
     sendInFlightRef.current = true;
     // Web search applies to a plain text message only; the server prices it.
     const webSearchRequest = webSearch.requestFor(hasAttachments);
@@ -2512,9 +2619,20 @@ function ChatApp() {
       personality: nextPersonality
     };
     setProfile(nextProfile);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+    writeProfileIfSameAccount(nextProfile, JSON.stringify(nextProfile));
+    if (nextProfile.id !== undefined) saveScopedPersonality(nextProfile.id, nextPersonality);
 
-    const currentConversation = await ensureConversationFromBackend();
+    let currentConversation: Conversation;
+    try {
+      currentConversation = await ensureConversationFromBackend(sendSnapshot);
+    } catch {
+      sendInFlightRef.current = false;
+      return; // Keep the draft and attachments; never send an unregistered UUID.
+    }
+    if (!isAuthSnapshotCurrent(sendSnapshot)) {
+      sendInFlightRef.current = false;
+      return; // The account changed while the conversation was being created: this message is not sent.
+    }
     const previewImages = attachmentsAtSend.map((attachment, index) => ({
       url: attachment.previewUrl,
       alt: attachment.file.name || `تصویر ارسال شده ${index + 1}`
@@ -2549,74 +2667,44 @@ function ChatApp() {
         .map((item) => String(item.imageId));
       const pendingOrErrorAttachments = attachmentsAtSend.filter((item) => item.status === 'pending' || item.status === 'error');
       if (pendingOrErrorAttachments.length > 0) {
-        const formData = new FormData();
-        pendingOrErrorAttachments.forEach((attachment) => {
-          formData.append('images', attachment.file);
-        });
+        // Upload one file per request; keep what succeeded so a retry only
+        // re-sends the failed photos.
+        const results = await Promise.all(
+          pendingOrErrorAttachments.map(async (attachment) => {
+            try {
+              return { attachment, imageId: await uploadChatImage(attachment.file, undefined, sendSnapshot.userId) };
+            } catch (uploadError) {
+              return {
+                attachment,
+                error: uploadError instanceof Error && uploadError.message ? uploadError.message : 'آپلود تصویر با خطا مواجه شد.'
+              };
+            }
+          })
+        );
+        const failed = results.filter((result) => !result.imageId);
 
-        let uploadResponse: Response;
-        let uploadData: any = {};
-        try {
-          uploadResponse = await safeFetch('/api/uploads/images', {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-              ...(localStorage.getItem('chat_auth_token')
-                ? { Authorization: `Bearer ${localStorage.getItem('chat_auth_token')}` }
-                : {})
-            },
-            body: formData
+        if (failed.length > 0) {
+          const restored: ImageAttachment[] = attachmentsAtSend.map((item) => {
+            const result = results.find((entry) => entry.attachment.id === item.id);
+            if (!result) return item;
+            return result.imageId
+              ? { ...item, status: 'uploaded' as AttachmentStatus, imageId: result.imageId, error: undefined }
+              : { ...item, status: 'error' as AttachmentStatus, error: result.error };
           });
-          uploadData = await uploadResponse.json();
-        } catch (_uploadNetworkError) {
-          setAttachments((prev) => [
-            ...pendingOrErrorAttachments.map((item) => ({
-              ...item,
-              status: 'error' as AttachmentStatus,
-              error: 'آپلود تصویر با خطا مواجه شد.'
-            })),
-            ...prev
-          ]);
-          notify.error('آپلود تصویر ناموفق: خطای شبکه');
+          setAttachments((prev) => [...restored, ...prev.filter((item) => !sentAttachmentIds.has(item.id))]);
+          // Nothing was sent: drop the optimistic bubble (its blob: previews
+          // would otherwise be synced and break after reload).
+          updateConversation(currentConversation.id, (item) => ({
+            ...item,
+            messages: item.messages.filter((message) => message.id !== userMessage.id),
+            updatedAt: new Date().toISOString()
+          }));
+          notify.error(`آپلود تصویر ناموفق: ${failed[0].error}`);
+          setSupportIssue(`آپلود تصویر ناموفق: ${failed[0].error}`);
           return;
         }
 
-        if (!uploadResponse.ok) {
-          const uploadError = uploadData?.message || uploadData?.error || 'آپلود تصویر ناموفق بود.';
-          setAttachments((prev) => [
-            ...pendingOrErrorAttachments.map((item) => ({
-              ...item,
-              status: 'error' as AttachmentStatus,
-              error: String(uploadError)
-            })),
-            ...prev
-          ]);
-          notify.error(`آپلود تصویر ناموفق: ${String(uploadError)}`);
-          return;
-        }
-
-        const uploadedItems = Array.isArray(uploadData?.images) ? uploadData.images : [];
-        const nextUploadedImageIds = uploadedItems
-          .slice(0, pendingOrErrorAttachments.length)
-          .map((item: { imageId?: unknown }) => (typeof item?.imageId === 'string' ? item.imageId.trim() : ''));
-
-        if (
-          nextUploadedImageIds.length !== pendingOrErrorAttachments.length ||
-          nextUploadedImageIds.some((imageId: string) => !imageId)
-        ) {
-          setAttachments((prev) => [
-            ...pendingOrErrorAttachments.map((item) => ({
-              ...item,
-              status: 'error' as AttachmentStatus,
-              error: 'imageId دریافت نشد.'
-            })),
-            ...prev
-          ]);
-          notify.error('آپلود تصویر ناموفق: شناسه تصویر دریافت نشد.');
-          return;
-        }
-
-        uploadedImageIds.push(...nextUploadedImageIds);
+        uploadedImageIds.push(...results.map((result) => String(result.imageId)));
       }
 
       if (uploadedImageIds.length > 0) {
@@ -2879,7 +2967,7 @@ function ChatApp() {
     } finally {
       if (sentSuccessfully) {
         webSearch.consume();
-        writeSessionValue(CHAT_DRAFT_NEW_KEY, '');
+        writeSessionValue(getChatDraftKey(''), '');
         writeSessionValue(getChatDraftKey(currentConversation.id), '');
       } else {
         setInputValue((currentValue) => currentValue || content);
@@ -2905,7 +2993,7 @@ function ChatApp() {
     setAttachmentMenuOpen((isOpen) => !isOpen);
   };
 
-  const handleImageSelect = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleImageSelect = async (event: ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(event.target.files || []);
     event.target.value = '';
     if (selectedFiles.length === 0) {
@@ -2913,13 +3001,16 @@ function ChatApp() {
     }
 
     const next: ImageAttachment[] = [];
-    for (const file of selectedFiles) {
-      if (!allowedImageTypes.has(file.type)) {
-        notify.error(`فرمت ${file.name} مجاز نیست.`);
-        continue;
-      }
-      if (file.size > uploadMaxSizeBytes) {
-        notify.error(`حجم ${file.name} بیشتر از ${new Intl.NumberFormat('fa-IR').format(uploadMaxSizeMb)} مگابایت است.`);
+    for (const selectedFile of selectedFiles) {
+      let file: File;
+      try {
+        // Large phone photos / HEIC are shrunk and re-encoded instead of rejected.
+        file = await prepareImageForUpload(selectedFile, { allowedTypes: allowedImageTypes, maxBytes: uploadMaxSizeBytes });
+      } catch (error) {
+        const reason = error instanceof PrepareImageError && error.code === 'TOO_LARGE'
+          ? `حجم ${selectedFile.name} بیشتر از ${new Intl.NumberFormat('fa-IR').format(uploadMaxSizeMb)} مگابایت است.`
+          : `${selectedFile.name}: ${error instanceof Error ? error.message : 'فرمت مجاز نیست.'}`;
+        notify.error(reason);
         continue;
       }
       next.push({
@@ -2968,38 +3059,21 @@ function ChatApp() {
     setAttachments((prev) => prev.map((item) => (item.id === id ? { ...item, status: 'uploading' as AttachmentStatus, error: undefined } : item)));
 
     try {
-      const formData = new FormData();
-      formData.append('images', attachment.file);
-      const response = await safeFetch('/api/uploads/images', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          ...(localStorage.getItem('chat_auth_token')
-            ? { Authorization: `Bearer ${localStorage.getItem('chat_auth_token')}` }
-            : {})
-        },
-        body: formData
-      });
-      const data = await response.json();
-
-      if (!response.ok || !Array.isArray(data?.images) || data.images.length === 0) {
-        throw new Error(data?.message || data?.error || 'آپلود ناموفق');
-      }
-
-      const imageId = data.images[0].imageId;
+      const imageId = await uploadChatImage(attachment.file);
       setAttachments((prev) =>
         prev.map((item) =>
-          item.id === id ? { ...item, status: 'uploaded' as AttachmentStatus, imageId } : item
+          item.id === id ? { ...item, status: 'uploaded' as AttachmentStatus, imageId, error: undefined } : item
         )
       );
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error && error.message ? error.message : 'آپلود تصویر با خطا مواجه شد.';
       setAttachments((prev) =>
         prev.map((item) =>
-          item.id === id ? { ...item, status: 'error' as AttachmentStatus, error: 'آپلود تصویر با خطا مواجه شد.' } : item
+          item.id === id ? { ...item, status: 'error' as AttachmentStatus, error: message } : item
         )
       );
-      notify.error('آپلود تصویر ناموفق. لطفاً دوباره تلاش کنید.');
-      setSupportIssue('آپلود تصویر ناموفق. لطفاً دوباره تلاش کنید.');
+      notify.error(`آپلود تصویر ناموفق: ${message}`);
+      setSupportIssue(`آپلود تصویر ناموفق: ${message}`);
     }
   };
 
@@ -3013,7 +3087,7 @@ function ChatApp() {
   const handleCreateConversation = async () => {
     setWelcomeRevision(revision => revision + 1);
     setActiveConversationId('');
-    localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+    removeLocalActiveConversation();
     if (!isDesktopChatLayout()) setSidebarOpen(false);
     setInputValue('');
     navigateToConversation('');
@@ -3092,8 +3166,7 @@ function ChatApp() {
     if (remaining.length === 0) {
       setConversations([]);
       setActiveConversationId('');
-      localStorage.removeItem(CONVERSATIONS_KEY);
-      localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+      removeLocalConversationCache();
       return;
     }
 
@@ -3119,8 +3192,7 @@ function ChatApp() {
     setActiveConversationId('');
     setSidebarOpen(false);
     setInputValue('');
-    localStorage.removeItem(CONVERSATIONS_KEY);
-    localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+    removeLocalConversationCache();
     navigateToView('chat');
   };
 
@@ -3149,9 +3221,11 @@ function ChatApp() {
       // Local browser cleanup still completes; the server session expires independently.
     }
 
+    // This account's own cache goes with the logout (as before); the unowned legacy keys are left alone.
+    removeLocalConversationCache();
+    setActiveStorageUser('');
+    setConversationsOwnerId('');
     localStorage.removeItem(PROFILE_KEY);
-    localStorage.removeItem(CONVERSATIONS_KEY);
-    localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
     localStorage.removeItem('chat_auth_token');
     clearSessionCsrfToken();
     setHasCookieSession(false);
@@ -3835,7 +3909,7 @@ function ChatApp() {
           {currentView === 'story' ? <StoryMakerPage onBack={returnToStudio} workspaceId={getStoryWorkspaceIdFromPath(currentPathname)} onOpenWorkspace={openStoryWorkspace} onOpenCharacterMaker={openCharacterMakerFromStory} /> : null}
           {currentView === 'characters' ? <CharacterMakerPage onBack={returnToStudio} onOpenStoryboard={openStoryboardMaker} /> : null}
           {currentView === 'storyboard' ? <StoryboardMakerPage onBack={returnToStudio} onOpenDirectVideo={openDirectSceneVideo} /> : null}
-          {currentView === 'images' ? <ImageStudio onBack={window.history.state?.danaoStudioReturnPath ? returnToChatFromStudio : currentPathname === '/studio/image' ? returnToStudio : returnToChatFromStudio} backLabel={window.history.state?.danaoStudioReturnPath ? 'بازگشت به گفتگو' : currentPathname === '/studio/image' ? 'بازگشت به استودیو' : 'بازگشت به چت'} onInsufficientBalance={setInsufficientBalance} /> : null}
+          {currentView === 'images' ? <ImageStudio key={profile?.id ? String(profile.id) : 'anonymous'} onBack={window.history.state?.danaoStudioReturnPath ? returnToChatFromStudio : currentPathname === '/studio/image' ? returnToStudio : returnToChatFromStudio} backLabel={window.history.state?.danaoStudioReturnPath ? 'بازگشت به گفتگو' : currentPathname === '/studio/image' ? 'بازگشت به استودیو' : 'بازگشت به چت'} onInsufficientBalance={setInsufficientBalance} /> : null}
           {currentView === 'video' ? <VideoGenerationPage onBack={returnToStudio} onInsufficientBalance={setInsufficientBalance} /> : null}
           {currentView === 'direct-video' ? <DirectSceneVideoPage onBack={returnToStudio} /> : null}
         </Suspense>
@@ -4299,8 +4373,6 @@ function ChatApp() {
             <ChatWelcome
               key={welcomeRevision}
               name={profile?.name}
-              ideas={DEFAULT_SUGGESTION_PROMPTS}
-              onPickIdea={(prompt) => void handleSendMessage(prompt)}
             />
           )}
 

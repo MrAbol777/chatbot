@@ -5,6 +5,7 @@ const {
   generateUserId,
   safeJsonArray
 } = require('./helpers');
+const { ConversationOwnershipRepository } = require('./ConversationOwnershipRepository');
 
 const DEFAULT_CHILD_SAFETY_LEVEL = 'standard';
 
@@ -73,6 +74,10 @@ class UserRepository {
     return Boolean((await this.findUserByPhone(phone))?.is_banned);
   }
 
+  // Account creation and sign-in ONLY (OTP verification, sign-up, local development).
+  // It finds a user by PHONE, ignores profile.id, and writes the profile's name, age
+  // and guardian data to that user. Never call it from a request made by an
+  // already authenticated user: the profile of such a request is client input.
   async ensureUserExists(profile = {}) {
     await this.db.init();
     const incomingId =
@@ -242,7 +247,35 @@ class UserRepository {
     const [existingRows] = await this.db.query('SELECT user_id FROM app_users WHERE user_id = ? LIMIT 1', [targetId]);
     if (!existingRows[0]) return { deleted: false, conversationCount: 0 };
     const [convCount] = await this.db.query('SELECT COUNT(*) AS c FROM app_conversations WHERE user_id = ?', [targetId]);
-    await this.db.query('DELETE FROM app_users WHERE user_id = ?', [targetId]);
+    // What the account owned stays owned by nobody: its conversation ids and images become
+    // tombstones (never claimable again), and the grants it received end. One transaction.
+    const stamp = new Date();
+    const statements = [
+      ["UPDATE conversation_owners SET status = 'tombstone', updated_at = ? WHERE owner_user_id = ? AND status = 'active'", [stamp, targetId]],
+      ["UPDATE uploaded_images SET status = 'owner_deleted', updated_at = ? WHERE owner_user_id = ? AND status = 'active'", [stamp, targetId]],
+      ['UPDATE image_access_grants SET revoked_at = COALESCE(revoked_at, ?), updated_at = ? WHERE grantee_user_id = ? AND revoked_at IS NULL', [stamp, stamp, targetId]],
+      ['DELETE FROM app_users WHERE user_id = ?', [targetId]]
+    ];
+    if (typeof this.db.getConnection === 'function') {
+      const connection = await this.db.getConnection();
+      try {
+        await connection.beginTransaction();
+        // Same first lock as server conversation allocation; a deleted account
+        // cannot establish a fresh active owner after its tombstones are written.
+        await connection.query('SELECT user_id FROM app_users WHERE user_id = ? LIMIT 1 FOR UPDATE', [targetId]);
+        await new ConversationOwnershipRepository(this.db).reserveIdsHeldBy(targetId, connection);
+        for (const [sql, params] of statements) await connection.query(sql, params);
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    } else {
+      await new ConversationOwnershipRepository(this.db).reserveIdsHeldBy(targetId);
+      for (const [sql, params] of statements) await this.db.query(sql, params);
+    }
     return { deleted: true, conversationCount: convCount[0].c };
   }
 

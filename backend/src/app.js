@@ -49,7 +49,7 @@ const { createPromptService } = require('./modules/ai/prompt.service');
 const { createAuthModule } = require('./modules/auth/auth.module');
 const { createLocalDevelopmentRouter } = require('./modules/auth/local-development.routes');
 const { createSessionRepository } = require('./modules/auth/session.repository');
-const { createPrincipalResolver } = require('./modules/auth/principal');
+const { createPrincipalResolver, createCookieCsrfProtection } = require('./modules/auth/principal');
 const { createVianaRepository } = require('./modules/auth/viana.repository');
 const { createVianaService } = require('./modules/auth/viana.service');
 const { createVianaRouter } = require('./modules/auth/viana.routes');
@@ -72,6 +72,10 @@ const { createSupportUserRouter, createSupportAdminRouter, createSupportBodyPars
 const { createRequireAdminRole, createAdminActionLimiter } = require('./modules/admin/common/auth');
 const { SupportAdminRepository } = require('./modules/support/support.admin.repository');
 const { createUploadsReadRouter } = require('./modules/uploads/uploads.routes');
+const { ImageOwnershipRepository } = require('./repositories/ImageOwnershipRepository');
+const { createImageAuthorizationService } = require('./modules/uploads/image-authorization.service');
+const { createUploadedImageStore } = require('./modules/uploads/uploaded-image-store');
+const { createImageSharingRouter } = require('./modules/uploads/image-sharing.routes');
 const { createRequestMetricsMiddleware, normalizeRoute } = require('./modules/monitoring/request-metrics.middleware');
 const { createRequestContextMiddleware } = require('./modules/monitoring/request-context');
 
@@ -165,43 +169,22 @@ function createApp({ repositories, runtimeConfig }) {
     };
   };
 
-  const getUploadedImageById = async (imageId) => {
-    if (typeof imageId !== 'string' || !imageIdPattern.test(imageId)) {
-      return null;
-    }
-    const uploadSettings = await getUploadSettings();
-
-    for (const ext of allowedImageExtensions) {
-      const candidate = path.join(uploadsDir, `${imageId}${ext}`);
-      if (await fs.pathExists(candidate)) {
-        const stat = await fs.stat(candidate);
-        if (!stat.isFile() || stat.size > uploadSettings.maxSizeBytes) {
-          return null;
-        }
-        const buffer = await fs.readFile(candidate);
-        return {
-          imageId,
-          mimeType: imageMimeTypeByExtension[ext],
-          base64: buffer.toString('base64')
-        };
-      }
-    }
-
-    return null;
-  };
-
-  const uploadedImagesRepository = {
-    getByIds: async (imageIds) => {
-      const images = [];
-      for (const imageId of Array.isArray(imageIds) ? imageIds : []) {
-        const image = await getUploadedImageById(imageId);
-        if (image) {
-          images.push(image);
-        }
-      }
-      return images;
-    }
-  };
+  // Uploaded images have an OWNER: every upload is registered to its authenticated uploader, an
+  // image is read only after the user is authorized for it (owner, or a recipient with an active
+  // grant), and the same decision gates every path that would send it to an AI provider.
+  // The uuid in the file name is not a credential.
+  const imageOwnershipRepository = new ImageOwnershipRepository(repositories.db);
+  const imageAuthorizationService = createImageAuthorizationService({ imageRepository: imageOwnershipRepository });
+  const uploadedImageStore = createUploadedImageStore({
+    uploadsDir,
+    imageRepository: imageOwnershipRepository,
+    authorization: imageAuthorizationService,
+    fsApi: fs,
+    getUploadSettings,
+    allowedExtensions: [...allowedImageExtensions],
+    logger: console
+  });
+  const uploadedImagesRepository = uploadedImageStore;
 
   const uploadStorage = multer.diskStorage({
     destination: (_req, _file, cb) => {
@@ -415,13 +398,19 @@ function createApp({ repositories, runtimeConfig }) {
   const uploadRouter = express.Router();
   uploadRouter.use(createUploadsReadRouter({
     requireAuthenticated: requireAuthenticatedUpload,
-    getUploadedImageById
+    getImageForUser: uploadedImageStore.getImageForUser
+  }));
+  // Sharing with specific accounts: owner-only, see docs/image-sharing-api.md.
+  uploadRouter.use(createImageSharingRouter({
+    requireAuthenticated: requireAuthenticatedUpload,
+    imageRepository: imageOwnershipRepository,
+    usersRepository: repositories.users
   }));
   uploadRouter.post('/images', requireAuthenticatedUpload, async (req, res) => {
     const uploadSettings = await getUploadSettings();
     const uploadMiddleware = createUploadImagesMiddleware(uploadSettings).array('images', uploadSettings.maxFiles);
 
-    uploadMiddleware(req, res, (err) => {
+    uploadMiddleware(req, res, async (err) => {
       if (err) {
         if (err.code === 'LIMIT_FILE_SIZE') {
           return res.status(400).json({ error: `حجم هر تصویر نباید بیشتر از ${uploadSettings.maxSizeMb} مگابایت باشد.` });
@@ -440,17 +429,14 @@ function createApp({ repositories, runtimeConfig }) {
         return res.status(400).json({ error: 'هیچ تصویری ارسال نشده است.' });
       }
 
-      const images = files.map((file) => {
-        const ext = getAllowedExtension(file.filename);
-        const imageId = path.basename(file.filename, ext || path.extname(file.filename));
-        return {
-          imageId,
-          mimeType: file.mimetype,
-          size: file.size
-        };
-      });
-
-      return res.json({ images });
+      // The authenticated uploader becomes the owner of every file, or the whole upload is
+      // undone (files removed, no record): see uploaded-image-store.js.
+      try {
+        const images = await uploadedImageStore.registerUploads({ userId: req.user?.id, files });
+        return res.json({ images });
+      } catch (_registrationError) {
+        return res.status(500).json({ error: 'ذخیره‌سازی تصویر انجام نشد. دوباره تلاش کنید.' });
+      }
     });
   });
   app.use('/api/upload', uploadRouter);
@@ -603,6 +589,7 @@ function createApp({ repositories, runtimeConfig }) {
     settingsRepository: repositories.settings,
     logger: console
   });
+  app.use('/api/personalization', createCookieCsrfProtection({ principalResolver, sessionRepository, allowedOrigins }));
   app.use(createPersonalizationRouter({ principalResolver, service: personalizationService }));
   const personalizationNightlyService = createPersonalizationNightlyService({
     db: repositories.db,
@@ -648,6 +635,8 @@ function createApp({ repositories, runtimeConfig }) {
     errorsRepository: repositories.errors,
     uploadedImagesRepository,
     settingsRepository: repositories.settings,
+    // Names the provider in the prompt logs (config.chat.provider).
+    chatProvider: ai.chat.provider,
     intentRouterService,
     inputOptimizerService,
     conversationTitleService,

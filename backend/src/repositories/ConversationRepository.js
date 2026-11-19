@@ -5,6 +5,12 @@ const {
   safeJsonArray
 } = require('./helpers');
 const { sanitizeStoredWebSearch } = require('../modules/ai/web-search');
+const { ConversationOwnershipRepository } = require('./ConversationOwnershipRepository');
+
+const conversationNotFound = () => Object.assign(new Error('CONVERSATION_NOT_FOUND'), {
+  code: 'CONVERSATION_NOT_FOUND',
+  statusCode: 404
+});
 
 const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
   if (!item || (item.role !== 'user' && item.role !== 'assistant')) {
@@ -188,6 +194,36 @@ const dedupeConversationMessages = (messages) => {
 class ConversationRepository {
   constructor(db) {
     this.db = db;
+    // Who owns a conversation id. Every write below goes through it.
+    this.ownership = new ConversationOwnershipRepository(db);
+  }
+
+  // Server creation allocates ownership; ensure/save/sync only authorize it.
+  async createNewConversation(userId) {
+    const id = await this.ownership.allocateNew(userId);
+    await this.ensureConversation(userId, id, { title: '', messages: [] });
+    return id;
+  }
+
+  // Ids that are not UUIDs are scoped to the user already and are always 'owner'.
+  async authorizeConversation({ conversationId, userId, claim = true }) {
+    const id = normalizeConversationId(conversationId);
+    if (!this.ownership.isGlobalId(id)) return 'owner';
+    const verdict = await this.ownership.authorize({ conversationId: id, userId, claim });
+    return verdict.access;
+  }
+
+  // The one read rule for a GLOBAL (UUID) conversation: only its active owner may read it. Quarantined,
+  // tombstoned, unregistered (not yet backfilled), another user's and unknown ids all read as "nothing".
+  // Never claims: a read does not create ownership. User-local ids are scoped by user_id already.
+  async canReadConversation(userId, conversationId) {
+    const id = normalizeConversationId(conversationId);
+    if (!this.ownership.isGlobalId(id)) return true;
+    return (await this.authorizeConversation({ conversationId: id, userId, claim: false })) === 'owner';
+  }
+
+  async assertConversationWritable(userId, conversationId) {
+    if ((await this.authorizeConversation({ conversationId, userId, claim: true })) !== 'owner') throw conversationNotFound();
   }
 
   async ensureConversation(userId, conversationId, options = {}) {
@@ -195,6 +231,7 @@ class ConversationRepository {
     const normalizedUserId = typeof userId === 'string' || typeof userId === 'number' ? String(userId).trim() : '';
     const normalizedConversationId = normalizeConversationId(conversationId);
     if (!normalizedUserId || !normalizedConversationId) return null;
+    await this.assertConversationWritable(normalizedUserId, normalizedConversationId);
 
     const ts = new Date();
     await this.db.query(
@@ -223,6 +260,7 @@ class ConversationRepository {
     if (!connection) await this.db.init();
     const normalizedUserId = typeof userId === 'string' || typeof userId === 'number' ? String(userId) : '';
     const normalizedConversationId = normalizeConversationId(conversationId);
+    if (!(await this.canReadConversation(normalizedUserId, normalizedConversationId))) return [];
     const [rows] = await (connection || this.db).query(
       `SELECT messages FROM app_conversations WHERE user_id = ? AND conversation_id = ? LIMIT 1${connection && forUpdate ? ' FOR UPDATE' : ''}`,
       [normalizedUserId, normalizedConversationId]
@@ -243,6 +281,7 @@ class ConversationRepository {
 
     const normalizedUserId = String(userId);
     const normalizedConversationId = normalizeConversationId(conversationId);
+    await this.assertConversationWritable(normalizedUserId, normalizedConversationId);
     const ts = new Date();
 
     await (connection || this.db).query(
@@ -262,7 +301,18 @@ class ConversationRepository {
       targetId
     ]);
 
-    return rows.map((item) => {
+    // The same rule as every other read, for all the user's global ids at once (one lookup).
+    const verdicts = await this.ownership.resolveMany({
+      conversationIds: rows.map((item) => normalizeConversationId(item.conversation_id)).filter((id) => this.ownership.isGlobalId(id)),
+      userId: targetId,
+      claim: false
+    });
+    const visible = rows.filter((item) => {
+      const id = normalizeConversationId(item.conversation_id);
+      return !this.ownership.isGlobalId(id) || verdicts.get(id.toLowerCase())?.access === 'owner';
+    });
+
+    return visible.map((item) => {
       const messages = typeof item.messages === 'string' ? JSON.parse(item.messages || '[]') : item.messages;
       return {
         conversation_id: String(item.conversation_id || 'default'),
@@ -297,12 +347,24 @@ class ConversationRepository {
       .filter(Boolean);
   }
 
-  async replaceUserConversations(userId, conversations) {
+  // `rejected` (optional array) receives the ids this user may not use, which are skipped.
+  async replaceUserConversations(userId, conversations, { rejected = [] } = {}) {
     await this.db.init();
     const targetId = String(userId || '').trim();
     if (!targetId) return 0;
 
-    const safeConversations = Array.isArray(conversations) ? conversations : [];
+    const requested = Array.isArray(conversations) ? conversations : [];
+    // One lookup for all the global ids at once (no query per conversation).
+    const idOf = (item) => (typeof item?.conversation_id === 'string' && item.conversation_id.trim() ? item.conversation_id.trim() : 'default');
+    const globalIds = requested.map(idOf).filter((id) => this.ownership.isGlobalId(id));
+    const verdicts = await this.ownership.resolveMany({ conversationIds: globalIds, userId: targetId, claim: true });
+    const safeConversations = requested.filter((item) => {
+      const id = idOf(item);
+      if (!this.ownership.isGlobalId(id)) return true;
+      const allowed = verdicts.get(id.toLowerCase())?.access === 'owner';
+      if (!allowed) rejected.push(id);
+      return allowed;
+    });
     const conn = await this.db.getConnection();
 
     try {
@@ -372,6 +434,7 @@ class ConversationRepository {
 
   async claimTitleGeneration(userId, conversationId) {
     await this.db.init();
+    if (!(await this.canReadConversation(userId, conversationId))) return false;
     const [result] = await this.db.query(
       `UPDATE app_conversations
        SET title_generation_status = 'generating', updated_at = updated_at
@@ -385,6 +448,7 @@ class ConversationRepository {
 
   async completeGeneratedTitle(userId, conversationId, { title, model, generatorVersion, latencyMs }) {
     await this.db.init();
+    if (!(await this.canReadConversation(userId, conversationId))) return false;
     const now = new Date();
     const [result] = await this.db.query(
       `UPDATE app_conversations
@@ -398,6 +462,7 @@ class ConversationRepository {
 
   async completeFallbackTitle(userId, conversationId, { title, model, version, latencyMs, errorCode }) {
     await this.db.init();
+    if (!(await this.canReadConversation(userId, conversationId))) return false;
     const now = new Date();
     const [result] = await this.db.query(
       `UPDATE app_conversations
@@ -415,6 +480,7 @@ class ConversationRepository {
 
   async setManualTitle(userId, conversationId, title) {
     await this.db.init();
+    if (!(await this.canReadConversation(userId, conversationId))) return false;
     const now = new Date();
     const [result] = await this.db.query(
       `UPDATE app_conversations
@@ -423,6 +489,11 @@ class ConversationRepository {
       [title, now, now, String(userId || '').trim(), normalizeConversationId(conversationId)]
     );
     return Number(result?.affectedRows || 0) === 1;
+  }
+
+  // The active owner recorded in the ownership registry, or null (none, quarantined, tombstone).
+  async getConversationOwnerId(conversationId) {
+    return this.ownership.getActiveOwnerId(normalizeConversationId(conversationId));
   }
 
   async conversationExists(conversationId) {

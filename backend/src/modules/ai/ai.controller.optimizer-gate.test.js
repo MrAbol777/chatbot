@@ -1,0 +1,166 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { createAiController } = require('./ai.controller');
+
+// The experimental switch for the Input Optimizer in CHAT (input_optimizer.chat_mode).
+// The default keeps the optimizer running for chat; switching it off must not
+// touch anything but the chat path.
+
+const MESSAGE = 'سلام، یک داستان کوتاه بگو';
+const ENGLISH = 'Hello, tell me a short story';
+
+const createResponse = () => {
+  const res = new EventEmitter();
+  Object.assign(res, {
+    locals: { requestId: 'request-gate-1' },
+    statusCode: 200,
+    headers: {},
+    events: [],
+    destroyed: false,
+    writableEnded: false,
+    status(code) { this.statusCode = code; return this; },
+    setHeader(name, value) { this.headers[name] = value; },
+    flushHeaders() {},
+    write(chunk) { this.events.push(JSON.parse(String(chunk))); return true; },
+    json(payload) { this.payload = payload; return this; },
+    end() { this.writableEnded = true; return this; }
+  });
+  return res;
+};
+
+const createRequest = () => Object.assign(new EventEmitter(), {
+  headers: { authorization: 'Bearer valid', accept: 'application/x-ndjson' },
+  body: { message: MESSAGE, conversationId: 'conversation-gate', turnId: 'turn-gate-0001', attemptId: 'attempt-gate-0001' },
+  aborted: false
+});
+
+const createTurns = () => {
+  const turns = new Map();
+  return {
+    async getTurn(turnId) { return turns.get(turnId) || null; },
+    async beginTurn(input) {
+      const turn = { turn_id: input.turnId, user_id: input.userId, conversation_id: input.conversationId, status: 'streaming' };
+      turns.set(input.turnId, turn);
+      return { turn, created: true };
+    },
+    async beginAttempt() { return true; },
+    async finishAttempt() { return true; },
+    async setNoaReservation() { return true; },
+    async setIntent() { return true; },
+    async markTurn({ turnId, status }) { turns.get(turnId).status = status; }
+  };
+};
+
+function setup({ getPromptFlags } = {}) {
+  const seen = { optimizerCalls: [], chatMessages: [], flagUsers: [] };
+  const aiService = {
+    async getChatBillingProfile() {
+      return { model: 'gemini-2.5-flash', maxOutputTokens: 4096, thinkingBudget: 1024, systemPromptChars: 900 };
+    },
+    async streamChatMessage({ message, originalMessage, onDelta }) {
+      seen.chatMessages.push({ message, originalMessage });
+      await onDelta('یکی بود');
+      return { reply: 'یکی بود', conversationId: 'conversation-gate', model: 'gemini-2.5-flash', tokenUsage: null };
+    }
+  };
+  if (getPromptFlags) {
+    aiService.getPromptFlags = async (userId) => {
+      seen.flagUsers.push(userId);
+      return getPromptFlags(userId);
+    };
+  }
+  const controller = createAiController({
+    aiService,
+    errorsRepository: { logError: async () => undefined },
+    usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
+    chatTurnsRepository: createTurns(),
+    conversationsRepository: { getConversationMessages: async () => [], ensureConversation: async () => null },
+    inputOptimizerService: {
+      async optimizeInput(input) {
+        seen.optimizerCalls.push(input);
+        return { originalText: input.text, optimizedTextEn: ENGLISH, needsClarification: false };
+      }
+    },
+    intentRouterService: { async route() { return { ok: true, route: { intent: 'chat' }, metadata: null }; } },
+    noaBillingService: {
+      async reserve() { return { reservationId: 'r1', status: 'reserved', pricingMode: 'unit', totalNoa: '1.000000', freeNoa: '0.000000' }; },
+      async capture(id) { return { reservationId: id, status: 'captured', pricingMode: 'unit', totalNoa: '1.000000', freeNoa: '0.000000' }; },
+      async release(id) { return { reservationId: id, status: 'released' }; },
+      async settle(id) { return { reservationId: id, status: 'captured' }; },
+      async recordShadowUsage() { return '0'; }
+    },
+    jwt: { verify: () => ({ sub: 'user-1', type: 'user' }) },
+    jwtSecret: 'test-secret'
+  });
+  return { controller, seen };
+}
+
+const send = async (options) => {
+  const harness = setup(options);
+  const res = createResponse();
+  await harness.controller.postChat(createRequest(), res);
+  return { ...harness, res };
+};
+
+test('default: with no flag service the optimizer runs and the chat model gets the English text', async () => {
+  const { seen, res } = await send();
+  assert.equal(seen.optimizerCalls.length, 1);
+  assert.equal(seen.optimizerCalls[0].operationType, 'chat');
+  assert.deepEqual(seen.chatMessages, [{ message: ENGLISH, originalMessage: MESSAGE }]);
+  assert.equal(res.events.at(-1).type, 'done');
+});
+
+test('chat_mode on: the optimizer runs, for the authenticated user', async () => {
+  const { seen } = await send({ getPromptFlags: () => ({ optimizerChatEnabled: true }) });
+  assert.deepEqual(seen.flagUsers, ['user-1']);
+  assert.equal(seen.optimizerCalls.length, 1);
+  assert.equal(seen.chatMessages[0].message, ENGLISH);
+});
+
+test('experiment off: the optimizer is not called and the chat model gets the original text; the answer still streams', async () => {
+  const { seen, res } = await send({ getPromptFlags: () => ({ optimizerChatEnabled: false }) });
+  assert.equal(seen.optimizerCalls.length, 0);
+  assert.deepEqual(seen.chatMessages, [{ message: MESSAGE, originalMessage: MESSAGE }]);
+  const types = res.events.map((event) => event.type);
+  assert.deepEqual(types.filter((type) => type !== 'title'), ['meta', 'delta', 'done']);
+  assert.equal(res.events.at(-1).reply, 'یکی بود');
+});
+
+test('a failing flag lookup keeps the optimizer on', async () => {
+  const { seen, res } = await send({ getPromptFlags: () => { throw new Error('settings down'); } });
+  assert.equal(seen.optimizerCalls.length, 1);
+  assert.equal(res.events.at(-1).type, 'done');
+});
+
+test('a flag answer without the field keeps the optimizer on', async () => {
+  const { seen } = await send({ getPromptFlags: () => ({}) });
+  assert.equal(seen.optimizerCalls.length, 1);
+});
+
+test('the switch exists only on the chat path: no studio or optimizer file reads it', () => {
+  const root = path.join(__dirname, '..', '..');
+  const allowed = new Set([
+    path.join('src', 'modules', 'ai', 'ai.controller.js'),
+    path.join('src', 'modules', 'ai', 'ai.service.js'),
+    path.join('src', 'modules', 'settings', 'defaults.js')
+  ]);
+  const offenders = [];
+  const walk = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!entry.name.endsWith('.js') || entry.name.endsWith('.test.js')) continue;
+      const relative = path.relative(path.join(root, '..'), full);
+      if (relative.startsWith(path.join('src', 'modules', 'prompting')) || allowed.has(relative)) continue;
+      const text = fs.readFileSync(full, 'utf8');
+      if (/optimizerChatEnabled|input_optimizer\.chat_mode|input_optimizer\.chat_user_allowlist/.test(text)) offenders.push(relative);
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});

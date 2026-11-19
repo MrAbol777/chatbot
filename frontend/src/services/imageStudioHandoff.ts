@@ -1,6 +1,8 @@
 import type { ImageStudioHandoff } from '../types';
+import { getActiveStorageUser, imageStudioKeyFor } from '../accountScope';
 
-export const IMAGE_STUDIO_SESSION_KEY = 'danoa:image-studio-state';
+// The studio state of the verified account ('' while nobody is verified: nothing is read or written).
+export const currentImageStudioKey = (): string => imageStudioKeyFor(getActiveStorageUser());
 
 export function normalizeImageStudioHandoff(value: unknown): ImageStudioHandoff | undefined {
   if (!value || typeof value !== 'object') return undefined;
@@ -22,14 +24,18 @@ export function normalizeImageStudioHandoff(value: unknown): ImageStudioHandoff 
 export function stageImageStudioDraft(value: ImageStudioHandoff): void {
   const handoff = normalizeImageStudioHandoff(value);
   if (!handoff) throw new Error('درخواست تصویر معتبر نیست. دوباره از گفتگو وارد شو.');
+  const key = currentImageStudioKey();
+  if (!key) throw new Error('برای انتقال به استودیو باید وارد حساب باشی.');
   // Same-tab storage keeps conversation text out of URLs and survives a page refresh.
-  sessionStorage.setItem(IMAGE_STUDIO_SESSION_KEY, JSON.stringify({ tab: 'create', prompt: handoff.prompt, ratio: '1:1', editSourceId: null, handoff }));
+  sessionStorage.setItem(key, JSON.stringify({ tab: 'create', prompt: handoff.prompt, ratio: '1:1', editSourceId: null, handoff }));
 }
 
 export function clearImageStudioHandoff(): void {
   try {
-    const state = JSON.parse(sessionStorage.getItem(IMAGE_STUDIO_SESSION_KEY) || '{}');
+    const key = currentImageStudioKey();
+    if (!key) return;
+    const state = JSON.parse(sessionStorage.getItem(key) || '{}');
     delete state.handoff;
-    sessionStorage.setItem(IMAGE_STUDIO_SESSION_KEY, JSON.stringify(state));
+    sessionStorage.setItem(key, JSON.stringify(state));
   } catch { /* Normal studio navigation does not require draft storage. */ }
 }

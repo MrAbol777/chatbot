@@ -939,6 +939,75 @@ const SETTING_DEFINITIONS = {
     defaultValue: MEMORY_WRITER_SYSTEM_PROMPT,
     adminEditable: true
   },
+  // ── Prompt architecture preparation (Phase 1) ──────────────────────────────
+  // Every default keeps today's behaviour. See modules/prompting/prompt-flags.js
+  // for what an empty allowlist means for each feature.
+  // The composed architecture does not exist yet: "composed" is recorded in the
+  // logs but changes nothing, and mode stays "legacy" for every user.
+  'ai.prompt.architecture': {
+    label: 'معماری پرامپت چت (فعلاً فقط legacy اجرا می‌شود)',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'legacy',
+    allowedValues: ['legacy', 'composed'],
+    adminEditable: true
+  },
+  // Empty = nobody.
+  'ai.prompt.composed_user_allowlist': {
+    label: 'کاربران آزمایشی معماری composed (شناسه‌ها؛ خالی = هیچ‌کس)',
+    type: 'stringArray',
+    category: 'ai',
+    defaultValue: [],
+    allowEmpty: true,
+    adminEditable: true
+  },
+  'ai.prompt.log_composition': {
+    label: 'ثبت متادیتای غیرحساس ساخت پرامپت در لاگ (نسخه، حالت، فلگ‌ها)',
+    type: 'boolean',
+    category: 'ai',
+    defaultValue: true,
+    adminEditable: true
+  },
+  // legacy: the guard that has been running so far (it also blocks ordinary
+  // answers that contain phrases such as "user requirements").
+  // precise: recognises the private memory document by its structure.
+  'ai.guard.document_leak_mode': {
+    label: 'حالت Guard نشت سند حافظه',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'legacy',
+    allowedValues: ['legacy', 'precise'],
+    adminEditable: true
+  },
+  // on: the input optimizer runs for chat (today). off: it does not run for chat
+  // at all. off_for_allowlist: it does not run for the listed users only.
+  // Image/video studios are not affected by this setting.
+  'input_optimizer.chat_mode': {
+    label: 'Input Optimizer برای چت (on / off / off_for_allowlist)',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'on',
+    allowedValues: ['on', 'off', 'off_for_allowlist'],
+    adminEditable: true
+  },
+  // Empty = nobody (the optimizer stays on for everyone).
+  'input_optimizer.chat_user_allowlist': {
+    label: 'کاربرانی که Input Optimizer چت برایشان خاموش است (در حالت off_for_allowlist؛ خالی = هیچ‌کس)',
+    type: 'stringArray',
+    category: 'ai',
+    defaultValue: [],
+    allowEmpty: true,
+    adminEditable: true
+  },
+  // Retired compatibility key: stored true values are ignored by authorization.
+  // Historical ownership needs independent evidence and an approved manifest.
+  'ownership.legacy_single_row_claim': {
+    label: 'گزینهٔ منسوخ؛ مالکیت تاریخی فقط با Manifest تأییدشده ثبت می‌شود',
+    type: 'boolean',
+    category: 'ai',
+    defaultValue: false,
+    adminEditable: false
+  },
   'auth.otp.expire_seconds': {
     label: 'زمان اعتبار کد OTP (ثانیه)',
     type: 'number',
@@ -1054,7 +1123,9 @@ const coerceSettingValue = (key, value) => {
 
   if (definition.type === 'stringArray') {
     const items = normalizeStringArray(value);
-    if (items.length === 0) {
+    // Most lists must name at least one value; a list marked allowEmpty (an
+    // opt-in cohort) may be cleared again.
+    if (items.length === 0 && !definition.allowEmpty) {
       throw new Error(`${key} cannot be empty`);
     }
     if (Array.isArray(definition.allowedValues)) {

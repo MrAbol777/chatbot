@@ -1,11 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createPersonalizationService, PersonalizationError } = require('./personalization.service');
 const { findSensitiveData, cleanText } = require('./personalization.sanitize');
 const { createConversationContextBuilder } = require('../conversation-memory/conversation-context-builder.service');
 const { createPersonalizationRouter, createPersonalizationBodyParser } = require('./personalization.routes');
 const { createPersonalizationNightlyService, validateGeneratedSummary, tehranParts } = require('./personalization.nightly');
+const { createCookieCsrfProtection } = require('../auth/principal');
 
 // In-memory repository that mirrors the real one's contract.
 function createFakeRepository({ age = 15 } = {}) {
@@ -189,6 +192,45 @@ test('routes require authentication and return Persian errors for rejected input
     assert.equal((await bad.json()).error, 'PERSONAL_DATA_NOT_ALLOWED');
     const badPersona = await fetch(`${base}/api/personalization`, { method: 'PUT', headers, body: JSON.stringify({ persona: 'evil' }) });
     assert.equal(badPersona.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('application mounts personalization CSRF protection before its router', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../app.js'), 'utf8');
+  const guard = source.indexOf("app.use('/api/personalization', createCookieCsrfProtection(");
+  const router = source.indexOf('app.use(createPersonalizationRouter(');
+  assert.ok(guard >= 0, 'personalization must preserve the production CSRF middleware');
+  assert.ok(guard < router, 'CSRF protection must run before personalization mutations');
+});
+
+test('personalization cookie writes require allowed origin and valid CSRF; reads do not', async () => {
+  const { service } = makeService({ age: 15 });
+  const app = express();
+  const principal = { userId: 'u1' };
+  const principalResolver = { resolve: async (req) => {
+    req.authPrincipal = principal;
+    return { principal, supplied: { session: true }, session: { userId: 'u1' } };
+  } };
+  app.use('/api/personalization', createPersonalizationBodyParser());
+  app.use('/api/personalization', createCookieCsrfProtection({
+    principalResolver,
+    sessionRepository: { validateCsrf: (_session, token) => token === 'test-csrf' },
+    allowedOrigins: ['https://danoa.test']
+  }));
+  app.use(createPersonalizationRouter({ principalResolver, service }));
+  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const url = `http://127.0.0.1:${server.address().port}/api/personalization`;
+  try {
+    const put = (headers) => fetch(url, {
+      method: 'PUT', headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ persona: 'patient_teacher' })
+    });
+    assert.equal((await fetch(url)).status, 200);
+    assert.equal((await put({ origin: 'https://other.test', 'x-csrf-token': 'test-csrf' })).status, 403);
+    assert.equal((await put({ origin: 'https://danoa.test' })).status, 403);
+    assert.equal((await put({ origin: 'https://danoa.test', 'x-csrf-token': 'test-csrf' })).status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

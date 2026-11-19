@@ -24,7 +24,7 @@ test('upload image contract rejects an unauthenticated read before it touches st
   const app = express();
   app.use('/api/uploads', createUploadsReadRouter({
     requireAuthenticated: (_req, res) => res.status(401).json({ error: 'AUTHENTICATION_REQUIRED' }),
-    getUploadedImageById: async () => {
+    getImageForUser: async () => {
       storageRead = true;
       return null;
     }
@@ -45,7 +45,7 @@ test('upload image contract returns the image once the authenticated middleware 
       req.user = { id: 'user-1' };
       next();
     },
-    getUploadedImageById: async () => ({
+    getImageForUser: async () => ({
       mimeType: 'image/png',
       base64: Buffer.from('safe-image').toString('base64')
     })

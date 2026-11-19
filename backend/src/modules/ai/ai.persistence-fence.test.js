@@ -9,7 +9,7 @@ const { ChatMessageRepository } = require('../../repositories/ChatMessageReposit
 const leaseLost = () => Object.assign(new Error('lease lost'), { code: 'CHAT_EXECUTION_LEASE_LOST' });
 const initial = [{ id: 'before-user', role: 'user', content: 'سؤال قبلی', timestamp: '2026-10-28T10:00:00Z' }];
 const concurrent = { id: 'concurrent-assistant', role: 'assistant', content: 'پاسخ دیگری که بعداً ذخیره شد', timestamp: '2026-10-28T10:01:00Z' };
-const input = { message: 'جواب بده', profile: { id: 'owner' }, conversationId: 'conversation', turnId: 'turn-fenced', imageIds: [] };
+const input = { message: 'جواب بده', userId: 'owner', profile: { id: 'owner' }, conversationId: 'conversation', turnId: 'turn-fenced', imageIds: [] };
 
 function fixture() {
   const connection = { name: 'shared-transaction' };

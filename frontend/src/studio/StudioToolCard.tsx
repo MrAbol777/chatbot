@@ -1,4 +1,5 @@
 import Icon, { type IconName } from '../components/Icon';
+import StudioToolPreview from './StudioToolPreview';
 import type { StudioTool } from './studio.types';
 
 const icons: Record<StudioTool['id'], IconName> = {
@@ -25,14 +26,15 @@ export default function StudioToolCard({ tool, onOpen }: Props) {
       aria-describedby={descriptionId}
       onClick={onOpen}
     >
-      <span className="studio-hub__tool-icon" aria-hidden="true">
-        <Icon name={icons[tool.id]} size={25} />
-      </span>
+      <StudioToolPreview toolId={tool.id} />
       <span className="studio-hub__tool-copy">
-        <span id={titleId} className="studio-hub__tool-title">{tool.title}</span>
+        <span className="studio-hub__tool-title-row">
+          <Icon name={icons[tool.id]} size={20} aria-hidden="true" />
+          <span id={titleId} className="studio-hub__tool-title">{tool.title}</span>
+          <Icon name="chevron-left" size={18} className="studio-hub__tool-arrow" aria-hidden="true" />
+        </span>
         <span id={descriptionId} className="studio-hub__tool-description">{tool.description}</span>
       </span>
-      <Icon name="chevron-left" size={17} className="studio-hub__tool-arrow" aria-hidden="true" />
     </button>
   );
 }

@@ -1,6 +1,9 @@
 import { randomUuid } from '../utils/randomId';
 
-export const IMAGE_STUDIO_OPERATIONS_KEY = 'danoa:image-studio-pending-operations:v1';
+import { getActiveStorageUser, imageStudioOperationsKeyFor } from '../accountScope';
+
+// The pending-operation journal belongs to the verified account ('' while nobody is verified).
+const operationsKey = (): string => imageStudioOperationsKeyFor(getActiveStorageUser());
 const MAX_PENDING_OPERATIONS = 50;
 
 export type ImageStudioOperationInput = {
@@ -98,7 +101,9 @@ export async function fingerprintImageStudioOperation(input: ImageStudioOperatio
 }
 
 export function readPendingImageStudioOperations(): PendingImageStudioOperation[] {
-  const raw = sessionStorage.getItem(IMAGE_STUDIO_OPERATIONS_KEY);
+  const key = operationsKey();
+  if (!key) return [];
+  const raw = sessionStorage.getItem(key);
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -120,7 +125,9 @@ export async function prepareImageStudioOperation(input: ImageStudioOperationInp
   if (pending.length >= MAX_PENDING_OPERATIONS) throw new Error('چند درخواست با نتیجهٔ نامشخص باقی مانده است؛ پیش از ارسال تازه، تصاویر من را بررسی کن.');
   const operation: PendingImageStudioOperation = { version: 1, key: randomUuid(), fingerprint, createdAt: new Date().toISOString() };
   try {
-    sessionStorage.setItem(IMAGE_STUDIO_OPERATIONS_KEY, JSON.stringify([...pending, operation]));
+    const key = operationsKey();
+    if (!key) throw new Error('NO_VERIFIED_ACCOUNT'); // a paid request never starts without a journal for the verified account
+    sessionStorage.setItem(key, JSON.stringify([...pending, operation]));
   } catch {
     // A key that cannot survive a refresh must never reach the paid endpoint.
     throw new Error('ذخیرهٔ شناسهٔ درخواست انجام نشد. ذخیره‌سازی مرورگر را فعال کن و دوباره تلاش کن.');
@@ -130,5 +137,7 @@ export async function prepareImageStudioOperation(input: ImageStudioOperationInp
 
 export function acknowledgeImageStudioOperation(key: string): void {
   const pending = readPendingImageStudioOperations();
-  sessionStorage.setItem(IMAGE_STUDIO_OPERATIONS_KEY, JSON.stringify(pending.filter((operation) => operation.key !== key)));
+  const journalKey = operationsKey();
+  if (!journalKey) return;
+  sessionStorage.setItem(journalKey, JSON.stringify(pending.filter((operation) => operation.key !== key)));
 }

@@ -57,7 +57,7 @@ async function run(service, level = 'medium') {
   const deltas = [];
   const result = await service.streamChatMessage({
     message: 'قیمت دلار امروز چنده؟',
-    profile: { id: 'user-1' },
+    userId: 'user-1', profile: { id: 'user-1' },
     conversationId: 'c1',
     turnId: 't1',
     requestId: 'r1',

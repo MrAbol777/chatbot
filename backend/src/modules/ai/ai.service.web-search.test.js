@@ -76,7 +76,7 @@ test('a search turn sends the search tool with the level limits and stores its s
   const deltas = [];
   const result = await service.streamChatMessage({
     message: 'قیمت دلار امروز چنده؟',
-    profile: { id: 'user-1' },
+    userId: 'user-1', profile: { id: 'user-1' },
     conversationId: 'c1',
     turnId: 'turn-1',
     requestId: 'r1',
@@ -111,7 +111,7 @@ test('a plain turn sends no search tool and stores no sources', async (t) => {
   });
   const { service, saved } = build();
   const result = await service.streamChatMessage({
-    message: 'سلام', profile: { id: 'user-1' }, conversationId: 'c1', turnId: 'turn-2', requestId: 'r2', onDelta: () => {}
+    message: 'سلام', userId: 'user-1', profile: { id: 'user-1' }, conversationId: 'c1', turnId: 'turn-2', requestId: 'r2', onDelta: () => {}
   });
   assert.equal(body.tools, undefined);
   assert.doesNotMatch(body.systemInstruction.parts[0].text, /Web search is available for this answer/);

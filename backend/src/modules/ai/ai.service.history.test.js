@@ -86,7 +86,7 @@ const stream = (service, { message = 'سؤال جدید', turnId = 'turn-new-1',
   const deltas = [];
   return service.streamChatMessage({
     message,
-    profile: { id: 'user-1' },
+    userId: 'user-1', profile: { id: 'user-1' },
     conversationId,
     turnId,
     requestId: 'r1',
@@ -289,7 +289,7 @@ test('the non-streaming reply path shows the model the same history', async () =
     conversationMemoryWriterService: { async runExclusive(_id, task) { return task(); }, async updateAfterTurn() {} },
     logger: { log() {} }
   });
-  const result = await send.sendChatMessage({ message: 'سؤال جدید', profile: { id: 'user-1' }, conversationId: 'conv-1', turnId: 'turn-new-2', requestId: 'r2' });
+  const result = await send.sendChatMessage({ message: 'سؤال جدید', userId: 'user-1', profile: { id: 'user-1' }, conversationId: 'conv-1', turnId: 'turn-new-2', requestId: 'r2' });
 
   assert.equal(result.reply, 'جواب غیر زنده');
   assert.deepEqual(contentsOf(body), [

@@ -14,8 +14,8 @@ const createResolver = () =>
   createPrincipalResolver({
     jwt: {
       verify(token) {
-        if (token === 'otp-token') return { sub: 'otp-user' };
-        if (token === 'shared-token') return { sub: 'shared-user' };
+        if (token === 'otp-token') return { sub: 'otp-user', type: 'user' };
+        if (token === 'shared-token') return { sub: 'shared-user', type: 'user' };
         throw new Error('invalid');
       }
     },

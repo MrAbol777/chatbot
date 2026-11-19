@@ -1,3 +1,4 @@
+const { validate: isUuid } = require('uuid');
 function createConversationsService({
   usersRepository,
   conversationsRepository,
@@ -24,23 +25,20 @@ function createConversationsService({
     }
     return title;
   };
-  const resolveUserId = async (userId, profile) => {
+  // The owner comes from the authenticated principal. The request's profile never decides
+  // who the user is, and no user is created or looked up from a phone number here.
+  const resolveUserId = async (userId) => {
     const explicit = typeof userId === 'string' || typeof userId === 'number' ? String(userId).trim() : '';
-    return explicit || usersRepository.ensureUserExists(profile || {});
+    if (!explicit) {
+      throw Object.assign(new Error('AUTHENTICATED_USER_REQUIRED'), { code: 'AUTHENTICATED_USER_REQUIRED' });
+    }
+    return explicit;
   };
 
   const createConversation = async ({ userId: ownerUserId, profile }) => {
     const safeProfile = profile || {};
     const userId = await resolveUserId(ownerUserId, safeProfile);
-    const conversationId =
-      conversationMemoryService && typeof conversationMemoryService.generateConversationId === 'function'
-        ? conversationMemoryService.generateConversationId()
-        : `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-
-    await conversationsRepository.ensureConversation(userId, conversationId, {
-      title: '',
-      messages: []
-    });
+    const conversationId = await conversationsRepository.createNewConversation(userId);
 
     if (conversationMemoryService && typeof conversationMemoryService.createInitialForConversation === 'function') {
       await conversationMemoryService.createInitialForConversation(conversationId, { userId });
@@ -107,8 +105,11 @@ function createConversationsService({
         : []
     }));
 
-    const savedCount = await conversationsRepository.replaceUserConversations(userId, normalizedItems);
-    return { success: true, savedCount };
+    // Conversations this user does not own (somebody else's UUID, a quarantined one) are
+    // skipped, not written, and counted.
+    const rejected = [];
+    const savedCount = await conversationsRepository.replaceUserConversations(userId, normalizedItems, { rejected });
+    return { success: true, savedCount, rejectedCount: rejected.length };
   };
 
   const logLoadError = async (error) => {
@@ -133,7 +134,9 @@ function createConversationsService({
     const normalizedTitle = normalizeManualTitle(title);
     const changed = await conversationsRepository.setManualTitle(userId, conversationId, normalizedTitle);
     if (!changed) {
-      if (await conversationsRepository.conversationExists(conversationId)) {
+      // For a UUID the answer is always "not found": whether somebody else's (or a quarantined) conversation
+      // exists is not something to reveal. User-local ids keep the previous answer.
+      if (!isUuid(String(conversationId || '').trim()) && await conversationsRepository.conversationExists(conversationId)) {
         const error = new Error('CONVERSATION_FORBIDDEN');
         error.code = 'CONVERSATION_FORBIDDEN';
         throw error;

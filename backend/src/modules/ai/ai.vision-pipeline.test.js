@@ -64,7 +64,7 @@ test('vision analysis and original prompt are grounded through the main chat mod
   });
 
   const result = await service.composeVisionChatReply({
-    profile: { id: 'user-1' },
+    userId: 'user-1', profile: { id: 'user-1' },
     conversationId: 'conversation-1',
     userMessage: 'این نقاشی قشنگه؟',
     visionAnalysis: 'تصویر یک خورشید زرد و خانه‌ای با مدادشمعی را نشان می‌دهد.',
@@ -103,7 +103,7 @@ test('empty vision output never reaches the chat provider', async () => {
 
   await assert.rejects(
     service.composeVisionChatReply({
-      profile: { id: 'user-1' },
+      userId: 'user-1', profile: { id: 'user-1' },
       userMessage: 'این چیه؟',
       visionAnalysis: '   '
     }),

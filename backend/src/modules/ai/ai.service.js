@@ -2,9 +2,13 @@ const { streamOpenAIChat, streamGeminiContent } = require('./provider-stream');
 const { estimatePromptTokens, recordModelUsage } = require('./usage-meter');
 const {
   createConversationDocumentLeakError,
-  isConversationDocumentLeak,
-  releaseSafeStreamText
+  createStreamLeakGuard,
+  isDocumentLeak
 } = require('../conversation-memory/conversation-document-leak-guard');
+const { createPromptVersionResolver } = require('../prompting/prompt-version');
+const { describeFlagsForLog, readPromptFlags } = require('../prompting/prompt-flags');
+const { resolveProviderIdentity } = require('../prompting/provider-identity');
+const { assertConversationAccess } = require('../conversations/conversation-access');
 const {
   buildImmediateCompletionMessages,
   isDeferredWorkReply
@@ -28,6 +32,41 @@ const { buildRetrievalInstruction } = require('./search/context-block');
 const { createQueryPlanner } = require('./search/query-planner');
 const { createSearxngClient } = require('./search/searxng-client');
 const { createWebSearchService } = require('./search/orchestrator');
+
+// Appended to the system prompt file on every chat turn (both the streamed and
+// the non-streamed path). Kept as one constant so the two cannot drift apart;
+// the text is exactly what was previously written inline.
+const LEGACY_CHAT_PROMPT_SUFFIX = 'Image creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.';
+
+// The user of a chat call is the AUTHENTICATED user, passed in by the caller from
+// the verified principal. Nothing the client put in a request (profile, phone,
+// id, age...) is used to find, create or update a user, so there is no fallback:
+// without an id the call fails.
+const requireAuthenticatedUserId = (value) => {
+  const id = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  if (!id) {
+    throw Object.assign(new Error('AUTHENTICATED_USER_REQUIRED'), { code: 'AUTHENTICATED_USER_REQUIRED', statusCode: 401 });
+  }
+  return id;
+};
+
+// Where Gemini models are called. One constant for every Gemini request, so the
+// provider named in the logs is the one the request really goes to.
+const GEMINI_ENDPOINT_ORIGIN = 'https://api.metisai.ir';
+
+// Only counters go to the logs, never any text.
+const USAGE_LOG_KEYS = [
+  'promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'totalTokenCount', 'cachedContentTokenCount',
+  'prompt_tokens', 'completion_tokens', 'total_tokens'
+];
+const pickUsageForLog = (usage) => {
+  if (!usage || typeof usage !== 'object') return null;
+  const picked = {};
+  for (const key of USAGE_LOG_KEYS) {
+    if (Number.isFinite(Number(usage[key])) && usage[key] !== null && usage[key] !== '') picked[key] = Number(usage[key]);
+  }
+  return Object.keys(picked).length ? picked : null;
+};
 
 const normalizeHistory = (history, currentMessage) => {
   const clean = Array.isArray(history)
@@ -304,6 +343,7 @@ function createAiService({
   conversationMemoryWriterService = null,
   uploadedImagesRepository = null,
   webSearchService = null,
+  chatProvider = null,
   logger = console
 }) {
   const log = (scope, message, meta) => {
@@ -315,8 +355,87 @@ function createAiService({
   const isGeminiModel = (modelName) =>
     typeof modelName === 'string' && modelName.toLowerCase().includes('gemini');
 
-  const getChatSettings = async () => {
-    const runtimeConfig = await promptService.getRuntimeConfig();
+  // ─── Prompt flags, version and log metadata (Phase 1: observation only) ───
+  // Nothing here changes what the model is sent. Any trouble reading the
+  // settings means the defaults, which are today's behaviour.
+  const resolvePromptVersion = createPromptVersionResolver();
+
+  // Where one call reads the settings from. By default every read goes to the
+  // repository, so a changed setting is seen by the next read. A request can
+  // instead share one SNAPSHOT (createSettingsSnapshot) so that all of its reads
+  // see the same values and cost one query; a snapshot lives as long as the
+  // request and is never reused by another one.
+  const directSource = {
+    getAll: () => settingsRepository.getAll(),
+    getRuntimeConfig: () => promptService.getRuntimeConfig()
+  };
+  const createSettingsSnapshot = () => {
+    let all = null;
+    let runtime = null;
+    return {
+      getAll() {
+        if (!all) all = Promise.resolve().then(() => directSource.getAll());
+        return all;
+      },
+      getRuntimeConfig() {
+        if (!runtime) runtime = Promise.resolve().then(() => directSource.getRuntimeConfig());
+        return runtime;
+      }
+    };
+  };
+
+  const getPromptFlags = async (userId, { source = directSource, historyUserId } = {}) => {
+    let settings = {};
+    if (settingsRepository && typeof settingsRepository.getAll === 'function') {
+      settings = await source.getAll().catch(() => ({}));
+    }
+    return readPromptFlags(settings, userId, { historyUserId: historyUserId ?? userId });
+  };
+
+  // What was composed, without any of its text.
+  const logPromptComposed = ({ flags, promptVersion, requestId, turnId = null, messages, recentTurns = null, search = null }) => {
+    if (!flags.logComposition) return;
+    const system = Array.isArray(messages) && typeof messages[0]?.content === 'string' ? messages[0].content : '';
+    log('CHAT', 'prompt_composed', {
+      requestId,
+      turnId,
+      promptVersion,
+      promptMode: flags.mode,
+      flags: describeFlagsForLog(flags),
+      messageCount: Array.isArray(messages) ? messages.length : 0,
+      systemChars: system.length,
+      memoryIncluded: system.includes('<private-conversation-memory>'),
+      historyTurns: recentTurns ? recentTurns.turns : 0,
+      webSearchLevel: search?.level || null,
+      webSearchMode: search?.mode || null
+    });
+  };
+
+  // One line per model call of the turn: "primary" is the answer, "repair" is the
+  // second call that redoes a reply which only promised work for later. Each line
+  // carries that call's own usage; nothing is summed, so nothing is counted twice.
+  const logPromptUsage = ({ flags, promptVersion, requestId, turnId = null, aiResult, call = 'primary' }) => {
+    if (!flags.logComposition) return;
+    const model = aiResult?.model || null;
+    const identity = resolveProviderIdentity({
+      model, baseUrl, configuredProvider: chatProvider, geminiOrigin: GEMINI_ENDPOINT_ORIGIN
+    });
+    log('CHAT', 'prompt_turn_usage', {
+      requestId,
+      turnId,
+      promptVersion,
+      promptMode: flags.mode,
+      call,
+      model,
+      provider: identity.provider,
+      endpointHost: identity.endpointHost,
+      engine: identity.route,
+      tokenUsage: pickUsageForLog(aiResult?.tokenUsage)
+    });
+  };
+
+  const getChatSettings = async (source = directSource) => {
+    const runtimeConfig = await source.getRuntimeConfig();
     if (!settingsRepository || typeof settingsRepository.getAll !== 'function') {
       return {
         model: runtimeConfig.model || 'gemini-2.5-flash',
@@ -326,7 +445,7 @@ function createAiService({
       };
     }
 
-    const settings = await settingsRepository.getAll();
+    const settings = await source.getAll();
     return {
       model: typeof settings['ai.chat.model'] === 'string' && settings['ai.chat.model'].trim()
         ? settings['ai.chat.model'].trim()
@@ -389,10 +508,10 @@ function createAiService({
   // after every message, exactly as before. With a budget it also sees the last
   // turns word for word, and the document is updated only when turns are about
   // to fall out of that window.
-  const readContextPlan = async (userId) => {
+  const readContextPlan = async (userId, source = directSource) => {
     const off = { historyBudgetTokens: 0, memoryUpdateMode: 'every_turn' };
     if (!settingsRepository || typeof settingsRepository.getAll !== 'function') return off;
-    const settings = await settingsRepository.getAll().catch(() => ({}));
+    const settings = await source.getAll().catch(() => ({}));
     const budget = boundedInteger(settings['ai.context.history_budget_tokens'], 0, 0, 8000);
     if (budget < MIN_PLAN_BUDGET_TOKENS) return off;
     const allowlist = Array.isArray(settings['ai.context.history_user_allowlist'])
@@ -465,7 +584,7 @@ function createAiService({
   const callSideModel = async ({ model, systemPrompt, userText, timeoutMs, maxOutputTokens }) => {
     if (!apiKey) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
     const response = await httpClient.post(
-      `https://api.metisai.ir/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      `${GEMINI_ENDPOINT_ORIGIN}/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: [{ text: userText }] }],
@@ -499,11 +618,11 @@ function createAiService({
   // The chat model, limits and timeout one web search level runs with, or null
   // when search cannot run: switched off, or only Gemini's own search is chosen
   // and the chat model is not Gemini. The SearXNG paths work with any model.
-  const getWebSearchProfile = async (level) => {
+  const getWebSearchProfile = async (level, source = directSource) => {
     if (!WEB_SEARCH_LEVELS.includes(level)) return null;
-    const runtime = await getChatSettings();
+    const runtime = await getChatSettings(source);
     const settings = settingsRepository && typeof settingsRepository.getAll === 'function'
-      ? await settingsRepository.getAll()
+      ? await source.getAll()
       : {};
     const search = resolveWebSearchSettings(settings);
     const routing = resolveSearchSettings(settings);
@@ -575,7 +694,7 @@ function createAiService({
 
     const runtimeConfig = await getChatSettings();
     const geminiModel = runtimeConfig.model || 'gemini-2.5-flash';
-    const geminiEndpoint = `https://api.metisai.ir/v1beta/models/${geminiModel}:generateContent`;
+    const geminiEndpoint = `${GEMINI_ENDPOINT_ORIGIN}/v1beta/models/${geminiModel}:generateContent`;
     const payload = buildGeminiPayload(messages, {
       temperature: Number.isFinite(Number(options.temperature)) ? options.temperature : runtimeConfig.temperature,
       maxOutputTokens: options.maxOutputTokens,
@@ -662,7 +781,7 @@ function createAiService({
       throw error;
     }
 
-    const runtimeConfig = await getChatSettings();
+    const runtimeConfig = await getChatSettings(context.settingsSource || directSource);
     const requestedTimeoutMs = Number(context.timeoutMs);
     const totalTimeoutMs = Number.isFinite(requestedTimeoutMs)
       ? Math.max(5000, Math.min(120000, requestedTimeoutMs))
@@ -805,9 +924,9 @@ function createAiService({
     }
   };
 
-  const callOpenAIStream = async (messages, { requestId = 'unknown', signal, onDelta, webSearch = null } = {}) => {
+  const callOpenAIStream = async (messages, { requestId = 'unknown', signal, onDelta, webSearch = null, settingsSource = null } = {}) => {
     if (!apiKey) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
-    const runtimeConfig = await getChatSettings();
+    const runtimeConfig = await getChatSettings(settingsSource || directSource);
     // A search turn runs on the model its profile was priced for, with the
     // level's limits and its own, longer timeout.
     // `mode` is set once the turn knows how it searches: Gemini's own Google
@@ -827,7 +946,7 @@ function createAiService({
     try {
       if (isGeminiModel(model)) {
         const result = await streamGeminiContent({
-          endpoint: `https://api.metisai.ir/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`,
+          endpoint: `${GEMINI_ENDPOINT_ORIGIN}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`,
           apiKey,
           payload: buildGeminiPayload(messages, {
             model,
@@ -864,7 +983,9 @@ function createAiService({
     }
   };
 
-  const sendChatMessage = async ({ message, originalMessage = '', profile, history, conversationId, imageIds, requestId, turnId = null, withPersistence }) => {
+  const sendChatMessage = async ({ message, originalMessage = '', profile, history, conversationId, imageIds, requestId, turnId = null, withPersistence, settingsSource = null, userId: authenticatedUserId = null }) => {
+    const userId = requireAuthenticatedUserId(authenticatedUserId);
+    const settingsFor = settingsSource || directSource;
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
     const userMessageCreatedAt = new Date();
     const rawImageIds = Array.isArray(imageIds) ? imageIds : [];
@@ -905,7 +1026,7 @@ function createAiService({
       throw error;
     }
 
-    const resolvedImages = hasImages ? await uploadedImagesRepository.getByIds(normalizedImageIds) : [];
+    const resolvedImages = hasImages ? await uploadedImagesRepository.getByIds(normalizedImageIds, { userId, action: 'use_in_chat' }) : [];
     if (resolvedImages.length !== normalizedImageIds.length) {
       const error = new Error('IMAGE_NOT_FOUND');
       error.code = 'IMAGE_NOT_FOUND';
@@ -916,7 +1037,6 @@ function createAiService({
       throw error;
     }
 
-    const userId = await usersRepository.ensureUserExists(profile || {});
     const messageForHistory = (typeof originalMessage === 'string' && originalMessage.trim()) ? originalMessage.trim() : (trimmedMessage || '📷 عکس ارسال شد');
     const category = detectCategory(messageForHistory);
     let normalizedConversationId =
@@ -934,6 +1054,7 @@ function createAiService({
     }
     const memoryKey = `${userId}:${normalizedConversationId}`;
 
+    await assertConversationAccess({ conversationsRepository, userId, conversationId: normalizedConversationId });
     if (conversationsRepository && typeof conversationsRepository.ensureConversation === 'function') {
       await conversationsRepository.ensureConversation(userId, normalizedConversationId);
     }
@@ -959,12 +1080,14 @@ function createAiService({
       });
     }
 
-    const systemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.`;
+    const systemPrompt = `${await promptService.getSystemPrompt()}\n\n${LEGACY_CHAT_PROMPT_SUFFIX}`;
+    const promptFlags = await getPromptFlags(userId, { source: settingsFor });
+    const promptVersion = resolvePromptVersion({ mode: promptFlags.mode, staticText: systemPrompt });
     const previousDocument =
       conversationMemoryService && typeof conversationMemoryService.readForConversation === 'function'
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;
-    const contextPlan = await readContextPlan(userId);
+    const contextPlan = await readContextPlan(userId, settingsFor);
     const recentTurns = await loadHistoryWindow({ userId, conversationId: normalizedConversationId, turnId, plan: contextPlan });
     let messages = [
       {
@@ -1003,18 +1126,21 @@ function createAiService({
 
     const isFirstMessage = dbHistory.filter((item) => item.role === 'user').length === 0;
     const responseStart = Date.now();
-    let aiResult = await callOpenAI(messages, { requestId });
+    logPromptComposed({ flags: promptFlags, promptVersion, requestId, turnId, messages, recentTurns });
+    let aiResult = await callOpenAI(messages, { requestId, settingsSource: settingsFor });
+    logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult });
     let reply = removeExtraGreeting(aiResult.reply, isFirstMessage);
     if (isDeferredWorkReply(reply)) {
       log('CHAT', 'deferred_work_reply_repaired', { requestId, conversationId: normalizedConversationId });
-      aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId });
+      aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId, settingsSource: settingsFor });
+      logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult, call: 'repair' });
       reply = removeExtraGreeting(aiResult.reply, isFirstMessage);
       if (isDeferredWorkReply(reply)) {
         throw Object.assign(new Error('DEFERRED_WORK_REPLY'), { code: 'DEFERRED_WORK_REPLY' });
       }
     }
     const responseTimeMs = Date.now() - responseStart;
-    if (isConversationDocumentLeak(reply)) {
+    if (isDocumentLeak(reply, promptFlags.leakGuardMode)) {
       throw createConversationDocumentLeakError();
     }
     const assistantMessageCreatedAt = new Date();
@@ -1073,29 +1199,33 @@ function createAiService({
     return executeTurn();
   };
 
-  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta, withPersistence, webSearch = null }) => {
+  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, requestId, turnId, signal, onDelta, withPersistence, webSearch = null, settingsSource = null, userId: authenticatedUserId = null }) => {
+    const userId = requireAuthenticatedUserId(authenticatedUserId);
+    const settingsFor = settingsSource || directSource;
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
     const normalizedImageIds = normalizeImageIds(imageIds);
     if (!trimmedMessage && normalizedImageIds.length === 0) {
       throw Object.assign(new Error('INVALID_MESSAGE'), { code: 'INVALID_MESSAGE' });
     }
-    const resolvedImages = normalizedImageIds.length > 0 ? await uploadedImagesRepository.getByIds(normalizedImageIds) : [];
+    const resolvedImages = normalizedImageIds.length > 0 ? await uploadedImagesRepository.getByIds(normalizedImageIds, { userId, action: 'use_in_chat' }) : [];
     if (resolvedImages.length !== normalizedImageIds.length) {
       throw Object.assign(new Error('IMAGE_NOT_FOUND'), { code: 'IMAGE_NOT_FOUND' });
     }
-    const userId = await usersRepository.ensureUserExists(profile || {});
     const normalizedConversationId = typeof conversationId === 'string' && conversationId.trim() ? conversationId.trim() : 'default';
     const messageForHistory = (typeof originalMessage === 'string' && originalMessage.trim()) ? originalMessage.trim() : (trimmedMessage || '📷 عکس ارسال شد');
     const category = detectCategory(messageForHistory);
+    await assertConversationAccess({ conversationsRepository, userId, conversationId: normalizedConversationId });
     await conversationsRepository.ensureConversation(userId, normalizedConversationId);
 
     const executeTurn = async () => {
       const dbHistory = await conversationsRepository.getConversationMessages(userId, normalizedConversationId);
-      const baseSystemPrompt = `${await promptService.getSystemPrompt()}\n\nImage creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.`;
+      const baseSystemPrompt = `${await promptService.getSystemPrompt()}\n\n${LEGACY_CHAT_PROMPT_SUFFIX}`;
+      const promptFlags = await getPromptFlags(userId, { source: settingsFor });
+      const promptVersion = resolvePromptVersion({ mode: promptFlags.mode, staticText: baseSystemPrompt });
       const previousDocument = conversationMemoryService?.readForConversation
         ? await conversationMemoryService.readForConversation(normalizedConversationId, { userId }, { createIfMissing: true })
         : null;
-      const contextPlan = await readContextPlan(userId);
+      const contextPlan = await readContextPlan(userId, settingsFor);
       const recentTurns = await loadHistoryWindow({ userId, conversationId: normalizedConversationId, turnId, plan: contextPlan });
 
       // How this turn searches. Gemini's own search is a tool the chat model
@@ -1145,23 +1275,27 @@ function createAiService({
       if (retrieval?.contextBlock) messages = appendToLastUserMessage(messages, retrieval.contextBlock);
 
       let reply = '';
-      let heldDelta = '';
+      // Holds back the tail of the stream until it is known not to be the
+      // private memory document. "legacy" is the guard that has always run.
+      const leakGuard = createStreamLeakGuard({ mode: promptFlags.leakGuardMode });
       const responseStart = Date.now();
+      logPromptComposed({ flags: promptFlags, promptVersion, requestId, turnId, messages, recentTurns, search: activeSearch });
       let aiResult = await callOpenAIStream(messages, {
         requestId,
         signal,
         webSearch: activeSearch,
+        settingsSource: settingsFor,
         onDelta: async (delta) => {
           reply += delta;
-          const next = releaseSafeStreamText(heldDelta + delta);
+          const next = leakGuard.push(delta);
           if (next.blocked) throw createConversationDocumentLeakError();
-          heldDelta = next.hold;
           if (next.emit) await onDelta(next.emit);
         }
       });
+      logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult });
       reply = reply.trim();
       if (!reply) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
-      if (isConversationDocumentLeak(reply)) throw createConversationDocumentLeakError();
+      if (leakGuard.isLeak(reply)) throw createConversationDocumentLeakError();
       // What the model searched and cited. A reply the repair call below
       // rewrites without search no longer rests on these sources.
       let webSearchInfo = webSearch
@@ -1170,16 +1304,19 @@ function createAiService({
       if (isDeferredWorkReply(reply)) {
         log('CHAT', 'deferred_work_reply_repaired', { requestId, turnId, conversationId: normalizedConversationId });
         if (webSearchInfo) webSearchInfo = toPublicWebSearch(webSearch.level, null);
-        aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId });
+        aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId, settingsSource: settingsFor });
+        logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult, call: 'repair' });
         reply = String(aiResult.reply || '').trim();
-        heldDelta = '';
+        leakGuard.reset();
         if (!reply) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
         if (isDeferredWorkReply(reply)) {
           throw Object.assign(new Error('DEFERRED_WORK_REPLY'), { code: 'DEFERRED_WORK_REPLY' });
         }
-        if (isConversationDocumentLeak(reply)) throw createConversationDocumentLeakError();
-      } else if (heldDelta) {
-        await onDelta(heldDelta);
+        if (leakGuard.isLeak(reply)) throw createConversationDocumentLeakError();
+      } else {
+        const rest = leakGuard.flush();
+        if (rest.blocked) throw createConversationDocumentLeakError();
+        if (rest.emit) await onDelta(rest.emit);
       }
 
       const persist = typeof withPersistence === 'function' ? withPersistence : (work) => work(null);
@@ -1489,7 +1626,7 @@ function createAiService({
   }) => {
     const normalizedConversationId =
       typeof conversationId === 'string' && conversationId.trim().length > 0 ? conversationId.trim() : 'default';
-    const effectiveUserId = userId || await usersRepository.ensureUserExists(profile || {});
+    const effectiveUserId = requireAuthenticatedUserId(userId);
     const prompt = typeof userMessage === 'string' && userMessage.trim() ? userMessage.trim() : '📷 عکس ارسال شد';
     const now = new Date().toISOString();
     const userMessageId = clientMessageId || (turnId ? `${turnId}-user` : makeMessageId('user-vision'));
@@ -1596,7 +1733,7 @@ function createAiService({
       throw error;
     }
 
-    const effectiveUserId = userId || await usersRepository.ensureUserExists(profile || {});
+    const effectiveUserId = requireAuthenticatedUserId(userId);
     const normalizedConversationId =
       typeof conversationId === 'string' && conversationId.trim().length > 0 ? conversationId.trim() : 'default';
     const baseSystemPrompt = await promptService.getSystemPrompt();
@@ -1666,8 +1803,8 @@ function createAiService({
     // What token billing needs to size a chat turn's reservation.
     // `webSearch` is the profile of a search turn: it replaces the model and
     // the reply limits the reservation ceiling is sized from.
-    getChatBillingProfile: async ({ webSearch = null } = {}) => {
-      const runtime = await getChatSettings();
+    getChatBillingProfile: async ({ webSearch = null, settingsSource = null } = {}) => {
+      const runtime = await getChatSettings(settingsSource || directSource);
       const systemPrompt = await promptService.getSystemPrompt().catch(() => '');
       const model = webSearch ? webSearch.model : runtime.model;
       const maxOutputTokens = webSearch ? webSearch.maxOutputTokens : runtime.maxOutputTokens;
@@ -1689,7 +1826,11 @@ function createAiService({
     },
     getWebSearchProfile,
     // What the chat model will be shown of the conversation (0: the document only).
-    getContextPlan: readContextPlan,
+    getContextPlan: (userId, source) => readContextPlan(userId, source || directSource),
+    // The prompt-architecture flags for one user (see modules/prompting/prompt-flags.js).
+    getPromptFlags,
+    // One request shares one snapshot of the settings (see createSettingsSnapshot above).
+    createSettingsSnapshot,
     callOpenAIStream,
     classifyIntent,
     enhanceImagePrompt,

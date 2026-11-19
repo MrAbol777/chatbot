@@ -57,7 +57,7 @@ interface ChatInputBarProps {
   cameraInputRef: React.RefObject<HTMLInputElement>;
   imageInputRef: React.RefObject<HTMLInputElement>;
   imageAccept: string;
-  onImageSelect: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onImageSelect: (event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>;
   messageInputRef: React.RefObject<HTMLTextAreaElement>;
   attachmentBoxRef: React.RefObject<HTMLDivElement>;
   inputAreaRef: React.RefObject<HTMLElement>;

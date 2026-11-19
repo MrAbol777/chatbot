@@ -1,3 +1,5 @@
+const { userIdFromSessionPayload } = require('./token-claims');
+
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function getBearerToken(req) {
@@ -11,7 +13,9 @@ function createPrincipalResolver({ jwt, jwtSecret, usersRepository, sessionRepos
     if (!rawToken) return null;
     try {
       const payload = jwt.verify(rawToken, jwtSecret);
-      const userId = String(payload?.sub || '').trim();
+      // Only a user session token is a login: a signed token made for another job (video-content,
+      // signup profile, notices) is not, even though it is signed with the same secret.
+      const userId = userIdFromSessionPayload(payload);
       if (!userId) return null;
       const user = await usersRepository.findUserById(userId);
       if (!user || user.is_banned) return null;

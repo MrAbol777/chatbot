@@ -149,7 +149,7 @@ function setup({
     },
     intentRouterService: { async route() { return { ok: true, route: { intent: routedIntent }, metadata: null }; } },
     noaBillingService: billing,
-    jwt: { verify: () => ({ sub: 'user-1' }) },
+    jwt: { verify: () => ({ sub: 'user-1', type: 'user' }) },
     jwtSecret: 'test-secret'
   });
   return { controller, calls };
