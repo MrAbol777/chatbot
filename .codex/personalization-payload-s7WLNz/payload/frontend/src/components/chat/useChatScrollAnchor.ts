@@ -1,0 +1,102 @@
+import { RefObject, useLayoutEffect, useRef } from 'react';
+
+interface AnchorMessage {
+  id?: string;
+  role: string;
+  timestamp: string;
+}
+
+const ANCHOR_OFFSET = 16;
+
+/**
+ * Height of the blank spacer that lets the anchored (latest user) message sit at
+ * the top of the viewport while the reply is still short. It shrinks to 0 as the
+ * reply grows, so no scrolling is ever forced during streaming.
+ */
+export function computeSpacerHeight(input: {
+  anchorTop: number;
+  clientHeight: number;
+  scrollHeightWithoutSpacer: number;
+  offset?: number;
+}): number {
+  const target = Math.max(0, input.anchorTop - (input.offset ?? ANCHOR_OFFSET));
+  return Math.max(0, Math.ceil(target + input.clientHeight - input.scrollHeightWithoutSpacer));
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * ChatGPT-style scrolling: opening a conversation jumps to the end; sending a
+ * message eases the new user message to the top; streaming never moves the view.
+ */
+export function useChatScrollAnchor(
+  containerRef: RefObject<HTMLElement | null>,
+  spacerRef: RefObject<HTMLDivElement | null>,
+  conversationId: string | null | undefined,
+  messages: AnchorMessage[],
+  enabled: boolean
+) {
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const seenRef = useRef<{ conversationId: string | null | undefined; lastUserKey: string | null } | null>(null);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const spacer = spacerRef.current;
+    if (!enabled || !container) return undefined;
+
+    const lastUser = [...messages].reverse().find((message) => message.role === 'user');
+    const lastUserKey = lastUser ? (lastUser.id ?? lastUser.timestamp) : null;
+    const previous = seenRef.current;
+    seenRef.current = { conversationId, lastUserKey };
+
+    const updateSpacer = () => {
+      const anchor = anchorRef.current;
+      if (!spacer) return 0;
+      if (!anchor || !anchor.isConnected) {
+        spacer.style.height = '0px';
+        return 0;
+      }
+      const currentSpacer = spacer.offsetHeight;
+      const anchorTop = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+      const height = computeSpacerHeight({
+        anchorTop,
+        clientHeight: container.clientHeight,
+        scrollHeightWithoutSpacer: container.scrollHeight - currentSpacer
+      });
+      spacer.style.height = `${height}px`;
+      return anchorTop;
+    };
+
+    const conversationChanged = !previous || previous.conversationId !== conversationId;
+    // A brand-new chat gets its id on the first send: treat that as a send, not a switch.
+    const firstSend = conversationChanged && messages.length === 1 && Boolean(lastUser) && Boolean(previous);
+    const switched = conversationChanged && !firstSend;
+    let frame = 0;
+
+    if (switched) {
+      anchorRef.current = null;
+      updateSpacer();
+      container.scrollTop = container.scrollHeight;
+      // Late layout (images, fonts) can change the height; settle once more.
+      frame = window.requestAnimationFrame(() => { container.scrollTop = container.scrollHeight; });
+    } else if (lastUserKey && lastUserKey !== previous?.lastUserKey) {
+      const rows = container.querySelectorAll<HTMLElement>('.message-row.user');
+      anchorRef.current = rows[rows.length - 1] ?? null;
+      const anchorTop = updateSpacer();
+      if (anchorRef.current) {
+        container.scrollTo({
+          top: Math.max(0, anchorTop - ANCHOR_OFFSET),
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+        });
+      }
+    } else {
+      updateSpacer();
+    }
+
+    return () => { if (frame) window.cancelAnimationFrame(frame); };
+  }, [containerRef, spacerRef, conversationId, messages, enabled]);
+}

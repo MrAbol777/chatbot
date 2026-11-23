@@ -1,0 +1,90 @@
+.personalization{display:grid;gap:20px;min-width:0;color:var(--color-text)}
+.personalization h2,.personalization h3{margin:0}
+.personalization h2{font-size:1.25rem;line-height:1.5}
+.personalization h3{font-size:1rem}
+.personalization h3 small,.personalization__group>legend small{color:var(--color-muted);font-weight:500;font-size:.8rem}
+.personalization__eyebrow{display:block;margin-bottom:4px;color:var(--color-primary);font-size:.75rem;font-weight:800}
+.personalization__muted{margin:4px 0 0;color:var(--color-muted);font-size:.875rem;line-height:1.85}
+.personalization__muted--small{font-size:.78rem;line-height:1.7}
+.personalization__note{margin:0;padding:12px 14px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--color-primary) 8%,var(--color-surface-2));color:var(--color-text);font-size:.85rem;line-height:1.85}
+
+.personalization__header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px}
+.personalization__progress{display:flex;align-items:center;gap:12px;max-width:280px}
+.personalization__progress p{margin:0;color:var(--color-muted);font-size:.8rem;line-height:1.7}
+.personalization__ring{position:relative;display:grid;place-items:center;flex:0 0 auto;width:56px;height:56px}
+.personalization__ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.personalization__ring circle{fill:none;stroke-width:5}
+.personalization__ring-track{stroke:color-mix(in srgb,var(--color-primary) 16%,transparent)}
+.personalization__ring-fill{stroke:var(--color-primary);stroke-linecap:round;transition:stroke-dashoffset .4s var(--motion-ease-standard,ease)}
+.personalization__ring span{font-size:.78rem;font-weight:800}
+
+.personalization__layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);gap:20px;align-items:start}
+.personalization__main{grid-column:1;grid-row:1;display:grid;gap:18px;min-width:0}
+.personalization__preview{grid-column:2;grid-row:1;position:sticky;top:12px;display:grid;gap:12px;padding:16px;border:1px solid color-mix(in srgb,var(--color-primary) 28%,var(--color-border));border-radius:var(--radius-xl,22px);background:linear-gradient(180deg,color-mix(in srgb,var(--color-primary) 9%,var(--color-surface-2)),var(--color-surface-2))}
+.personalization__chat{display:grid;gap:8px}
+.personalization__bubble{margin:0;padding:10px 14px;border-radius:16px;font-size:.85rem;line-height:1.95;overflow-wrap:anywhere}
+.personalization__bubble--user{justify-self:start;max-width:85%;background:var(--color-primary);color:#fff;border-end-start-radius:4px}
+.personalization__bubble--bot{justify-self:end;background:var(--color-surface);border:1px solid var(--color-border);border-end-end-radius:4px}
+
+.personalization__form{display:grid;gap:18px}
+.personalization__group{display:grid;gap:10px;min-width:0;margin:0;padding:0;border:0}
+.personalization__group>legend{padding:0;margin-bottom:6px;font-weight:700;font-size:.9rem}
+
+.personalization__cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.personalization__card{display:grid;gap:4px;padding:14px;border:1.5px solid var(--color-border);border-radius:var(--radius-lg,14px);background:var(--color-surface-2);cursor:pointer;transition:border-color var(--motion-fast) var(--motion-ease-standard),background-color var(--motion-fast) var(--motion-ease-standard)}
+.personalization__card span{color:var(--color-muted);font-size:.8rem;line-height:1.7}
+.personalization__card:hover{border-color:color-mix(in srgb,var(--color-primary) 45%,var(--color-border))}
+.personalization__card.is-selected,.personalization__segment.is-selected{border-color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 10%,var(--color-surface-2))}
+.personalization__card:has(input:focus-visible),.personalization__segment:has(input:focus-visible),.personalization__switch:has(input:focus-visible){outline:3px solid var(--color-focus-ring);outline-offset:2px}
+
+.personalization__segments{display:flex;flex-wrap:wrap;gap:8px}
+.personalization__segment{display:grid;place-items:center;min-width:88px;min-height:44px;padding:0 16px;border:1.5px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-surface-2);cursor:pointer;font-weight:650;font-size:.875rem}
+
+.personalization__row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.personalization__row select.ds-field__input{min-height:44px}
+
+.personalization__chips{display:flex;flex-wrap:wrap;gap:8px}
+.personalization__chip{min-height:44px;padding:0 14px;border:1.5px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-surface-2);color:var(--color-text);font:inherit;font-size:.85rem;cursor:pointer}
+.personalization__chip.is-selected{border-color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 14%,var(--color-surface-2));font-weight:700}
+.personalization__chip:disabled{opacity:.5;cursor:not-allowed}
+.personalization__chip:focus-visible,.personalization__link:focus-visible{outline:3px solid var(--color-focus-ring);outline-offset:2px}
+
+/* Real toggle switch (native checkbox with role=switch keeps keyboard + screen reader behavior). */
+.personalization__switch{display:flex;align-items:flex-start;gap:14px;padding:14px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-2);cursor:pointer}
+.personalization__switch input{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 auto;width:46px;height:26px;margin:2px 0 0;border-radius:999px;background:color-mix(in srgb,var(--color-muted) 40%,transparent);cursor:pointer;transition:background-color .2s var(--motion-ease-standard,ease)}
+.personalization__switch input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:inset-inline-start .2s var(--motion-ease-standard,ease)}
+.personalization__switch input:checked{background:var(--color-primary)}
+.personalization__switch input:checked::after{inset-inline-start:23px}
+.personalization__switch-copy{display:grid;gap:2px;font-size:.84rem;line-height:1.85}
+.personalization__switch-copy strong{font-size:.92rem}
+.personalization__switch-copy span{color:var(--color-muted)}
+
+.personalization__savebar{position:sticky;bottom:0;z-index:1;display:flex;align-items:center;gap:14px;margin-inline:calc(-1 * clamp(16px,2.4vw,26px));padding:12px clamp(16px,2.4vw,26px);border-top:1px solid var(--color-border);background:var(--color-surface-2);box-shadow:0 -8px 18px -10px rgba(25,28,30,.18)}
+.personalization__unsaved{color:var(--color-warning);font-size:.8rem;font-weight:700}
+.personalization__actions{display:flex;flex-wrap:wrap;gap:10px}
+
+.personalization__block{display:grid;gap:12px;padding:16px;border:1px solid color-mix(in srgb,var(--color-border) 82%,transparent);border-radius:var(--radius-xl,22px);background:var(--color-surface)}
+.personalization__memories{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.personalization__memories li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--color-primary) 6%,var(--color-surface-2));font-size:.875rem;overflow-wrap:anywhere}
+.personalization__memory-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
+.personalization__link{min-height:44px;padding:0 8px;border:0;background:transparent;color:var(--color-danger);font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.personalization__link--neutral{color:var(--color-muted)}
+
+.personalization__forget{display:grid;gap:10px;padding:14px 16px;border:1px dashed color-mix(in srgb,var(--color-danger) 40%,var(--color-border));border-radius:var(--radius-xl,22px)}
+.personalization__forget strong{font-size:.92rem}
+.personalization__forget-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+
+@media (max-width:1180px){
+  .personalization__layout{grid-template-columns:minmax(0,1fr)}
+  .personalization__preview,.personalization__main{grid-column:1}
+  .personalization__preview{grid-row:1;position:static}
+  .personalization__main{grid-row:2}
+}
+@media (max-width:520px){
+  .personalization__memory-form{grid-template-columns:minmax(0,1fr)}
+  .personalization__cards{grid-template-columns:minmax(0,1fr)}
+  .personalization__progress{max-width:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .personalization__card,.personalization__switch input,.personalization__switch input::after,.personalization__ring-fill{transition:none}
+}

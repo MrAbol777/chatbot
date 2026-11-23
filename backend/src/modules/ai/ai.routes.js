@@ -20,6 +20,7 @@ function createAiRouter(deps) {
     chatTurnsRepository: deps.chatTurnsRepository,
     conversationsRepository: deps.conversationsRepository,
     uploadedImagesRepository: deps.uploadedImagesRepository,
+    documentRepository: deps.documentRepository,
     intentRouterService: deps.intentRouterService,
     inputOptimizerService: deps.inputOptimizerService,
     conversationTitleService: deps.conversationTitleService,

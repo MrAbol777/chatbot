@@ -301,6 +301,7 @@ function createAiController({
   imageGenerationService,
   imageUnderstandingService,
   uploadedImagesRepository,
+  documentRepository,
   conversationMemoryService,
   conversationContextBuilder,
   conversationMemoryWriterService,
@@ -375,6 +376,7 @@ function createAiController({
     message,
     conversationId,
     imageIds,
+    documentIds,
     intent,
     tokenEstimate = null,
     webSearch = null
@@ -383,6 +385,7 @@ function createAiController({
     ...(tokenEstimate && intent !== 'image_understanding' ? { tokenEstimate } : {}),
     // A web search turn is always priced by its tokens and paid from the wallet.
     ...(webSearch ? { forceTokenPricing: true, walletOnly: true } : {}),
+    ...(Array.isArray(documentIds) && documentIds.length ? { forceTokenPricing: true } : {}),
     userId,
     actionKey: intent === 'image_understanding'
       ? NOA_ACTIONS.IMAGE_UNDERSTANDING
@@ -399,6 +402,7 @@ function createAiController({
       message: String(message || ''),
       conversationId: String(conversationId || 'default'),
       imageIds: Array.isArray(imageIds) ? imageIds.map((item) => String(item || '')) : [],
+      documentIds: Array.isArray(documentIds) ? documentIds.map((item) => String(item || '')) : [],
       intent,
       ...(webSearch ? { webSearch } : {})
     }),
@@ -574,7 +578,7 @@ function createAiController({
     try {
       // The body's `profile` (phone, id, age, ...) is deliberately not read: who the user
       // is comes from the authenticated principal alone.
-      const { message, history, conversationId, imageIds, clientMessageId, turnId, attemptId } = req.body || {};
+      const { message, history, conversationId, imageIds, documentIds, attachedDocumentIds, clientMessageId, turnId, attemptId } = req.body || {};
       const wantsStream = wantsStreamingResponse(req);
       let requestedWebSearch;
       try {
@@ -607,6 +611,23 @@ function createAiController({
           return res.status(404).json({ error: 'CONVERSATION_NOT_FOUND', message: 'گفتگو پیدا نشد.' });
         }
         throw accessError;
+      }
+      if (Array.isArray(documentIds) && documentIds.length && Array.isArray(imageIds) && imageIds.length) {
+        return res.status(400).json({ error: 'MIXED_ATTACHMENTS_UNSUPPORTED', message: 'فایل و تصویر را جداگانه بفرستید.' });
+      }
+      if (Array.isArray(documentIds) && documentIds.length && requestedWebSearch) {
+        return res.status(400).json({ error: 'DOCUMENT_SEARCH_CONFLICT', message: 'جستجوی وب را برای پرسش دربارهٔ فایل خاموش کنید.' });
+      }
+      const requestedDocumentIds = Array.isArray(documentIds) ? documentIds : [];
+      const newlyAttachedDocumentIds = Array.isArray(attachedDocumentIds) ? attachedDocumentIds : [];
+      if (documentIds !== undefined && !Array.isArray(documentIds)) {
+        return res.status(400).json({ error: 'DOCUMENT_IDS_INVALID', message: 'شناسهٔ فایل معتبر نیست.' });
+      }
+      if (attachedDocumentIds !== undefined && (!Array.isArray(attachedDocumentIds) || newlyAttachedDocumentIds.length > 3 || new Set(newlyAttachedDocumentIds).size !== newlyAttachedDocumentIds.length || newlyAttachedDocumentIds.some((id) => !requestedDocumentIds.includes(id)))) {
+        return res.status(400).json({ error: 'DOCUMENT_IDS_INVALID', message: 'شناسهٔ فایل معتبر نیست.' });
+      }
+      if (requestedDocumentIds.length && !documentRepository) {
+        return res.status(503).json({ error: 'DOCUMENTS_UNAVAILABLE' });
       }
 
       // Images the user may not send to an AI provider stop the request here, before a turn is
@@ -668,19 +689,34 @@ function createAiController({
         }
       }
       const rawMessage = typeof message === 'string' ? message.trim() : '';
+      let documentContext = { block: '', chars: 0, documents: [] };
+      if (requestedDocumentIds.length) {
+        try {
+          documentContext = await documentRepository.getContext({
+            ids: requestedDocumentIds, ownerUserId: authenticatedUserId, conversationId,
+            question: rawMessage || 'این فایل را خلاصه کن.'
+          });
+          documentContext.attachments = documentContext.documents.filter((document) => newlyAttachedDocumentIds.includes(document.documentId));
+        } catch (documentError) {
+          return res.status(documentError?.statusCode || 500).json({
+            error: documentError?.code || 'DOCUMENT_READ_FAILED',
+            message: documentError?.statusCode === 404 ? 'فایل پیدا نشد.' : 'خواندن فایل انجام نشد.'
+          });
+        }
+      }
       const preliminaryIntentResult = await detectChatIntent({
         message: rawMessage,
         hasAttachedImages: routeContext.hasCurrentImageAttachment,
         hasRecentImage: routeContext.hasPreviousUploadedImage || routeContext.hasPreviousGeneratedImage,
         classify: null
       });
-      const preliminaryIntent = normalizeIntentForChat(preliminaryIntentResult.intent);
+      const preliminaryIntent = requestedDocumentIds.length ? 'chat' : normalizeIntentForChat(preliminaryIntentResult.intent);
       const pendingStudioRequest = ownedMessages.at(-1)?.imageStudioClarification;
-      const shouldRedirectToImageStudio =
+      const shouldRedirectToImageStudio = !requestedDocumentIds.length && (
         isImageStudioRequest(rawMessage, routeContext) ||
         preliminaryIntent === 'image_generation' ||
-        preliminaryIntent === 'image_edit';
-      if (shouldRedirectToImageStudio || pendingStudioRequest) {
+        preliminaryIntent === 'image_edit');
+      if (!requestedDocumentIds.length && (shouldRedirectToImageStudio || pendingStudioRequest)) {
         if (isUnsafeImagePrompt(rawMessage)) {
           return res.json({ intent: 'chat', reply: getSafeAlternativeMessage(), conversationId, imageStudioRedirect: false });
         }
@@ -743,11 +779,11 @@ function createAiController({
           });
         }
 
-        const normalizedUserMessage = rawMessage || (
+        const normalizedUserMessage = rawMessage || (requestedDocumentIds.length ? 'این فایل را خلاصه کن.' : (
           preliminaryIntent === 'image_understanding'
             ? 'لطفاً محتوای عکس را توضیح بده.'
             : '📷 عکس ارسال شد'
-        );
+        ));
         const existingTurn = await chatTurnsRepository.getTurn(operationTurnId);
         if (existingTurn && String(existingTurn.user_id) !== authenticatedUserId) {
           return res.status(409).json({ error: 'TURN_ID_CONFLICT' });
@@ -912,6 +948,7 @@ function createAiController({
             message: normalizedUserMessage,
             conversationId,
             imageIds,
+            documentIds: requestedDocumentIds,
             intent: preliminaryIntent,
             webSearch: searchPlan ? searchPlan.level : null,
             tokenEstimate: estimateChatTurnTokens({
@@ -919,6 +956,7 @@ function createAiController({
               message: rawMessage,
               history: ownedMessages,
               imageCount: Array.isArray(imageIds) ? imageIds.length : 0,
+              documentChars: documentContext.chars,
               memoryChars: memoryDocumentChars,
               // The model is shown a bounded window of recent turns, not the whole stored conversation.
               historyTokens: contextPlan?.historyBudgetTokens > 0 ? contextPlan.historyBudgetTokens : null
@@ -991,6 +1029,7 @@ function createAiController({
       if (
         !shouldRedirectToImageStudio &&
         rawMessage &&
+        !requestedDocumentIds.length &&
         optimizerEnabledForChat &&
         inputOptimizerService &&
         typeof inputOptimizerService.optimizeInput === 'function'
@@ -1045,7 +1084,7 @@ function createAiController({
       const optimizedMessage = optimizedInput.optimizedTextEn || rawMessage;
       let intentResult = null;
       let routeResult = null;
-      if (!shouldRedirectToImageStudio && intentRouterService && typeof intentRouterService.route === 'function') {
+      if (!shouldRedirectToImageStudio && !requestedDocumentIds.length && intentRouterService && typeof intentRouterService.route === 'function') {
         routeResult = await intentRouterService.route({
           userMessage: optimizedMessage,
           ...routeContext
@@ -1061,7 +1100,9 @@ function createAiController({
         }));
       }
 
-      if (shouldRedirectToImageStudio) {
+      if (requestedDocumentIds.length) {
+        intentResult = { intent: 'chat', confidence: 'high', source: 'document_attachment', metadata: null };
+      } else if (shouldRedirectToImageStudio) {
         intentResult = await detectChatIntent({
           message: rawMessage,
           hasAttachedImages: routeContext.hasCurrentImageAttachment,
@@ -1324,6 +1365,7 @@ function createAiController({
               history,
               conversationId,
               imageIds,
+              documentContext,
               requestId: res.locals.requestId,
               turnId,
               signal: providerAbort.signal,
@@ -1615,13 +1657,14 @@ function createAiController({
         withPersistence,
         settingsSource,
         turnId: nonStreamTurnId,
-        message: optimizedMessage || rawMessage,
-        originalMessage: rawMessage,
+        message: optimizedMessage || (requestedDocumentIds.length ? 'این فایل را خلاصه کن.' : rawMessage),
+        originalMessage: rawMessage || (requestedDocumentIds.length ? 'این فایل را خلاصه کن.' : ''),
         userId: authenticatedUserId,
         profile: effectiveProfile,
         history,
         conversationId,
         imageIds,
+        documentContext,
         requestId: res.locals.requestId
       });
 

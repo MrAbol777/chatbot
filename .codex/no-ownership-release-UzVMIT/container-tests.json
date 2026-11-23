@@ -1,0 +1,6 @@
+{
+  "test-personalization": "# tests 21\n# pass 21\n# fail 0\n# skipped 0",
+  "test-prompt": "# tests 181\n# pass 181\n# fail 0\n# skipped 0",
+  "test-auth": "# tests 34\n# pass 34\n# fail 0\n# skipped 0",
+  "test-stream": "# tests 112\n# pass 112\n# fail 0\n# skipped 0"
+}

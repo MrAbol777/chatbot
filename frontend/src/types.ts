@@ -60,6 +60,8 @@ export interface ChatMessage {
   retryPayload?: {
     message: string;
     imageIds: string[];
+    documentIds?: string[];
+    attachedDocumentIds?: string[];
     history: ChatMessage[];
     conversationId: string;
     clientMessageId: string;
@@ -72,6 +74,7 @@ export interface ChatMessage {
     url: string;
     alt?: string;
   }>;
+  documents?: Array<{ documentId: string; name: string; pageCount: number }>;
 }
 
 export interface Conversation {

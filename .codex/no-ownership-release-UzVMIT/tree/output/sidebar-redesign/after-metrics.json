@@ -1,0 +1,128 @@
+[
+  {
+    "width": 1440,
+    "mode": "light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "overflow": false,
+    "sidebar": {
+      "x": 1136,
+      "y": 0,
+      "width": 304,
+      "height": 900,
+      "background": "rgb(248, 248, 248)",
+      "color": "rgb(38, 38, 38)",
+      "display": "flex",
+      "fontWeight": "400"
+    },
+    "history": {
+      "x": 1137,
+      "y": 162,
+      "width": 303,
+      "height": 585,
+      "background": "rgba(0, 0, 0, 0)",
+      "color": "rgb(38, 38, 38)",
+      "display": "flex",
+      "fontWeight": "400"
+    },
+    "footer": {
+      "x": 1137,
+      "y": 747,
+      "width": 303,
+      "height": 153,
+      "background": "rgba(0, 0, 0, 0)",
+      "color": "rgb(38, 38, 38)",
+      "display": "flex",
+      "fontWeight": "400"
+    },
+    "firstRow": {
+      "x": 1155,
+      "y": 195.1875,
+      "width": 277,
+      "height": 40,
+      "background": "rgba(0, 0, 0, 0)",
+      "color": "rgb(38, 38, 38)",
+      "display": "grid",
+      "fontWeight": "400"
+    },
+    "visibleRows": 10,
+    "rowCount": 22,
+    "historyScrollable": true,
+    "selected": {
+      "x": 1155,
+      "y": 326.375,
+      "width": 277,
+      "height": 40,
+      "background": "rgb(227, 227, 230)",
+      "color": "rgb(38, 38, 38)",
+      "display": "grid",
+      "fontWeight": "400"
+    },
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "mode": "dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "overflow": false,
+    "sidebar": {
+      "x": 1136,
+      "y": 0,
+      "width": 304,
+      "height": 900,
+      "background": "rgb(25, 25, 25)",
+      "color": "rgb(231, 231, 231)",
+      "display": "flex",
+      "fontWeight": "400"
+    },
+    "history": {
+      "x": 1137,
+      "y": 162,
+      "width": 303,
+      "height": 585,
+      "background": "rgba(0, 0, 0, 0)",
+      "color": "rgb(231, 231, 231)",
+      "display": "flex",
+      "fontWeight": "400"
+    },
+    "footer": {
+      "x": 1137,
+      "y": 747,
+      "width": 303,
+      "height": 153,
+      "background": "rgba(0, 0, 0, 0)",
+      "color": "rgb(231, 231, 231)",
+      "display": "flex",
+      "fontWeight": "400"
+    },
+    "firstRow": {
+      "x": 1155,
+      "y": 195.1875,
+      "width": 277,
+      "height": 40,
+      "background": "rgba(0, 0, 0, 0)",
+      "color": "rgb(231, 231, 231)",
+      "display": "grid",
+      "fontWeight": "400"
+    },
+    "visibleRows": 10,
+    "rowCount": 22,
+    "historyScrollable": true,
+    "selected": {
+      "x": 1155,
+      "y": 326.375,
+      "width": 277,
+      "height": 40,
+      "background": "rgb(51, 51, 53)",
+      "color": "rgb(231, 231, 231)",
+      "display": "grid",
+      "fontWeight": "400"
+    },
+    "errors": []
+  }
+]

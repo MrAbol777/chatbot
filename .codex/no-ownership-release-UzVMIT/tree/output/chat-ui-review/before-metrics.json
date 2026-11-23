@@ -1,0 +1,1082 @@
+[
+  {
+    "width": 1440,
+    "mode": "light",
+    "empty": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "overflow": false,
+      "composer": {
+        "x": 70,
+        "y": 422.421875,
+        "width": 980,
+        "height": 147.265625,
+        "maxWidth": "980px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 70,
+        "y": 422.421875,
+        "width": 980,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 1120,
+        "height": 346.421875,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 384.015625,
+        "y": 161,
+        "width": 351.96875,
+        "height": 44.796875,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 1120,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "overflow": false,
+      "composer": {
+        "x": 176,
+        "y": 894.734375,
+        "width": 768,
+        "height": 91.265625,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 176,
+        "y": 894.734375,
+        "width": 768,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 1120,
+        "height": 830.734375,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "auto"
+      },
+      "firstMessage": {
+        "x": 176,
+        "y": 84,
+        "width": 768,
+        "height": 90.09375,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 1120,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  },
+  {
+    "width": 1440,
+    "mode": "dark",
+    "empty": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "overflow": false,
+      "composer": {
+        "x": 70,
+        "y": 422.421875,
+        "width": 980,
+        "height": 147.265625,
+        "maxWidth": "980px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 70,
+        "y": 422.421875,
+        "width": 980,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(28, 21, 45)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 1120,
+        "height": 346.421875,
+        "maxWidth": "none",
+        "background": "rgb(23, 17, 36)",
+        "color": "rgb(243, 239, 250)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 384.015625,
+        "y": 161,
+        "width": 351.96875,
+        "height": 44.796875,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(241, 238, 251)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 1120,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(22, 19, 31)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "overflow": false,
+      "composer": {
+        "x": 176,
+        "y": 894.734375,
+        "width": 768,
+        "height": 91.265625,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 176,
+        "y": 894.734375,
+        "width": 768,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(31, 27, 44)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 1120,
+        "height": 830.734375,
+        "maxWidth": "none",
+        "background": "rgb(23, 17, 36)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "auto"
+      },
+      "firstMessage": {
+        "x": 176,
+        "y": 84,
+        "width": 768,
+        "height": 90.09375,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 1120,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(22, 19, 31)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  },
+  {
+    "width": 900,
+    "mode": "light",
+    "empty": {
+      "viewport": {
+        "width": 900,
+        "height": 900
+      },
+      "overflow": false,
+      "composer": {
+        "x": 20,
+        "y": 327.421875,
+        "width": 860,
+        "height": 139.265625,
+        "maxWidth": "980px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 20,
+        "y": 327.421875,
+        "width": 860,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 900,
+        "height": 257.421875,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 274.015625,
+        "y": 92,
+        "width": 351.96875,
+        "height": 44.796875,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 900,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 900,
+        "height": 900
+      },
+      "overflow": false,
+      "composer": {
+        "x": 80,
+        "y": 792.734375,
+        "width": 740,
+        "height": 93.265625,
+        "maxWidth": "740px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 80,
+        "y": 792.734375,
+        "width": 740,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 900,
+        "height": 728.734375,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "auto"
+      },
+      "firstMessage": {
+        "x": 66,
+        "y": 84,
+        "width": 768,
+        "height": 90.09375,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 900,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  },
+  {
+    "width": 900,
+    "mode": "dark",
+    "empty": {
+      "viewport": {
+        "width": 900,
+        "height": 900
+      },
+      "overflow": false,
+      "composer": {
+        "x": 20,
+        "y": 327.421875,
+        "width": 860,
+        "height": 139.265625,
+        "maxWidth": "980px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 20,
+        "y": 327.421875,
+        "width": 860,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(28, 21, 45)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 900,
+        "height": 257.421875,
+        "maxWidth": "none",
+        "background": "rgb(23, 17, 36)",
+        "color": "rgb(243, 239, 250)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 274.015625,
+        "y": 92,
+        "width": 351.96875,
+        "height": 44.796875,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(241, 238, 251)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 900,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(22, 19, 31)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 900,
+        "height": 900
+      },
+      "overflow": false,
+      "composer": {
+        "x": 80,
+        "y": 792.734375,
+        "width": 740,
+        "height": 93.265625,
+        "maxWidth": "740px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 80,
+        "y": 792.734375,
+        "width": 740,
+        "height": 58,
+        "maxWidth": "none",
+        "background": "rgb(31, 27, 44)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 56,
+        "width": 900,
+        "height": 728.734375,
+        "maxWidth": "none",
+        "background": "rgb(23, 17, 36)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "auto"
+      },
+      "firstMessage": {
+        "x": 66,
+        "y": 84,
+        "width": 768,
+        "height": 90.09375,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 900,
+        "height": 56,
+        "maxWidth": "none",
+        "background": "rgb(22, 19, 31)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  },
+  {
+    "width": 390,
+    "mode": "light",
+    "empty": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": false,
+      "composer": {
+        "x": 16,
+        "y": 776,
+        "width": 358,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 16,
+        "y": 776,
+        "width": 358,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 390,
+        "height": 712,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 63.015625,
+        "y": 257.671875,
+        "width": 263.96875,
+        "height": 33.59375,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": false,
+      "composer": {
+        "x": 12,
+        "y": 776,
+        "width": 366,
+        "height": 58,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 12,
+        "y": 776,
+        "width": 366,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 390,
+        "height": 710,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "firstMessage": {
+        "x": 16,
+        "y": 76,
+        "width": 358,
+        "height": 116.75,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  },
+  {
+    "width": 390,
+    "mode": "dark",
+    "empty": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": false,
+      "composer": {
+        "x": 16,
+        "y": 776,
+        "width": 358,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 16,
+        "y": 776,
+        "width": 358,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(28, 21, 45)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 390,
+        "height": 712,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 63.015625,
+        "y": 257.671875,
+        "width": 263.96875,
+        "height": 33.59375,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(241, 238, 251)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(15, 13, 22)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": false,
+      "composer": {
+        "x": 12,
+        "y": 776,
+        "width": 366,
+        "height": 58,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 12,
+        "y": 776,
+        "width": 366,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(31, 27, 44)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 390,
+        "height": 710,
+        "maxWidth": "none",
+        "background": "rgb(15, 13, 22)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "firstMessage": {
+        "x": 16,
+        "y": 76,
+        "width": 358,
+        "height": 116.75,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(15, 13, 22)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  },
+  {
+    "width": 320,
+    "mode": "light",
+    "empty": {
+      "viewport": {
+        "width": 320,
+        "height": 740
+      },
+      "overflow": false,
+      "composer": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 320,
+        "height": 608,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 28.015625,
+        "y": 205.890625,
+        "width": 263.96875,
+        "height": 33.59375,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 320,
+        "height": 740
+      },
+      "overflow": false,
+      "composer": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 320,
+        "height": 606,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "firstMessage": {
+        "x": 12,
+        "y": 76,
+        "width": 296,
+        "height": 143.40625,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(28, 24, 48)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  },
+  {
+    "width": 320,
+    "mode": "dark",
+    "empty": {
+      "viewport": {
+        "width": 320,
+        "height": 740
+      },
+      "overflow": false,
+      "composer": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(28, 21, 45)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 320,
+        "height": 608,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "firstMessage": null,
+      "title": {
+        "x": 28.015625,
+        "y": 205.890625,
+        "width": 263.96875,
+        "height": 33.59375,
+        "maxWidth": "none",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(241, 238, 251)",
+        "display": "block",
+        "overflowX": "visible"
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(15, 13, 22)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 0,
+      "nestedPre": 0
+    },
+    "active": {
+      "viewport": {
+        "width": 320,
+        "height": 740
+      },
+      "overflow": false,
+      "composer": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "capsule": {
+        "x": 12,
+        "y": 672,
+        "width": 296,
+        "height": 58,
+        "maxWidth": "100%",
+        "background": "rgb(31, 27, 44)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "messages": {
+        "x": 0,
+        "y": 60,
+        "width": 320,
+        "height": 606,
+        "maxWidth": "none",
+        "background": "rgb(15, 13, 22)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "hidden"
+      },
+      "firstMessage": {
+        "x": 12,
+        "y": 75,
+        "width": 296,
+        "height": 143.40625,
+        "maxWidth": "768px",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "title": null,
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 60,
+        "maxWidth": "none",
+        "background": "rgb(15, 13, 22)",
+        "color": "rgb(243, 239, 250)",
+        "display": "flex",
+        "overflowX": "visible"
+      },
+      "inlineCodeBlocks": 2,
+      "nestedPre": 1
+    },
+    "errors": []
+  }
+]

@@ -76,6 +76,8 @@ const { ImageOwnershipRepository } = require('./repositories/ImageOwnershipRepos
 const { createImageAuthorizationService } = require('./modules/uploads/image-authorization.service');
 const { createUploadedImageStore } = require('./modules/uploads/uploaded-image-store');
 const { createImageSharingRouter } = require('./modules/uploads/image-sharing.routes');
+const { DocumentRepository } = require('./modules/documents/document.repository');
+const { createDocumentRouter } = require('./modules/documents/document.routes');
 const { createRequestMetricsMiddleware, normalizeRoute } = require('./modules/monitoring/request-metrics.middleware');
 const { createRequestContextMiddleware } = require('./modules/monitoring/request-context');
 
@@ -396,6 +398,12 @@ function createApp({ repositories, runtimeConfig }) {
 
   // Upload Router
   const uploadRouter = express.Router();
+  const documentRepository = new DocumentRepository(repositories.db);
+  uploadRouter.use(createDocumentRouter({
+    requireAuthenticated: requireAuthenticatedUpload,
+    repository: documentRepository,
+    conversationsRepository: repositories.conversations
+  }));
   uploadRouter.use(createUploadsReadRouter({
     requireAuthenticated: requireAuthenticatedUpload,
     getImageForUser: uploadedImageStore.getImageForUser
@@ -634,6 +642,7 @@ function createApp({ repositories, runtimeConfig }) {
     eventsRepository: repositories.events,
     errorsRepository: repositories.errors,
     uploadedImagesRepository,
+    documentRepository,
     settingsRepository: repositories.settings,
     // Names the provider in the prompt logs (config.chat.provider).
     chatProvider: ai.chat.provider,
@@ -735,6 +744,7 @@ function createApp({ repositories, runtimeConfig }) {
       getUserConversations: (...args) => repositories.conversations.getUserConversations(...args),
       replaceUserConversations: (...args) => repositories.conversations.replaceUserConversations(...args),
       ensureConversation: (...args) => repositories.conversations.ensureConversation(...args),
+      createNewConversation: (...args) => repositories.conversations.createNewConversation(...args),
       setManualTitle: (...args) => repositories.conversations.setManualTitle(...args),
       conversationExists: (...args) => repositories.conversations.conversationExists(...args)
     },

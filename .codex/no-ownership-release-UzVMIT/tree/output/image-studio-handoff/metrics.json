@@ -1,0 +1,42 @@
+[
+  {
+    "mode": "light",
+    "width": 1440,
+    "preservedPromptOnRefresh": true,
+    "automaticImageRequests": 0,
+    "explicitImageRequests": 1,
+    "returnedToConversation": true,
+    "horizontalOverflow": false,
+    "errors": []
+  },
+  {
+    "mode": "light",
+    "width": 390,
+    "preservedPromptOnRefresh": true,
+    "automaticImageRequests": 0,
+    "explicitImageRequests": 1,
+    "returnedToConversation": true,
+    "horizontalOverflow": false,
+    "errors": []
+  },
+  {
+    "mode": "dark",
+    "width": 1440,
+    "preservedPromptOnRefresh": true,
+    "automaticImageRequests": 0,
+    "explicitImageRequests": 1,
+    "returnedToConversation": true,
+    "horizontalOverflow": false,
+    "errors": []
+  },
+  {
+    "mode": "dark",
+    "width": 390,
+    "preservedPromptOnRefresh": true,
+    "automaticImageRequests": 0,
+    "explicitImageRequests": 1,
+    "returnedToConversation": true,
+    "horizontalOverflow": false,
+    "errors": []
+  }
+]

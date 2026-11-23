@@ -1,0 +1,97 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+:root {
+  font-family: var(--font-family-base);
+  font-size: 16px;
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-base);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  direction: rtl;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family-base);
+  font-weight: var(--font-weight-body);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-family-heading);
+  font-weight: var(--font-weight-heading);
+  line-height: 1.5;
+}
+
+h1 {
+  font-weight: var(--font-weight-display);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+button:active:not(:disabled),
+a[href]:active {
+  filter: brightness(0.96);
+}
+
+html:focus-visible,
+body:focus-visible,
+#root:focus-visible,
+.app-shell:focus-visible,
+main:focus-visible,
+header:focus-visible,
+section:focus-visible,
+aside:focus-visible,
+div:focus-visible {
+  outline: none !important;
+}
+
+button:focus-visible,
+a[href]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}

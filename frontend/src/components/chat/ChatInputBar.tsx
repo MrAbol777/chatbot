@@ -1,7 +1,7 @@
 import React from 'react';
 import Icon, { type IconName } from '../Icon';
 import ImageAttachmentList from './ImageAttachmentList';
-import { ImageAttachment } from '../../types/chat.types';
+import { ImageAttachment, DocumentAttachment } from '../../types/chat.types';
 import { WebSearchControl, type WebSearchControlProps } from './WebSearchControl';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
@@ -10,7 +10,6 @@ export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
   label: string;
   description: string;
   icon: IconName;
-  /** Items that are not available yet stay visible but inert, like the competitors do. */
   comingSoon?: boolean;
 }> = [
   {
@@ -29,13 +28,14 @@ export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
     id: 'file',
     label: 'افزودن فایل',
     description: 'PDF و اسناد',
-    icon: 'file-text',
-    comingSoon: true
+    icon: 'file-text'
   }
 ];
 
 interface ChatInputBarProps {
   attachments: ImageAttachment[];
+  documentAttachments: DocumentAttachment[];
+  onRemoveDocument: (id: string) => void;
   onRetryUpload: (id: string) => void;
   onRemoveAttachment: (id: string) => void;
   isRecording: boolean;
@@ -54,10 +54,13 @@ interface ChatInputBarProps {
   onToggleAttachmentMenu: () => void;
   onPickImage: () => void;
   onPickCamera: () => void;
+  onPickFile: () => void;
   cameraInputRef: React.RefObject<HTMLInputElement>;
   imageInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement>;
   imageAccept: string;
   onImageSelect: (event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>;
+  onFileSelect: (event: React.ChangeEvent<HTMLInputElement>) => void;
   messageInputRef: React.RefObject<HTMLTextAreaElement>;
   attachmentBoxRef: React.RefObject<HTMLDivElement>;
   inputAreaRef: React.RefObject<HTMLElement>;
@@ -73,6 +76,8 @@ interface ChatInputBarProps {
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   attachments,
+  documentAttachments,
+  onRemoveDocument,
   onRetryUpload,
   onRemoveAttachment,
   isRecording,
@@ -91,10 +96,13 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onToggleAttachmentMenu,
   onPickImage,
   onPickCamera,
+  onPickFile,
   cameraInputRef,
   imageInputRef,
+  fileInputRef,
   imageAccept,
   onImageSelect,
+  onFileSelect,
   messageInputRef,
   attachmentBoxRef,
   inputAreaRef,
@@ -144,6 +152,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const handleMenuItem = (id: 'image' | 'camera' | 'file') => {
     if (id === 'image') onPickImage();
     else if (id === 'camera') onPickCamera();
+    else onPickFile();
   };
 
   return (
@@ -154,6 +163,20 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
           onRetryUpload={onRetryUpload}
           onRemoveAttachment={onRemoveAttachment}
         />
+        {documentAttachments.length > 0 ? (
+          <div className="document-attachment-list" aria-label="فایل‌های انتخاب‌شده">
+            {documentAttachments.map((attachment) => (
+              <div className="document-attachment-chip" key={attachment.id}>
+                <Icon name="file-text" size={18} aria-hidden="true" />
+                <span title={attachment.file.name}>{attachment.file.name}</span>
+                {attachment.error ? <small role="alert">{attachment.error}</small> : null}
+                <button type="button" aria-label={`حذف فایل ${attachment.file.name}`} onClick={() => onRemoveDocument(attachment.id)}>
+                  <Icon name="x-close" size={15} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         <div className={`composer-row danoa-composer-capsule chatgpt-composer-capsule ${isRecording ? 'recording' : ''} ${shouldShowSendAction ? 'has-action' : 'voice-action'}`}>
           {/* Start (Left): Plus Attachment Button */}
@@ -204,6 +227,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                   </div>
                 ) : null}
                 <input ref={imageInputRef} type="file" accept={imageAccept} multiple hidden onChange={onImageSelect} />
+                <input ref={fileInputRef} type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" multiple hidden onChange={onFileSelect} />
                 <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onImageSelect} />
                 {/* Beside the plus: the same place a child looks for "more things to do". */}
                 {webSearch ? <WebSearchControl {...webSearch} /> : null}

@@ -1,0 +1,17 @@
+/* Reading size for chat messages (small / normal / large); set via html[data-text-size]. */
+html[data-text-size="small"] { --chat-text-scale: .9; }
+html[data-text-size="large"] { --chat-text-scale: 1.2; }
+
+.chat-reply__content,
+.chatgpt-user-text {
+  font-size: calc(1em * var(--chat-text-scale, 1));
+}
+.chatgpt-assistant-body h1 { font-size: calc(1.25rem * var(--chat-text-scale, 1)); }
+.chatgpt-assistant-body h2 { font-size: calc(1.12rem * var(--chat-text-scale, 1)); }
+.chatgpt-assistant-body h4 { font-size: calc(1.02rem * var(--chat-text-scale, 1)); }
+
+/* Word being read aloud (CSS Custom Highlight API; ignored by browsers without it). */
+::highlight(danoa-speaking) {
+  background-color: color-mix(in srgb, var(--primary, #630ed4) 22%, transparent);
+  color: inherit;
+}

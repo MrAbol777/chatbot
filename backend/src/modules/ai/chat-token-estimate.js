@@ -29,7 +29,7 @@ const messageText = (item) => {
 
 // `historyTokens`: when the model is shown a bounded window of recent turns, the
 // ceiling is sized from that window, not from the whole stored conversation.
-function estimateChatTurnTokens({ profile, message = '', history = [], imageCount = 0, memoryChars = 0, historyTokens = null }) {
+function estimateChatTurnTokens({ profile, message = '', history = [], imageCount = 0, documentChars = 0, memoryChars = 0, historyTokens = null }) {
   if (!profile || !profile.model) return null;
   const systemTokens = tokens(Number(profile.systemPromptChars || 0) + SYSTEM_INSTRUCTION_CHARS);
   const messageTokens = tokens(String(message || '').length);
@@ -41,15 +41,16 @@ function estimateChatTurnTokens({ profile, message = '', history = [], imageCoun
   // An image is read once by the vision model and again by the chat model.
   const imageTokens = Math.max(0, Math.floor(Number(imageCount) || 0)) * IMAGE_TOKENS * 2;
   const memoryTokens = tokens(memoryChars);
+  const documentTokens = tokens(documentChars);
   const replyTokens = Math.max(0, Number(profile.maxOutputTokens) || 0) + Math.max(0, Number(profile.thinkingBudget) || 0);
   // Search results the model reads back (web search turns only).
   const extraInputTokens = Math.max(0, Number(profile.extraInputTokens) || 0);
 
   return {
     model: String(profile.model),
-    ceilingInputTokens: bounded(systemTokens + messageTokens * 3 + historyTokenEstimate + memoryTokens + imageTokens + SIDE_CALL_INPUT_TOKENS + extraInputTokens),
+    ceilingInputTokens: bounded(systemTokens + messageTokens * 3 + historyTokenEstimate + memoryTokens + imageTokens + documentTokens * 2 + SIDE_CALL_INPUT_TOKENS + extraInputTokens),
     ceilingOutputTokens: bounded(replyTokens + SIDE_CALL_OUTPUT_TOKENS),
-    minimumInputTokens: bounded(systemTokens + messageTokens + imageTokens),
+    minimumInputTokens: bounded(systemTokens + messageTokens + imageTokens + documentTokens),
     minimumOutputTokens: Math.min(MINIMUM_REPLY_TOKENS, bounded(replyTokens + SIDE_CALL_OUTPUT_TOKENS))
   };
 }

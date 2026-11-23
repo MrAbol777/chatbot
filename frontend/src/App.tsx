@@ -50,6 +50,7 @@ import type {
   ChatStreamPayload,
   AttachmentStatus,
   ImageAttachment,
+  DocumentAttachment,
   ImagePreviewState
 } from './types/chat.types';
 import {
@@ -106,6 +107,7 @@ import NotFound from './NotFound';
 import RouteLoader from './components/RouteLoader';
 import { PrepareImageError, prepareImageForUpload } from './utils/prepareImageForUpload';
 import { uploadChatImage } from './services/chatImageUpload';
+import { deleteChatDocument, deleteChatDocuments, uploadChatDocument } from './services/chatDocumentUpload';
 import {
   THEME_KEY,
   SIDEBAR_COLLAPSED_KEY,
@@ -679,6 +681,7 @@ function ChatApp() {
   const [isMobileKeyboardOpen, setIsMobileKeyboardOpen] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [attachments, setAttachments] = useState<ImageAttachment[]>([]);
+  const [documentAttachments, setDocumentAttachments] = useState<DocumentAttachment[]>([]);
  const [isSending, setIsSending] = useState(false);
  const [waitingTextIndex, setWaitingTextIndex] = useState(0);
  const [isRecording, setIsRecording] = useState(false);
@@ -850,6 +853,7 @@ function ChatApp() {
   const inputAreaRef = useRef<HTMLElement | null>(null);
   const messageInputRef = useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const attachmentBoxRef = useRef<HTMLDivElement | null>(null);
   const conversationMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1579,6 +1583,7 @@ function ChatApp() {
     setActiveConversationId('');
     setInputValue('');
     setAttachments([]);
+    setDocumentAttachments([]);
     let cached: Conversation[] = [];
     try {
       const raw = currentId ? localStorage.getItem(conversationsKeyFor(currentId)) : null;
@@ -2600,8 +2605,14 @@ function ChatApp() {
 
     const content = (value ?? inputValue).trim();
     const attachmentsAtSend = [...attachments];
+    const documentsAtSend = [...documentAttachments];
+    if (attachmentsAtSend.length && documentsAtSend.length) {
+      notify.warning('فایل و تصویر را جداگانه بفرستید.');
+      return;
+    }
     const sentAttachmentIds = new Set(attachmentsAtSend.map((item) => item.id));
-    const hasAttachments = attachmentsAtSend.length > 0;
+    const sentDocumentIds = new Set(documentsAtSend.map((item) => item.id));
+    const hasAttachments = attachmentsAtSend.length > 0 || documentsAtSend.length > 0;
     if (!content && !hasAttachments) {
       return;
     }
@@ -2612,7 +2623,7 @@ function ChatApp() {
     // Web search applies to a plain text message only; the server prices it.
     const webSearchRequest = webSearch.requestFor(hasAttachments);
 
-    const effectiveUserText = content || 'لطفاً محتوای عکس را توضیح بده.';
+    const effectiveUserText = content || (documentsAtSend.length ? 'این فایل را خلاصه کن.' : 'لطفاً محتوای عکس را توضیح بده.');
     const nextPersonality = updatePersonalityFromMessage(normalizePersonality(profile.personality), effectiveUserText);
     const nextProfile: AppProfile = {
       ...profile,
@@ -2641,9 +2652,10 @@ function ChatApp() {
       id: generateMessageId('user'),
       role: 'user',
       type: 'text',
-      content: content || 'تصویر ارسال شد',
+      content: content || (documentsAtSend.length ? 'این فایل را خلاصه کن.' : 'تصویر ارسال شد'),
       timestamp: new Date().toISOString(),
-      images: previewImages.length > 0 ? previewImages : undefined
+      images: previewImages.length > 0 ? previewImages : undefined,
+      documents: documentsAtSend.length ? documentsAtSend.map((item) => item.document || { documentId: item.id, name: item.file.name, pageCount: 1 }) : undefined
     };
 
     const updatedMessages = [...currentConversation.messages, userMessage];
@@ -2658,6 +2670,9 @@ function ChatApp() {
     setInputValue('');
     if (sentAttachmentIds.size > 0) {
       setAttachments((prev) => prev.filter((item) => !sentAttachmentIds.has(item.id)));
+    }
+    if (sentDocumentIds.size > 0) {
+      setDocumentAttachments((prev) => prev.filter((item) => !sentDocumentIds.has(item.id)));
     }
     setIsSending(true);
 
@@ -2727,11 +2742,53 @@ function ChatApp() {
         });
       }
 
+      const uploadedDocuments = [] as Array<{ documentId: string; name: string; pageCount: number }>;
+      const uploadedByAttachment = new Map<string, { documentId: string; name: string; pageCount: number }>();
+      for (const attachment of documentsAtSend) {
+        try {
+          const document = attachment.document && attachment.conversationId === currentConversation.id
+            ? attachment.document
+            : await uploadChatDocument(attachment.file, currentConversation.id, sendSnapshot.userId);
+          uploadedDocuments.push(document);
+          uploadedByAttachment.set(attachment.id, document);
+        } catch (uploadError) {
+          const reason = uploadError instanceof Error ? uploadError.message : 'بارگذاری فایل انجام نشد.';
+          setDocumentAttachments((prev) => [
+            ...documentsAtSend.map((item) => item.id === attachment.id
+              ? { ...item, status: 'error' as AttachmentStatus, error: reason }
+              : uploadedByAttachment.has(item.id)
+                ? { ...item, status: 'uploaded' as AttachmentStatus, document: uploadedByAttachment.get(item.id), conversationId: currentConversation.id, error: undefined }
+                : { ...item, status: 'pending' as AttachmentStatus }),
+            ...prev.filter((item) => !sentDocumentIds.has(item.id))
+          ]);
+          updateConversation(currentConversation.id, (item) => ({
+            ...item, messages: item.messages.filter((entry) => entry.id !== userMessage.id)
+          }));
+          notify.error(reason);
+          return;
+        }
+      }
+      if (!isAuthSnapshotCurrent(sendSnapshot)) return;
+      if (uploadedDocuments.length) {
+        updateConversation(currentConversation.id, (item) => ({
+          ...item,
+          messages: item.messages.map((entry) => entry.id === userMessage.id ? { ...entry, documents: uploadedDocuments } : entry)
+        }));
+      }
+      const asksAboutDocument = /\b(?:pdf|document|file|page|attachment)\b|فایل|سند|پی[‌ ]?دی[‌ ]?اف|صفحه|پیوست|متن بالا|همین متن|این متن/i.test(content);
+      const documentHistory = asksAboutDocument ? currentConversation.messages : currentConversation.messages.slice(-6);
+      const previousDocuments = documentHistory.flatMap((entry) => entry.documents || []);
+      const activeDocuments = webSearchRequest || uploadedImageIds.length ? [] : [...previousDocuments, ...uploadedDocuments]
+        .filter((document, index, list) => list.findIndex((candidate) => candidate.documentId === document.documentId) === index)
+        .slice(-3);
+
       const turnId = `turn-${randomUuid()}`;
       const attemptId = `attempt-${randomUuid()}`;
       const retryPayload: NonNullable<ChatMessage['retryPayload']> = {
-        message: content,
+        message: content || (documentsAtSend.length ? 'این فایل را خلاصه کن.' : ''),
         imageIds: uploadedImageIds,
+        documentIds: activeDocuments.map((document) => document.documentId),
+        attachedDocumentIds: uploadedDocuments.map((document) => document.documentId),
         history: currentConversation.messages.slice(-30).map((item) => ({
           id: item.id,
           role: item.role,
@@ -2741,7 +2798,8 @@ function ChatApp() {
           timestamp: item.timestamp,
           taskId: item.taskId,
           status: item.status,
-          images: item.images
+          images: item.images,
+          documents: item.documents
         })),
         conversationId: currentConversation.id,
         clientMessageId: userMessage.id || generateMessageId('user'),
@@ -2900,7 +2958,7 @@ function ChatApp() {
             balanceNoa: requestError.payload?.balanceNoa,
             requiredNoa: requestError.payload?.requiredNoa,
             shortfallNoa: requestError.payload?.shortfallNoa,
-            retryable: Boolean(content && attachmentsAtSend.length === 0),
+            retryable: Boolean(content && !hasAttachments),
             retryMessage: content || undefined
           }
         };
@@ -2989,6 +3047,11 @@ function ChatApp() {
     cameraInputRef.current?.click();
   };
 
+  const handlePickFileClick = () => {
+    setAttachmentMenuOpen(false);
+    fileInputRef.current?.click();
+  };
+
   const handleAttachmentMenuToggle = () => {
     setAttachmentMenuOpen((isOpen) => !isOpen);
   };
@@ -2997,6 +3060,10 @@ function ChatApp() {
     const selectedFiles = Array.from(event.target.files || []);
     event.target.value = '';
     if (selectedFiles.length === 0) {
+      return;
+    }
+    if (documentAttachments.length > 0) {
+      notify.warning('فایل و تصویر را جداگانه بفرستید.');
       return;
     }
 
@@ -3039,6 +3106,48 @@ function ChatApp() {
       limited.forEach((item) => attachmentUrlsRef.current.add(item.previewUrl));
       return limited;
     });
+  };
+
+  const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!files.length) return;
+    if (attachments.length > 0) {
+      notify.warning('فایل و تصویر را جداگانه بفرستید.');
+      return;
+    }
+    const accepted = files.filter((file) => {
+      const extension = file.name.toLowerCase().match(/\.(pdf|txt|md)$/)?.[1];
+      const limit = extension === 'pdf' ? 8 * 1024 * 1024 : 1024 * 1024;
+      if (!extension || file.size > limit || file.size === 0) {
+        notify.warning(`${file.name}: فقط PDF تا ۸ مگابایت و TXT/MD تا ۱ مگابایت پذیرفته می‌شود.`);
+        return false;
+      }
+      return true;
+    });
+    setDocumentAttachments((previous) => {
+      const next = [...previous, ...accepted.map((file) => ({
+        id: randomUuid(), file, status: 'pending' as AttachmentStatus
+      }))];
+      if (next.length > 3) notify.warning('در هر پیام حداکثر ۳ فایل بفرستید.');
+      return next.slice(0, 3);
+    });
+  };
+
+  const handleRemoveDocument = async (id: string) => {
+    const attachment = documentAttachments.find((item) => item.id === id);
+    if (attachment?.document && attachment.conversationId) {
+      const snapshot = captureAuthSnapshot();
+      if (!snapshot) return;
+      try {
+        await deleteChatDocument(snapshot.userId, attachment.conversationId, attachment.document.documentId);
+      } catch (error) {
+        notify.error(error instanceof Error ? error.message : 'حذف فایل انجام نشد.');
+        return;
+      }
+      if (!isAuthSnapshotCurrent(snapshot)) return;
+    }
+    setDocumentAttachments((previous) => previous.filter((item) => item.id !== id));
   };
 
   const handleRemoveImage = (id: string) => {
@@ -3162,6 +3271,17 @@ function ChatApp() {
       return;
     }
 
+    const deleteSnapshot = captureAuthSnapshot();
+    if (deleteSnapshot) {
+      try {
+        await deleteChatDocuments(deleteSnapshot.userId, conversationId);
+      } catch (error) {
+        notify.error(error instanceof Error ? error.message : 'حذف فایل‌های گفتگو انجام نشد.');
+        return;
+      }
+      if (!isAuthSnapshotCurrent(deleteSnapshot)) return;
+    }
+
     const remaining = conversations.filter((item) => item.id !== conversationId);
     if (remaining.length === 0) {
       setConversations([]);
@@ -3186,6 +3306,17 @@ function ChatApp() {
     });
     if (!confirmed) {
       return;
+    }
+
+    const deleteSnapshot = captureAuthSnapshot();
+    if (deleteSnapshot) {
+      try {
+        await deleteChatDocuments(deleteSnapshot.userId);
+      } catch (error) {
+        notify.error(error instanceof Error ? error.message : 'حذف فایل‌ها انجام نشد.');
+        return;
+      }
+      if (!isAuthSnapshotCurrent(deleteSnapshot)) return;
     }
 
     setConversations([]);
@@ -3541,7 +3672,7 @@ function ChatApp() {
     );
   }
 
-  const shouldShowSendAction = inputValue.trim().length > 0 || attachments.length > 0;
+  const shouldShowSendAction = inputValue.trim().length > 0 || attachments.length > 0 || documentAttachments.length > 0;
   const canSendMessage = !isRecording && !isSending && shouldShowSendAction;
   const isEmptyConversation = currentView === 'chat' && !conversationLoadingId && !isSending && visibleMessages.length === 0;
   const imagePromptLength = imageGenPrompt.trim().length;
@@ -4411,6 +4542,8 @@ function ChatApp() {
         {currentView === 'chat' ? (
           <ChatInputBar
             attachments={attachments}
+            documentAttachments={documentAttachments}
+            onRemoveDocument={handleRemoveDocument}
             onRetryUpload={handleRetryUpload}
             onRemoveAttachment={handleRemoveImage}
             isRecording={isRecording}
@@ -4429,10 +4562,13 @@ function ChatApp() {
             onToggleAttachmentMenu={handleAttachmentMenuToggle}
             onPickImage={handlePickImageClick}
             onPickCamera={handlePickCameraClick}
+            onPickFile={handlePickFileClick}
             cameraInputRef={cameraInputRef}
             imageInputRef={imageInputRef}
+            fileInputRef={fileInputRef}
             imageAccept={imageAccept}
             onImageSelect={handleImageSelect}
+            onFileSelect={handleFileSelect}
             messageInputRef={messageInputRef}
             attachmentBoxRef={attachmentBoxRef}
             inputAreaRef={inputAreaRef}
@@ -4450,12 +4586,12 @@ function ChatApp() {
             webSearch={webSearch.available ? {
               options: webSearch.options,
               level: webSearch.level,
-              on: webSearch.on && attachments.length === 0,
+              on: webSearch.on && attachments.length === 0 && documentAttachments.length === 0,
               onToggle: webSearch.setOn,
               onSelectLevel: webSearch.selectLevel,
               onBlockedClick: (reason: string) => notify.info(reason),
-              disabledReason: attachments.length > 0
-                ? 'جستجوی عمیق برای پیام همراه عکس کار نمی‌کند.'
+              disabledReason: attachments.length > 0 || documentAttachments.length > 0
+                ? 'جستجوی عمیق برای پیام همراه پیوست کار نمی‌کند.'
                 : isSending
                   ? 'تا پایان پاسخ صبر کن.'
                   : undefined

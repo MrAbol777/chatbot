@@ -39,3 +39,10 @@ test('no profile means no token estimate', () => {
   assert.equal(estimateChatTurnTokens({ profile: null }), null);
   assert.equal(estimateChatTurnTokens({ profile: { maxOutputTokens: 10 } }), null);
 });
+
+test('document text is included in the minimum hold and the ceiling', () => {
+  const ordinary = estimateChatTurnTokens({ profile, message: 'خلاصه کن' });
+  const withDocument = estimateChatTurnTokens({ profile, message: 'خلاصه کن', documentChars: 24_000 });
+  assert.equal(withDocument.minimumInputTokens - ordinary.minimumInputTokens, 8_000);
+  assert.equal(withDocument.ceilingInputTokens - ordinary.ceilingInputTokens, 16_000);
+});

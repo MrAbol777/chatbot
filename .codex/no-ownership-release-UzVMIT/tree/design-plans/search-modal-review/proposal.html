@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-color-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>طرح پیشنهادی جستجوی گفتگوهای دانوآ</title>
+  <link rel="stylesheet" href="../../frontend/src/design-system/tokens/tokens.css">
+  <link rel="stylesheet" href="../../frontend/src/theme/chatTheme.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--chat-font); background: var(--chat-canvas); color: var(--chat-text); }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .review { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 24px; color: var(--chat-muted); font-size: 13px; }
+    .review button { min-height: 36px; border: 1px solid var(--chat-border); border-radius: var(--radius-default); padding: 4px 12px; background: var(--chat-surface); color: var(--chat-text-secondary); }
+    .stage { min-height: calc(100dvh - 52px); padding: 72px 24px; background: rgb(0 0 0 / 28%); }
+    .panel { width: min(100%, 640px); height: min(66dvh, 590px); max-height: min(66dvh, 590px); margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--chat-border); border-radius: var(--radius-lg); background: var(--chat-surface); box-shadow: var(--chat-overlay-shadow); }
+    .search { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; min-height: 64px; padding: 8px 16px; border-bottom: 1px solid var(--chat-border); }
+    .search > svg { color: var(--chat-muted); flex: 0 0 20px; }
+    .search input { min-width: 0; width: 100%; min-height: 44px; padding: 0; outline: 0; border: 0; font-size: 16px; color: var(--chat-text); background: transparent; caret-color: var(--chat-brand); }
+    .search input::placeholder { color: var(--chat-muted); }
+    .search:focus-within { box-shadow: inset 0 -2px var(--chat-brand); }
+    .close { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-default); color: var(--chat-muted); background: transparent; }
+    .close:hover { background: var(--chat-hover); color: var(--chat-text); }
+    kbd { direction: ltr; font: 12px ui-sans-serif, system-ui; padding: 3px 5px; border: 1px solid var(--chat-border); border-radius: 4px; color: var(--chat-muted); }
+    .mobile-close { display: none; }
+    .filters { display: flex; gap: 8px; padding: 12px 16px 4px; }
+    .filters button { min-height: 36px; padding: 4px 12px; border: 1px solid transparent; border-radius: var(--radius-default); color: var(--chat-muted); background: transparent; font-size: 13px; }
+    .filters button[aria-pressed="true"] { color: var(--chat-text); background: var(--chat-hover); }
+    .summary { display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px 8px; font-size: 12px; color: var(--chat-muted); }
+    .results { flex: 1; overflow: auto; min-height: 0; padding: 0 8px 12px; scrollbar-width: thin; scrollbar-color: var(--chat-border-strong) transparent; }
+    .group { margin: 8px 12px 4px; color: var(--chat-muted); font-size: 12px; font-weight: 400; }
+    .result { width: 100%; min-height: 64px; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px; border: 0; border-radius: var(--radius-default); text-align: start; color: var(--chat-text); background: transparent; }
+    .result > svg { color: var(--chat-muted); }
+    .result:hover, .result:focus-visible { outline: 0; background: var(--chat-hover); }
+    .result strong { display: block; font-size: 15px; font-weight: 500; line-height: 1.7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .result small { display: block; margin-top: 2px; font-size: 13px; color: var(--chat-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .result time { align-self: start; padding-top: 3px; white-space: nowrap; font-size: 12px; color: var(--chat-muted); }
+    mark { border-radius: 3px; color: var(--chat-text); background: var(--chat-brand-soft); }
+    .hints { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 8px 20px; border-top: 1px solid var(--chat-border); color: var(--chat-muted); font-size: 12px; }
+    .hints span { display: inline-flex; align-items: center; gap: 6px; }
+    .empty { padding: 44px 20px; text-align: center; color: var(--chat-muted); font-size: 14px; }
+    .empty strong { display: block; margin-bottom: 8px; font-weight: 500; color: var(--chat-text); }
+    @media (max-width: 640px) {
+      .review { min-height: 40px; padding: 4px 12px; font-size: 11px; }
+      .review button { min-height: 32px; }
+      .stage { min-height: calc(100dvh - 40px); padding: 0; }
+      .panel { width: 100%; max-height: calc(100dvh - 40px); min-height: calc(100dvh - 40px); border: 0; border-radius: 0; box-shadow: none; }
+      .search { gap: 8px; padding-inline: 12px; }
+      .desktop-close, .hints { display: none; }
+      .mobile-close { display: block; }
+      .filters button { min-height: 44px; }
+      .result { grid-template-columns: 20px minmax(0, 1fr); }
+      .result time { grid-column: 2; padding: 0; margin-top: -8px; font-size: 11px; }
+      .result small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.8; }
+    }
+  </style>
+</head>
+<body>
+  <header class="review"><span>پیش‌نمایش پیشنهادی · داده‌های نمونه</span><button id="theme">تغییر تم</button></header>
+  <main class="stage">
+    <section class="panel" aria-label="پیشنهاد جستجوی گفتگوها">
+      <div class="search">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.2 15.2 5.3 5.3"/></svg>
+        <input id="query" type="text" role="searchbox" inputmode="search" placeholder="در گفتگوها جستجو کن…" aria-label="جستجو در عنوان و متن گفتگوها" autocomplete="off">
+        <button class="close" aria-label="پاک کردن متن نمونه"><kbd class="desktop-close">Esc</kbd><svg class="mobile-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <nav class="filters" aria-label="محدودهٔ نمونه"><button aria-pressed="true" data-filter="all">همهٔ گفتگوها</button><button aria-pressed="false" data-filter="pinned">سنجاق‌شده‌ها</button></nav>
+      <div class="summary"><span id="summary-label">گفتگوهای اخیر</span><span id="count"></span></div>
+      <div class="results" id="results"></div>
+      <footer class="hints"><span><kbd>↑ ↓</kbd> جابه‌جایی</span><span><kbd>↵</kbd> باز کردن</span><span><kbd>Esc</kbd> بستن</span></footer>
+    </section>
+  </main>
+  <script>
+    const rows = [
+      { title: 'بازطراحی سایدبار دانوآ', text: 'ضخامت خط آیکون‌ها و فاصله‌های سایدبار را هماهنگ کنیم.', group: 'امروز', date: '۱۸:۳۰', pinned: true },
+      { title: 'سلام و احوالپرسی', text: 'برای مودال جستجو از همان رنگ‌های سایدبار استفاده کنیم.', group: 'امروز', date: '۱۶:۴۵', pinned: false },
+      { title: 'برنامهٔ یادگیری برنامه‌نویسی', text: 'هر روز یک تمرین کوتاه و یک پروژهٔ کوچک داشته باشیم.', group: 'روزهای گذشته', date: 'دیروز', pinned: true },
+      { title: 'ایده‌های داستان کوتاه', text: 'یک داستان با شروع غیرمنتظره و پایان باز بنویسیم.', group: 'روزهای گذشته', date: '۲ روز پیش', pinned: false },
+      { title: 'طرح یک شخصیت', text: 'شخصیتی کنجکاو با ظاهر و ویژگی‌های مشخص بسازیم.', group: 'روزهای گذشته', date: '۳ روز پیش', pinned: false }
+    ];
+    const query = document.querySelector('#query');
+    const results = document.querySelector('#results');
+    let pinnedOnly = false;
+    const chatIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 17.5 4 20V7.7C4 5.7 5.7 4 7.7 4h8.6C18.3 4 20 5.7 20 7.7v6.1c0 2-1.7 3.7-3.7 3.7H6.5Z"/><path d="M8 9h8M8 12.3h5.6"/></svg>';
+    function fragment(text, term) {
+      const span = document.createElement('span');
+      const index = term ? text.indexOf(term) : -1;
+      if (index < 0) span.textContent = text;
+      else { span.append(text.slice(0, index)); const mark = document.createElement('mark'); mark.textContent = text.slice(index, index + term.length); span.append(mark, text.slice(index + term.length)); }
+      return span;
+    }
+    function render() {
+      const term = query.value.trim();
+      const matches = rows.filter(row => (!pinnedOnly || row.pinned) && (row.title + ' ' + row.text).includes(term));
+      document.querySelector('#summary-label').textContent = term ? 'نتایج جستجو' : 'گفتگوهای اخیر';
+      document.querySelector('#count').textContent = matches.length.toLocaleString('fa-IR') + ' گفتگو';
+      results.replaceChildren();
+      let previousGroup = '';
+      for (const row of matches) {
+        if (!term && row.group !== previousGroup) { const label = document.createElement('h3'); label.className = 'group'; label.textContent = row.group; results.append(label); previousGroup = row.group; }
+        const button = document.createElement('button'); button.className = 'result'; button.innerHTML = chatIcon;
+        const copy = document.createElement('span'), title = document.createElement('strong'), preview = document.createElement('small'), date = document.createElement('time');
+        title.append(fragment(row.title, term)); preview.append(fragment(row.text, term)); date.textContent = row.date; copy.append(title, preview); button.append(copy, date); results.append(button);
+      }
+      if (!matches.length) { const empty = document.createElement('div'); empty.className = 'empty'; empty.innerHTML = '<strong>گفتگویی پیدا نشد</strong>عبارت کوتاه‌تر یا واژهٔ دیگری را امتحان کن.'; results.append(empty); }
+    }
+    query.addEventListener('input', render);
+    document.querySelector('.close').addEventListener('click', () => { query.value = ''; render(); query.focus(); });
+    document.querySelector('#theme').addEventListener('click', () => { document.documentElement.dataset.colorMode = document.documentElement.dataset.colorMode === 'dark' ? 'light' : 'dark'; });
+    document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click', () => { pinnedOnly = button.dataset.filter === 'pinned'; document.querySelectorAll('[data-filter]').forEach(item => item.setAttribute('aria-pressed', String(item === button))); render(); }));
+    render();
+  </script>
+</body>
+</html>

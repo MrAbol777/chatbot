@@ -100,7 +100,12 @@ function createConversationsService({
                     url: image.url.trim(),
                     alt: typeof image.alt === 'string' ? image.alt.trim() : ''
                   }))
-              : undefined
+              : undefined,
+            documents: Array.isArray(msg?.documents) ? msg.documents.slice(0, 3).map((document) => ({
+              documentId: document?.documentId,
+              name: document?.name,
+              pageCount: document?.pageCount
+            })) : undefined
           }))
         : []
     }));

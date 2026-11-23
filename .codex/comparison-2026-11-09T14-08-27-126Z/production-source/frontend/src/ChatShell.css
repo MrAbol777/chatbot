@@ -1,0 +1,803 @@
+/*
+ * Chat shell: header, empty state, messages and composer.
+ *
+ * One token set (--cx-*) drives both color modes, so nothing in this file may
+ * hardcode a surface or text color. Layout follows the familiar modern-chat
+ * pattern (round icon buttons, a calm header, a large capsule composer) while
+ * the palette stays Danoa: violet accents, neutral surfaces, Persian-first
+ * RTL ordering.
+ *
+ * Loaded after ChatExperience.css and theme/colorMode.css. The shared prefix
+ * `html[data-color-mode] .chat-shell.view-chat` matches the specificity of the
+ * legacy dark-mode overrides, so source order decides and this layer wins.
+ */
+
+/* ---------- 1. Tokens ---------------------------------------------------- */
+html[data-color-mode] .chat-shell.view-chat {
+  --cx-bg: var(--chat-canvas);
+  --cx-surface: var(--chat-surface);
+  --cx-surface-hover: var(--chat-hover);
+  --cx-sunken: var(--chat-sunken);
+  --cx-border: var(--chat-border);
+  --cx-border-strong: var(--chat-border-strong);
+  --cx-hairline: var(--chat-border);
+  --cx-text: var(--chat-text);
+  --cx-text-2: var(--chat-text-secondary);
+  --cx-muted: var(--chat-muted);
+  --cx-primary: var(--chat-brand);
+  --cx-primary-hover: var(--chat-brand-hover);
+  --cx-primary-soft: var(--chat-brand-soft);
+  --cx-on-primary: var(--chat-on-brand);
+  --cx-focus-ring: var(--chat-focus);
+  --cx-shadow-sm: var(--chat-shadow);
+  --cx-shadow-composer: var(--chat-shadow);
+  --cx-code-bg: var(--chat-chrome);
+  --cx-code-head: var(--chat-sunken);
+  --cx-code-text: var(--chat-text-secondary);
+  --cx-disabled-bg: var(--chat-disabled);
+  --cx-disabled-fg: var(--chat-disabled-text);
+  --cx-page-mobile: var(--chat-canvas);
+}
+
+/* ---------- 2. Page surfaces --------------------------------------------- */
+html[data-color-mode] .chat-shell.view-chat {
+  background: var(--cx-bg) !important;
+  color: var(--cx-text) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-card,
+html[data-color-mode] .chat-shell.view-chat .chat-card.chat-card--empty {
+  background: transparent !important;
+}
+
+@media (max-width: 767px) {
+  html[data-color-mode] .chat-shell.view-chat,
+  html[data-color-mode] .chat-shell.view-chat .messages-area {
+    background: var(--cx-page-mobile) !important;
+  }
+}
+
+/* Conversation sidebar follows the same tokens (dark mode only needs help). */
+html[data-color-mode='dark'] .chat-shell.view-chat .sidebar.conversation-home.chat-history-sidebar {
+  background: var(--cx-surface) !important;
+  border-inline-end: 1px solid var(--cx-border) !important;
+  color: var(--cx-text) !important;
+}
+
+/* ---------- 5. Messages -------------------------------------------------- */
+.chatgpt-message-row {
+  width: 100% !important;
+  max-width: 768px !important;
+  margin: 0 auto !important;
+  padding: 12px 16px !important;
+  box-sizing: border-box !important;
+}
+
+/* Assistant: no bubble, clean text column */
+html[data-color-mode] .chat-shell.view-chat .message-row.assistant .bubble.chatgpt-assistant-body {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0;
+  flex: 1 1 0%;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 2px 0 !important;
+  max-width: 100% !important;
+  color: var(--cx-text) !important;
+  font-size: 0.98rem !important;
+  line-height: 1.85 !important;
+  font-weight: 400 !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .message-row.assistant .chat-reply__identity .bot-avatar {
+  display: grid !important;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-reply__identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-bottom: 8px;
+  color: var(--chat-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-reply__identity .bot-avatar img { width: 26px; height: 26px; object-fit: contain; }
+.chat-reply__name { font-weight: 500; }
+.chat-reply__status { margin-inline-start: auto; color: var(--chat-brand); font-size: var(--font-size-xs); }
+.chat-reply__content { min-width: 0; text-align: start; overflow-wrap: anywhere; }
+.chat-reply__content > :first-child { margin-top: 0; }
+.chat-reply__content > :last-child { margin-bottom: 0; }
+
+/* The bubble inherits `pre-wrap`, which turns the newlines markdown puts between
+   blocks into blank lines. Collapse them at the container and keep soft line
+   breaks inside paragraphs and list items. */
+html[data-color-mode] .chat-shell.view-chat .bubble.chatgpt-assistant-body {
+  white-space: normal !important;
+}
+
+.chatgpt-assistant-body p,
+.chatgpt-assistant-body li,
+.chatgpt-assistant-body blockquote {
+  white-space: pre-wrap;
+}
+
+.chatgpt-assistant-body > :first-child {
+  margin-top: 0;
+}
+
+.chatgpt-assistant-body p {
+  margin: 0 0 0.85em;
+}
+
+.chatgpt-assistant-body h1,
+.chatgpt-assistant-body h2,
+.chatgpt-assistant-body h3,
+.chatgpt-assistant-body h4 {
+  margin: 1.2em 0 0.5em;
+  line-height: 1.5;
+  font-weight: 800;
+  color: var(--cx-text);
+}
+
+.chatgpt-assistant-body h1 { font-size: 1.25rem; }
+.chatgpt-assistant-body h2 { font-size: 1.12rem; }
+.chatgpt-assistant-body h3,
+.chatgpt-assistant-body h4 { font-size: 1.02rem; }
+
+.chatgpt-assistant-body ul,
+.chatgpt-assistant-body ol {
+  margin: 0 0 0.85em;
+  padding-inline-start: 1.5em;
+}
+
+.chatgpt-assistant-body li {
+  margin: 0.25em 0;
+}
+
+.chatgpt-assistant-body ol {
+  list-style-type: persian;
+}
+
+.chatgpt-assistant-body li::marker {
+  color: var(--cx-primary);
+}
+
+.chatgpt-assistant-body strong {
+  font-weight: 800;
+  color: var(--cx-text);
+}
+
+.chatgpt-assistant-body a {
+  color: var(--cx-primary);
+  text-underline-offset: 3px;
+}
+
+.chatgpt-assistant-body blockquote {
+  margin: 0 0 0.85em;
+  padding: 2px 14px;
+  border-inline-start: 3px solid var(--cx-primary-soft);
+  color: var(--cx-text-2);
+}
+
+.chatgpt-assistant-body table {
+  width: 100%;
+  margin: 0 0 1em;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.chatgpt-assistant-body th,
+.chatgpt-assistant-body td {
+  padding: 8px 10px;
+  border: 1px solid var(--cx-border);
+  text-align: start;
+}
+
+.chatgpt-assistant-body th {
+  background: var(--cx-sunken);
+  font-weight: 700;
+}
+
+.chatgpt-assistant-body hr {
+  border: 0;
+  border-top: 1px solid var(--cx-border);
+  margin: 1.2em 0;
+}
+
+/* User: soft rounded bubble */
+html[data-color-mode] .chat-shell.view-chat .message-row.user {
+  justify-content: flex-end !important;
+  display: flex !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .message-row.user .bubble.chatgpt-user-bubble {
+  background: var(--chat-user-surface) !important;
+  color: var(--cx-text) !important;
+  border: 1px solid var(--chat-user-border) !important;
+  border-radius: 22px !important;
+  padding: 10px 18px !important;
+  max-width: min(82%, 580px) !important;
+  font-size: 0.98rem !important;
+  line-height: 1.7 !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.chatgpt-user-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: start;
+}
+
+html[data-color-mode] .chat-shell.view-chat .message-row .message-time {
+  color: var(--cx-muted) !important;
+  font-size: 0.7rem !important;
+  opacity: 0.8;
+}
+
+.chatgpt-error-box,
+.chatgpt-cancelled-box {
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 0.9rem;
+  background: var(--cx-sunken);
+  color: var(--cx-text-2);
+}
+
+.chatgpt-error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, #e5484d 40%, transparent);
+}
+
+/* Action toolbar */
+.chatgpt-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+  opacity: 0.9;
+  transition: opacity 140ms ease;
+}
+
+.chatgpt-message-actions:hover,
+.chatgpt-message-actions:focus-within {
+  opacity: 1;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: var(--cx-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-action-btn:hover {
+  background: var(--cx-sunken);
+  color: var(--cx-text);
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-action-btn:focus-visible {
+  outline: 2px solid var(--cx-primary);
+  outline-offset: 1px;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-action-btn.is-active {
+  color: var(--cx-primary) !important;
+  background: var(--cx-primary-soft) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Follow-up suggestions */
+.chat-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  direction: rtl;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-followup-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 6px 16px;
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--cx-primary);
+  cursor: pointer;
+  animation: chat-followup-in 220ms ease both;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-followup-chip:hover {
+  background: var(--cx-primary-soft);
+  border-color: color-mix(in srgb, var(--cx-primary) 45%, transparent);
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-followup-chip:focus-visible {
+  outline: 2px solid var(--cx-primary);
+  outline-offset: 2px;
+}
+
+@keyframes chat-followup-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Code */
+.chatgpt-codeblock {
+  margin: 14px 0;
+  border-radius: 12px;
+  border: 1px solid var(--cx-border);
+  background: var(--cx-code-bg);
+  overflow: hidden;
+  direction: ltr;
+  text-align: left;
+}
+
+.chatgpt-codeblock__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 14px;
+  background: var(--cx-code-head);
+  border-bottom: 1px solid var(--cx-border);
+}
+
+.chatgpt-codeblock__lang {
+  font-size: 0.74rem;
+  color: var(--cx-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-transform: lowercase;
+}
+
+.chatgpt-codeblock__copy-btn {
+  background: transparent;
+  border: none;
+  color: var(--cx-muted);
+  font-family: inherit;
+  font-size: 0.74rem;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: 6px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.chatgpt-codeblock__copy-btn:hover {
+  color: var(--cx-text);
+  background: var(--cx-sunken);
+}
+
+.chatgpt-codeblock__pre {
+  margin: 0 !important;
+  padding: 14px !important;
+  background: transparent !important;
+  overflow-x: auto;
+  font-size: 0.86rem !important;
+  line-height: 1.6 !important;
+  color: var(--cx-code-text) !important;
+}
+
+/* Legacy markdown rules center <pre>/<code>; code must stay left-aligned and scroll. */
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock pre,
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock code {
+  text-align: left !important;
+  direction: ltr !important;
+  white-space: pre !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace !important;
+  background: transparent !important;
+  color: var(--cx-code-text) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-inline-code {
+  background: var(--cx-sunken) !important;
+  color: var(--cx-text) !important;
+  padding: 2px 6px !important;
+  border-radius: 6px !important;
+  font-size: 0.88em !important;
+  direction: ltr !important;
+  unicode-bidi: isolate;
+}
+
+/* ---------- 6. Composer -------------------------------------------------- */
+html[data-color-mode] .chat-shell.view-chat .input-area.danoa-input-area {
+  padding: 8px 16px calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+@media (max-width: 767px) {
+  html[data-color-mode] .chat-shell.view-chat .input-area.danoa-input-area {
+    padding: 6px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+.danoa-input-shell {
+  width: min(100%, 768px) !important;
+  max-width: 768px !important;
+  margin: 0 auto !important;
+}
+
+/* RTL order: attach (right) · text (fills) · voice / send (left) */
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.chatgpt-composer-capsule {
+  display: flex !important;
+  align-items: center !important;
+  direction: rtl !important;
+  min-height: 56px !important;
+  padding: 6px 8px !important;
+  gap: 4px !important;
+  background: var(--cx-surface) !important;
+  border: 1px solid var(--cx-border) !important;
+  border-radius: 28px !important;
+  box-shadow: var(--cx-shadow-composer) !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.chatgpt-composer-capsule:focus-within {
+  border-color: var(--cx-primary) !important;
+  box-shadow: 0 0 0 4px var(--cx-focus-ring), var(--cx-shadow-composer) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .attachment-rail {
+  order: 0 !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .danoa-composer-inner {
+  order: 1 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 4px !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .danoa-composer-actions {
+  order: 2 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  max-height: none !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-idle-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .danoa-composer-inner .message-field textarea,
+html[data-color-mode] .chat-shell.view-chat .chatgpt-composer-inner textarea {
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  resize: none !important;
+  color: var(--cx-text) !important;
+  caret-color: var(--cx-primary) !important;
+  font-family: inherit !important;
+  font-size: 1rem !important;
+  line-height: 1.6 !important;
+  text-align: start !important;
+  padding: 9px 6px !important;
+  min-height: 40px !important;
+  max-height: 160px !important;
+  box-shadow: none !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-composer-inner textarea::placeholder {
+  color: var(--cx-muted) !important;
+  opacity: 1 !important;
+}
+
+/* Circle buttons share one footprint */
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-plus-circle,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-action-mic-btn {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  flex: 0 0 40px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  border: none !important;
+  color: var(--cx-text-2) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  transition: background-color 140ms ease, color 140ms ease !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-plus-circle:hover,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-plus-circle.is-open,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-action-mic-btn:hover {
+  background: var(--cx-sunken) !important;
+  color: var(--cx-primary) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-plus-circle:focus-visible,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-action-mic-btn:focus-visible,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle:focus-visible {
+  outline: 2px solid var(--cx-primary) !important;
+  outline-offset: 2px !important;
+}
+
+/* Send / stop: filled violet */
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  flex: 0 0 40px !important;
+  border-radius: 50% !important;
+  background: var(--cx-primary) !important;
+  color: var(--cx-on-primary) !important;
+  border: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--cx-primary) 32%, transparent) !important;
+  transition: transform 140ms ease, background-color 140ms ease !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle svg {
+  color: var(--cx-on-primary) !important;
+  stroke: currentColor !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle:hover:not(:disabled) {
+  background: var(--cx-primary-hover) !important;
+  transform: scale(1.05) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle:disabled {
+  background: var(--cx-disabled-bg) !important;
+  color: var(--cx-disabled-fg) !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle:disabled svg {
+  color: var(--cx-disabled-fg) !important;
+}
+
+/* The menu anchors to the capsule itself, not to the "+" button: with multi-line
+   text the button sits mid-height and a button-anchored menu covers the text. */
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.chatgpt-composer-capsule {
+  position: relative !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .attachment-rail,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .attachment-box {
+  position: static !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-attachment-popup {
+  position: absolute !important;
+  top: auto !important;
+  bottom: calc(100% + 10px) !important;
+  right: 0 !important;
+  left: auto !important;
+  inset-inline-start: auto !important;
+  inset-inline-end: auto !important;
+  width: min(240px, calc(100vw - 32px)) !important;
+  z-index: 40 !important;
+}
+
+/* Voice recording: confirm / cancel */
+.chatgpt-recording-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chatgpt-recording-pulse {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: var(--chat-recording);
+}
+
+.chatgpt-recording-pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--chat-recording);
+  animation: chatgpt-recording-pulse 1.4s ease-out infinite;
+}
+
+@keyframes chatgpt-recording-pulse {
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.6); }
+}
+
+.chatgpt-recording-actions.is-finalizing .chatgpt-recording-pulse { display: none; }
+
+.chatgpt-recording-actions.is-finalizing button {
+  opacity: 0.5;
+  cursor: progress !important;
+}
+
+.chatgpt-btn-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 6px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: chatgpt-btn-spin 0.8s linear infinite;
+}
+
+@keyframes chatgpt-btn-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .chatgpt-recording-pulse::after { animation: none; }
+  .chatgpt-btn-spinner { animation-duration: 2.4s; }
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.recording .message-field textarea {
+  cursor: default;
+  caret-color: transparent;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-confirm-btn,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-cancel-btn {
+  min-width: 68px !important;
+  min-height: 40px !important;
+  padding: 0 16px !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  font-family: inherit !important;
+  font-size: 0.9rem !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  transition: background-color 140ms ease, border-color 140ms ease !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-confirm-btn {
+  background: var(--cx-primary) !important;
+  color: var(--cx-on-primary) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-confirm-btn:hover {
+  background: var(--cx-primary-hover) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-cancel-btn {
+  background: var(--cx-sunken) !important;
+  color: var(--cx-text) !important;
+  border-color: var(--cx-border) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-cancel-btn:hover {
+  background: var(--cx-surface-hover) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-confirm-btn:focus-visible,
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-cancel-btn:focus-visible {
+  outline: 2px solid var(--cx-primary) !important;
+  outline-offset: 2px !important;
+}
+
+/* Attachment menu surface */
+html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup {
+  background: var(--cx-surface) !important;
+  border: 1px solid var(--cx-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--cx-shadow-composer) !important;
+  color: var(--cx-text) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup button {
+  color: var(--cx-text) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup button:hover {
+  background: var(--cx-surface-hover) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-attachment-popup small {
+  color: var(--cx-muted) !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-disclaimer {
+  color: var(--cx-muted) !important;
+  font-size: 0.72rem !important;
+  text-align: center !important;
+  margin-top: 8px !important;
+  opacity: 0.9 !important;
+}
+
+@media (max-width: 767px) {
+  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule.chatgpt-composer-capsule {
+    min-height: 56px !important;
+    border-radius: 28px !important;
+  }
+
+  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-plus-circle,
+  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-action-mic-btn,
+  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle {
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 42px !important;
+    min-height: 42px !important;
+    max-height: 42px !important;
+    flex-basis: 42px !important;
+  }
+
+  /* 16px keeps iOS from zooming the page when the field is focused */
+  html[data-color-mode] .chat-shell.view-chat .chatgpt-composer-inner textarea {
+    font-size: 16px !important;
+  }
+
+  html[data-color-mode] .chat-shell.view-chat .danoa-disclaimer {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-followup-chip,
+  html[data-color-mode] .chat-shell.view-chat .chat-followup-chip {
+    animation: none;
+  }
+
+  html[data-color-mode] .chat-shell.view-chat * {
+    transition-duration: 0.01ms !important;
+  }
+}

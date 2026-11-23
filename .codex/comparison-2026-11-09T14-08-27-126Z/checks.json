@@ -1,0 +1,76 @@
+[
+  {
+    "name": "backend-prompt",
+    "exit": 0,
+    "seconds": 25,
+    "summary": [
+      "ℹ tests 202",
+      "ℹ suites 0",
+      "ℹ pass 202",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 23947.6874"
+    ]
+  },
+  {
+    "name": "backend-stream",
+    "exit": 0,
+    "seconds": 3,
+    "summary": [
+      "ℹ tests 112",
+      "ℹ suites 0",
+      "ℹ pass 112",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 2393.6465"
+    ]
+  },
+  {
+    "name": "backend-auth",
+    "exit": 0,
+    "seconds": 2,
+    "summary": [
+      "ℹ tests 34",
+      "ℹ suites 0",
+      "ℹ pass 34",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 1629.8289"
+    ]
+  },
+  {
+    "name": "backend-ownership",
+    "exit": 0,
+    "seconds": 1,
+    "summary": [
+      "ℹ tests 49",
+      "ℹ suites 0",
+      "ℹ pass 49",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 764.604"
+    ]
+  },
+  {
+    "name": "frontend-test",
+    "exit": 1,
+    "seconds": 272,
+    "summary": []
+  },
+  {
+    "name": "frontend-build",
+    "exit": 0,
+    "seconds": 39,
+    "summary": [
+      "✓ built in 10.52s"
+    ]
+  }
+]

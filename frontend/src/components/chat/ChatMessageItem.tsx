@@ -359,6 +359,17 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               ))}
             </div>
           ) : null}
+          {Array.isArray(message.documents) && message.documents.length > 0 ? (
+            <div className="message-document-list" aria-label="فایل‌های این پیام">
+              {message.documents.map((document) => (
+                <div className="message-document" key={document.documentId || document.name}>
+                  <Icon name="file-text" size={18} aria-hidden="true" />
+                  <span dir="auto">{document.name}</span>
+                  <small>{document.pageCount > 1 ? `${document.pageCount} صفحه` : 'فایل متنی'}</small>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <time className="message-time" dateTime={message.timestamp}>{formatMessageTime(message.timestamp)}</time>
         </div>
       )}

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "nodemon --config nodemon.json src/server.js",
     "start": "node src/server.js",
-    "test": "npm run test:auth && npm run test:admin && npm run test:support && npm run test:sms && npm run test:stream && npm run test:prompt && npm run test:ownership && npm run test:noa && npm run test:title && npm run test:video-generation-validation && npm run test:video-generation-provider",
+    "test": "npm run test:auth && npm run test:admin && npm run test:support && npm run test:sms && npm run test:stream && npm run test:prompt && npm run test:documents && npm run test:ownership && npm run test:noa && npm run test:title && npm run test:video-generation-validation && npm run test:video-generation-provider",
+    "test:documents": "node --test src/modules/documents/*.test.js",
     "test:prompt": "node --test --test-concurrency=1 src/modules/prompting/*.test.js src/modules/conversation-memory/*.test.js src/modules/input-optimizer/*.test.js src/modules/ai/ai.service.prompt-baseline.test.js src/modules/ai/ai.service.prompt-logging.test.js src/modules/ai/ai.settings-snapshot.test.js src/modules/ai/ai.identity-isolation.test.js src/modules/ai/ai.service.history.test.js src/modules/ai/ai.controller.optimizer-gate.test.js src/modules/ai/ai.persistence-fence.test.js src/modules/ai/conversation-history.test.js src/modules/ai/ai.vision-pipeline.test.js src/modules/ai/ai.token-billing.test.js src/modules/image-understanding/image-understanding.streaming.test.js",
     "test:ownership": "node --require ./src/testing/offline-guard.cjs --test --test-concurrency=1 src/repositories/ConversationOwnership.test.js src/repositories/ConversationOrphanReservation.test.js src/modules/uploads/image-ownership.test.js src/modules/uploads/image-grant-concurrency.test.js src/modules/uploads/image-grant-sql-contract.test.js src/modules/uploads/uploads.routes.test.js src/modules/conversations/conversation-account-intent.test.js src/modules/ownership/*.test.js",
     "test:auth": "node --test --test-concurrency=1 src/modules/auth/*.test.js",
@@ -75,6 +76,7 @@
     "multer": "^1.4.5-lts.2",
     "mysql2": "^3.15.3",
     "openai": "^4.104.0",
+    "pdfjs-dist": "4.10.38",
     "uuid": "^11.0.5"
   },
   "devDependencies": {

@@ -1,0 +1,67 @@
+@font-face {
+  font-family: 'Danoa Chat';
+  src: url('../assets/fonts/Vazirmatn[wght].woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Shared chat palette. Global tokens also reach chat dialogs rendered in a portal. */
+:root {
+  --chat-font: 'Danoa Chat', Tahoma, Arial, sans-serif;
+  --chat-canvas: #faf9f7;
+  --chat-chrome: #f1f0ed;
+  --chat-surface: #ffffff;
+  --chat-hover: #e9e7e4;
+  --chat-sunken: #eeece9;
+  --chat-selected: #e7e1f0;
+  --chat-user-surface: #eeebf4;
+  --chat-user-border: #eeebf4;
+  --chat-composer-border: #dedbd6;
+  --chat-composer-shadow: 0 4px 20px rgb(38 31 18 / 5%), 0 1px 3px rgb(38 31 18 / 3%);
+  --chat-border: #e5e2dd;
+  --chat-border-strong: #bdbdc3;
+  --chat-text: #262626;
+  --chat-text-secondary: #505050;
+  --chat-muted: #6b6b6b;
+  --chat-brand: #630ed4;
+  --chat-brand-hover: #5409b3;
+  --chat-brand-soft: #f0eafa;
+  --chat-on-brand: #ffffff;
+  --chat-focus: rgb(99 14 212 / 15%);
+  --chat-recording: #b63e23;
+  --chat-recording-soft: #fff3ee;
+  --chat-disabled: #e8e8e8;
+  --chat-disabled-text: #969696;
+  --chat-shadow: 0 2px 8px rgb(0 0 0 / 4%);
+  --chat-overlay-shadow: 0 8px 28px rgb(0 0 0 / 14%);
+}
+
+html[data-color-mode='dark'] {
+  --chat-canvas: #222120;
+  --chat-chrome: #1b1a19;
+  --chat-surface: #2c2b2a;
+  --chat-hover: #363432;
+  --chat-sunken: #32302e;
+  --chat-selected: #38313f;
+  --chat-user-surface: #37313e;
+  --chat-user-border: #37313e;
+  --chat-composer-border: #4a4643;
+  --chat-composer-shadow: 0 3px 16px rgb(0 0 0 / 14%);
+  --chat-border: #3b3b3e;
+  --chat-border-strong: #66666b;
+  --chat-text: #ededed;
+  --chat-text-secondary: #c3c3c3;
+  --chat-muted: #a3a3a3;
+  --chat-brand: #b39af5;
+  --chat-brand-hover: #c6b3fa;
+  --chat-brand-soft: #30263e;
+  --chat-on-brand: #1a1030;
+  --chat-focus: rgb(179 154 245 / 18%);
+  --chat-recording: #ff9c82;
+  --chat-recording-soft: #33221e;
+  --chat-disabled: #3a3a3a;
+  --chat-disabled-text: #777777;
+  --chat-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+  --chat-overlay-shadow: 0 8px 28px rgb(0 0 0 / 28%);
+}

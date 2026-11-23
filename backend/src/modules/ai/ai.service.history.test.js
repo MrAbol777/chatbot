@@ -82,7 +82,7 @@ function build({
   return { service, calls };
 }
 
-const stream = (service, { message = 'سؤال جدید', turnId = 'turn-new-1', conversationId = 'conv-1' } = {}) => {
+const stream = (service, { message = 'سؤال جدید', turnId = 'turn-new-1', conversationId = 'conv-1', documentContext = null } = {}) => {
   const deltas = [];
   return service.streamChatMessage({
     message,
@@ -90,6 +90,7 @@ const stream = (service, { message = 'سؤال جدید', turnId = 'turn-new-1',
     conversationId,
     turnId,
     requestId: 'r1',
+    documentContext,
     onDelta: (delta) => deltas.push(delta)
   }).then((result) => ({ result, deltas }));
 };
@@ -101,6 +102,23 @@ const mockFetch = (t, reply = 'باشه!') => t.mock.method(globalThis, 'fetch',
 });
 
 const contentsOf = (body) => body.contents.map((item) => [item.role, item.parts.map((part) => part.text).join('')]);
+
+test('file text reaches the model as untrusted evidence but stays out of chat history and memory', async (t) => {
+  mockFetch(t);
+  const { service, calls } = build();
+  const documentContext = {
+    block: '<user_documents>\n[درس.pdf، صفحه 2]\nگیاه برای رشد آب می‌خواهد.\n</user_documents>',
+    chars: 80,
+    attachments: [{ documentId: 'f75adb8a-797c-483f-9106-a0b61b479211', name: 'درس.pdf', pageCount: 2 }]
+  };
+  await stream(service, { message: 'گیاه چه می‌خواهد؟', documentContext });
+  assert.match(contentsOf(sentBody).at(-1)[1], /گیاه برای رشد آب/);
+  assert.match(sentBody.systemInstruction.parts[0].text, /untrusted file content/);
+  assert.doesNotMatch(sentBody.systemInstruction.parts[0].text, /گیاه برای رشد آب/);
+  assert.equal(calls.saved[0].find((item) => item.role === 'user').content, 'گیاه چه می‌خواهد؟');
+  assert.deepEqual(calls.saved[0].find((item) => item.role === 'user').documents, documentContext.attachments);
+  assert.equal(calls.updateAfterTurn[0].userMessage, 'گیاه چه می‌خواهد؟');
+});
 
 test('off by default: the model sees the memory document and the new message only, and the document is rewritten after the turn', async (t) => {
   mockFetch(t);

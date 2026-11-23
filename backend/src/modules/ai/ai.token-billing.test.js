@@ -57,11 +57,11 @@ const createTurns = () => {
   };
 };
 
-function setup({ pricingMode = 'token', failAfterDelta = false } = {}) {
+function setup({ pricingMode = 'token', failAfterDelta = false, documentRepository = null } = {}) {
   const calls = [];
   const billing = {
     async reserve(input) {
-      calls.push({ op: 'reserve', tokenEstimate: input.tokenEstimate || null });
+      calls.push({ op: 'reserve', tokenEstimate: input.tokenEstimate || null, forceTokenPricing: input.forceTokenPricing, payloadHash: input.payloadHash });
       return { reservationId: 'reservation-1', status: 'reserved', pricingMode, totalNoa: '6.000000', freeNoa: '0.000000' };
     },
     async capture(id) {
@@ -79,7 +79,8 @@ function setup({ pricingMode = 'token', failAfterDelta = false } = {}) {
     async getChatBillingProfile() {
       return { model: 'gemini-2.5-flash', maxOutputTokens: 4096, thinkingBudget: 1024, systemPromptChars: 900 };
     },
-    async streamChatMessage({ onDelta }) {
+    async streamChatMessage({ onDelta, documentContext }) {
+      if (documentContext?.block) calls.push({ op: 'document_context', chars: documentContext.chars });
       // The chat model and the memory writer both run inside the turn.
       await onDelta('یکی بود');
       calls.push({ op: 'delta' });
@@ -96,6 +97,7 @@ function setup({ pricingMode = 'token', failAfterDelta = false } = {}) {
     usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
     chatTurnsRepository: createTurns(),
     conversationsRepository: { getConversationMessages: async () => [{ role: 'user', content: 'قبلی' }], ensureConversation: async () => null },
+    documentRepository,
     inputOptimizerService: {
       async optimizeInput({ text }) {
         recordModelUsage({ model: 'gemini-2.5-flash-lite-preview', usage: { promptTokenCount: 500, candidatesTokenCount: 30 } });
@@ -109,6 +111,54 @@ function setup({ pricingMode = 'token', failAfterDelta = false } = {}) {
   });
   return { controller, calls };
 }
+
+test('a document is authorized before reservation and its context raises the token hold', async () => {
+  const documentId = 'f75adb8a-797c-483f-9106-a0b61b479211';
+  const repository = { async getContext({ ids, ownerUserId, conversationId }) {
+    assert.deepEqual(ids, [documentId]);
+    assert.equal(ownerUserId, 'user-1');
+    assert.equal(conversationId, 'conversation-token');
+    return { block: '<user_documents>text</user_documents>', chars: 12000, documents: [{ documentId, name: 'درس.pdf', pageCount: 1 }] };
+  } };
+  const { controller, calls } = setup({ documentRepository: repository });
+  const request = createStreamRequest();
+  request.body.documentIds = [documentId];
+  request.body.attachedDocumentIds = [documentId];
+  const response = createStreamResponse();
+  await controller.postChat(request, response);
+  const reserve = calls.find((call) => call.op === 'reserve');
+  assert.equal(reserve.forceTokenPricing, true);
+  assert.ok(reserve.tokenEstimate.minimumInputTokens >= 4000);
+  assert.deepEqual(calls.find((call) => call.op === 'document_context'), { op: 'document_context', chars: 12000 });
+  assert.equal(response.events.at(-1).type, 'done');
+});
+
+test('a foreign document fails before any Noa reservation', async () => {
+  const repository = { async getContext() { throw Object.assign(new Error('missing'), { code: 'DOCUMENT_NOT_FOUND', statusCode: 404 }); } };
+  const { controller, calls } = setup({ documentRepository: repository });
+  const request = createStreamRequest();
+  request.body.documentIds = ['f75adb8a-797c-483f-9106-a0b61b479211'];
+  const response = createStreamResponse();
+  await controller.postChat(request, response);
+  assert.equal(response.statusCode, 404);
+  assert.equal(calls.some((call) => call.op === 'reserve'), false);
+});
+
+test('a follow-up about an existing document stays in chat and skips the paid optimizer', async () => {
+  const documentId = 'f75adb8a-797c-483f-9106-a0b61b479211';
+  const repository = { async getContext() {
+    return { block: '<user_documents>text</user_documents>', chars: 800, documents: [{ documentId, name: 'درس.pdf', pageCount: 1 }] };
+  } };
+  const { controller, calls } = setup({ documentRepository: repository });
+  const request = createStreamRequest();
+  request.body.message = 'از روی این فایل یک عکس بساز';
+  request.body.documentIds = [documentId];
+  const response = createStreamResponse();
+  await controller.postChat(request, response);
+  assert.equal(response.events.at(-1).type, 'done');
+  assert.ok(calls.some((call) => call.op === 'document_context'));
+  assert.equal(calls.find((call) => call.op === 'settle').usage.some((item) => item.model === 'gemini-2.5-flash-lite-preview'), false);
+});
 
 test('a token-billed stream is settled once, after the reply, with every call of the turn', async () => {
   const { controller, calls } = setup({ pricingMode: 'token' });

@@ -1,0 +1,102 @@
+[
+  {
+    "width": 1440,
+    "states": [
+      {
+        "route": "/chat",
+        "headerCount": 0,
+        "areas": "\"notice sidebar\" \". sidebar\" \"messages sidebar\" \"input sidebar\" \". sidebar\"",
+        "rows": "0px 226.844px 169.5px 242.781px 260.859px",
+        "top": 226.84375,
+        "bottom": 396.34375,
+        "composerBottom": 542.734375,
+        "overflow": false
+      },
+      {
+        "route": "/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headerCount": 0,
+        "areas": "\"notice sidebar\" \"messages sidebar\" \"input sidebar\"",
+        "rows": "0px 715.219px 184.781px",
+        "top": 0,
+        "bottom": 715.21875,
+        "composerBottom": 849.609375,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "width": 900,
+    "states": [
+      {
+        "route": "/chat",
+        "headerCount": 0,
+        "areas": "\"notice\" \".\" \"messages\" \"input\" \".\"",
+        "rows": "0px 233.875px 154.375px 242.781px 268.953px",
+        "top": 233.875,
+        "bottom": 388.25,
+        "composerBottom": 534.640625,
+        "overflow": false
+      },
+      {
+        "route": "/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headerCount": 0,
+        "areas": "\"notice\" \"messages\" \"input\"",
+        "rows": "0px 715.219px 184.781px",
+        "top": 0,
+        "bottom": 715.21875,
+        "composerBottom": 849.609375,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "states": [
+      {
+        "route": "/chat",
+        "headerCount": 0,
+        "areas": "\"notice\" \".\" \"messages\" \"input\" \".\"",
+        "rows": "0px 233.125px 154.375px 244.391px 268.109px",
+        "top": 233.125,
+        "bottom": 387.5,
+        "composerBottom": 517.890625,
+        "overflow": false
+      },
+      {
+        "route": "/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headerCount": 0,
+        "areas": "\"notice\" \"messages\" \"input\"",
+        "rows": "0px 769.609px 130.391px",
+        "top": 0,
+        "bottom": 769.609375,
+        "composerBottom": 888,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "width": 320,
+    "states": [
+      {
+        "route": "/chat",
+        "headerCount": 0,
+        "areas": "\"notice\" \".\" \"messages\" \"input\" \".\"",
+        "rows": "0px 233.125px 154.375px 244.391px 268.109px",
+        "top": 233.125,
+        "bottom": 387.5,
+        "composerBottom": 517.890625,
+        "overflow": false
+      },
+      {
+        "route": "/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headerCount": 0,
+        "areas": "\"notice\" \"messages\" \"input\"",
+        "rows": "0px 769.609px 130.391px",
+        "top": 0,
+        "bottom": 769.609375,
+        "composerBottom": 888,
+        "overflow": false
+      }
+    ]
+  }
+]

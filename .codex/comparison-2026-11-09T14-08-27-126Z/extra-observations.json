@@ -1,0 +1,7 @@
+{
+  "schemaSummary": "idx_app_conversations_guest_id\tguest_id\t1\t1\nidx_app_conversations_title_generation\ttitle_generation_status\t1\t1\nidx_app_conversations_title_generation\tupdated_at\t2\t1\nidx_app_conversations_title_source\ttitle_source\t1\t1\nidx_app_conversations_title_source\tupdated_at\t2\t1\nidx_conversations_updated\tupdated_at\t1\t1\nidx_conversations_user\tuser_id\t1\t1\nPRIMARY\tid\t1\t0\nuq_user_conversation\tuser_id\t1\t0\nuq_user_conversation\tconversation_id\t2\t0\n84\n941\n",
+  "existingUploadFiles": 55,
+  "composeFiles": "/root/danoa/chatbot-main/docker-compose.yml,/root/danoa/search-step-b.eJg2r25n/compose.production.json,/root/danoa/personalization-release.YX1FwHsj/app-image.json",
+  "manifestLabel": "dee6b86b884c188b7390471028427e6bb13e4bede5e98545e288abe19a502f2f",
+  "observedUtc": "2026-11-09T14:09:36.212283+00:00"
+}

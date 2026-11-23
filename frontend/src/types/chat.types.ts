@@ -112,6 +112,8 @@ export type ChatStreamEvent = {
 export type ChatStreamPayload = {
   message: string;
   imageIds?: string[];
+  documentIds?: string[];
+  attachedDocumentIds?: string[];
   history?: ChatMessage[];
   profile: UserProfile;
   personality: PersonalityProfile;
@@ -131,6 +133,15 @@ export type ImageAttachment = {
   previewUrl: string;
   status: AttachmentStatus;
   imageId?: string;
+  error?: string;
+};
+
+export type DocumentAttachment = {
+  id: string;
+  file: File;
+  status: AttachmentStatus;
+  document?: { documentId: string; name: string; pageCount: number };
+  conversationId?: string;
   error?: string;
 };
 

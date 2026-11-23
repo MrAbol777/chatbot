@@ -27,6 +27,14 @@ const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
           alt: typeof image.alt === 'string' ? image.alt.trim() : ''
         }))
     : undefined;
+  const documents = Array.isArray(item.documents)
+    ? item.documents.filter((document) => document && /^[0-9a-f-]{36}$/i.test(String(document.documentId || '')))
+      .slice(0, 3).map((document) => ({
+        documentId: String(document.documentId),
+        name: String(document.name || 'فایل').replace(/[\x00-\x1f\x7f<>]/g, ' ').slice(0, 180),
+        pageCount: Math.max(1, Math.min(20, Number(document.pageCount) || 1))
+      }))
+    : undefined;
   const type = ['text', 'image_loading', 'image_result', 'image_error'].includes(item.type) ? item.type : undefined;
   const taskId = typeof item.taskId === 'string' || typeof item.taskId === 'number' ? String(item.taskId).trim() : '';
   const imageTaskId =
@@ -41,7 +49,7 @@ const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
   const imageUrl = typeof item.imageUrl === 'string' && item.imageUrl.trim() ? item.imageUrl.trim() : undefined;
   const resultUrl = typeof item.resultUrl === 'string' && item.resultUrl.trim() ? item.resultUrl.trim() : undefined;
 
-  if (!content && (!images || images.length === 0) && !imageUrl && !resultUrl && !type) {
+  if (!content && (!images || images.length === 0) && (!documents || documents.length === 0) && !imageUrl && !resultUrl && !type) {
     return null;
   }
 
@@ -76,7 +84,8 @@ const normalizeMessage = (item, fallbackTimestamp = nowIso()) => {
     ...(status ? { status } : {}),
     ...(imageUrl ? { imageUrl } : {}),
     ...(resultUrl ? { resultUrl } : {}),
-    ...(Array.isArray(images) && images.length > 0 ? { images } : {})
+    ...(Array.isArray(images) && images.length > 0 ? { images } : {}),
+    ...(Array.isArray(documents) && documents.length > 0 ? { documents } : {})
   };
 };
 
