@@ -21,9 +21,9 @@
   box-sizing: border-box;
   padding: 9px 14px;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--color-surface-2) 85%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-text) 3%, transparent);
+  background: color-mix(in srgb, var(--chat-surface) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chat-border) 70%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--chat-text) 3%, transparent);
 }
 
 .story-worm-game__tag {
@@ -31,8 +31,8 @@
   align-items: center;
   gap: 7px;
   font-size: 0.88rem;
-  color: var(--color-text);
-  font-weight: 850;
+  color: var(--chat-text);
+  font-weight:700;
 }
 
 .story-worm-game__tag-icon {
@@ -50,14 +50,14 @@
 .story-worm-game__score strong {
   color: #ef4444;
   font-size: 1rem;
-  font-weight: 900;
+  font-weight:700;
   margin-inline-start: 2px;
 }
 
 .story-worm-game__highscore strong {
   color: #f59e0b;
   font-size: 0.96rem;
-  font-weight: 900;
+  font-weight:700;
   margin-inline-start: 2px;
 }
 
@@ -67,9 +67,9 @@
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chat-border) 60%, transparent);
   border-radius: 9px;
-  background: color-mix(in srgb, var(--color-surface-container-lowest) 80%, transparent);
+  background: color-mix(in srgb, var(--chat-surface) 80%, transparent);
   font-size: 0.88rem;
   cursor: pointer;
   transition: transform var(--motion-fast) var(--motion-ease-standard);
@@ -92,7 +92,7 @@
   margin: 0;
   color: #b45309;
   font-size: 0.88rem;
-  font-weight: 800;
+  font-weight:700;
   line-height: 1.5;
   animation: story-worm-bounce 2s ease-in-out infinite;
 }
@@ -110,7 +110,7 @@
   border-radius: 22px;
   overflow: hidden;
   box-shadow: 0 14px 34px color-mix(in srgb, #10b981 16%, transparent),
-              0 0 0 2px color-mix(in srgb, #10b981 25%, var(--color-border));
+              0 0 0 2px color-mix(in srgb, #10b981 25%, var(--chat-border));
   background: #f8fafc;
   cursor: grab;
   touch-action: none;
@@ -147,7 +147,7 @@
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   font-size: 0.77rem;
-  font-weight: 850;
+  font-weight:700;
   backdrop-filter: blur(4px);
 }
 
@@ -167,8 +167,8 @@
   margin-top: 4px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: color-mix(in srgb, #fff7ed 75%, var(--color-surface-container-lowest));
-  border: 1px solid color-mix(in srgb, #f97316 20%, var(--color-border));
+  background: color-mix(in srgb, var(--chat-brand-soft) 75%, var(--chat-surface));
+  border: 1px solid color-mix(in srgb, #f97316 20%, var(--chat-border));
 }
 
 .story-worm-game__scenario-status-head {
@@ -176,8 +176,8 @@
   align-items: center;
   gap: 7px;
   font-size: 0.8rem;
-  font-weight: 750;
-  color: #9a3412;
+  font-weight:700;
+  color: var(--chat-brand);
   text-align: center;
 }
 
@@ -196,7 +196,7 @@
   width: 100%;
   height: 5px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-border) 65%, transparent);
+  background: color-mix(in srgb, var(--chat-border) 65%, transparent);
   overflow: hidden;
   position: relative;
 }
@@ -226,7 +226,7 @@
 .story-worm-game__cancel {
   border: 0;
   background: transparent;
-  color: var(--color-muted);
+  color: var(--chat-muted);
   font-size: 0.74rem;
   text-decoration: underline;
   cursor: pointer;
@@ -236,7 +236,7 @@
 }
 
 .story-worm-game__cancel:hover {
-  color: var(--color-danger);
+  color: var(--chat-recording);
 }
 
 /* Modal styling tweak when game is displayed */
@@ -259,17 +259,17 @@
 
 /* Dark Mode Overrides */
 html[data-color-mode='dark'] .story-worm-game__bar {
-  background: color-mix(in srgb, var(--color-surface-2) 90%, transparent);
+  background: color-mix(in srgb, var(--chat-surface) 90%, transparent);
 }
 
 html[data-color-mode='dark'] .story-worm-game__mute-btn {
-  background: var(--color-surface-container-lowest);
+  background: var(--chat-surface);
 }
 
 html[data-color-mode='dark'] .story-worm-game__board {
   background: #0f172a;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45),
-              0 0 0 2px color-mix(in srgb, #10b981 35%, var(--color-border));
+              0 0 0 2px color-mix(in srgb, #10b981 35%, var(--chat-border));
 }
 
 html[data-color-mode='dark'] .story-worm-game__caption p {
@@ -283,8 +283,8 @@ html[data-color-mode='dark'] .story-worm-game__overlay-hint span {
 }
 
 html[data-color-mode='dark'] .story-worm-game__scenario-status {
-  background: color-mix(in srgb, #d56528 12%, var(--color-surface-2));
-  border-color: color-mix(in srgb, #d56528 25%, var(--color-border));
+  background: color-mix(in srgb, var(--chat-brand) 12%, var(--chat-surface));
+  border-color: color-mix(in srgb, var(--chat-brand) 25%, var(--chat-border));
 }
 
 html[data-color-mode='dark'] .story-worm-game__scenario-status-head {

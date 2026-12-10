@@ -1,7 +1,9 @@
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, KeyboardEvent, type ButtonHTMLAttributes, type ReactNode, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Button, Dialog, useNotification } from '../design-system/components';
+import IdeaBuilderDialog, { type IdeaPart } from '../studio/IdeaBuilderDialog';
+import { PUBLIC_ASSETS } from '../config/publicAssets';
 import Icon from '../components/Icon';
 import { clarifyStoryBrief, createStoryWorkspace, generateStoryScenario, getStoryWorkspace, listStoryWorkspaces, prepareStoryBrief, prepareStoryPreview, updateStoryWorkspace } from './storyMaker.api';
 import StoryEditorDialog from './StoryEditorDialog';
@@ -30,8 +32,26 @@ function discardLegacyFollowUpQuestions(source: StoryBrief | null | undefined): 
   return { ...source, questions: [...baseQuestions, ...validFollowUps] };
 }
 
+// Idea builder pieces for a story: who + where + what goes wrong + who helps.
+const storyIdeaParts: readonly IdeaPart[] = [
+  { key: 'hero', joiner: '', question: 'قهرمان قصه کیه؟', options: ['یه خرگوش کوچولو', 'یه دختر کنجکاو', 'یه پسر شجاع', 'یه ربات مهربون', 'یه اژدهای خجالتی', 'یه گربه‌ی فضانورد', 'یه درخت سخنگو'] },
+  { key: 'place', joiner: ' ', question: 'کجا زندگی می‌کنه؟', options: ['توی یه جنگل جادویی', 'کنار دریا', 'توی یه شهر آبنباتی', 'روی ماه', 'توی یه مدرسه‌ی عجیب', 'بالای ابرها'] },
+  { key: 'problem', joiner: ' که ', question: 'چه مشکلی براش پیش میاد؟', options: ['کلید خونه‌ش رو گم کرده', 'دوستش رو گم کرده', 'رنگین‌کمان رو یکی دزدیده', 'بال‌هاش دیگه پرواز نمی‌کنن', 'یه نقشه‌ی گنج پیدا کرده', 'تولد دوستش یادش رفته'] },
+  { key: 'helper', joiner: ' و ', question: 'چطوری حلش می‌کنه؟', options: ['با دوست صمیمیش دنبال راه‌حل می‌گرده', 'با یه پری کوچولو راه می‌افته', 'با کمک خانواده‌ش حلش می‌کنه', 'تنهایی و با شجاعت دنبالش می‌ره', 'با یه ربات باهوش همراه می‌شه'] }
+];
+
 function OptionCheck() {
-  return <span className="story-maker__option-check" aria-hidden="true"><Icon name="check" size={14} /></span>;
+  return <span className="story-studio__option-check" aria-hidden="true"><Icon name="check" size={14} /></span>;
+}
+
+type StudioButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { variant?: 'primary' | 'secondary' | 'ghost'; loading?: boolean; icon?: ReactNode; children: ReactNode };
+
+/** Flat studio button (same look as the image and video studios). */
+function StudioButton({ variant = 'primary', loading = false, icon, children, className = '', type = 'button', disabled, ...rest }: StudioButtonProps) {
+  return <button type={type} className={`story-studio__btn story-studio__btn--${variant} ${className}`.trim()} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
+    {loading ? <Icon name="spinner" size={18} className="story-studio__spin" aria-hidden="true" /> : icon}
+    <span>{children}</span>
+  </button>;
 }
 
 type StoryProcessingStage = 0 | 1 | 2;
@@ -40,25 +60,21 @@ const storyProcessingSteps = ['ایده', 'جزئیات', 'داستان'] as con
 
 function StoryProcessingCard({ stage, headline, support, onCancel }: { stage: StoryProcessingStage; headline: string; support: string; onCancel: () => void }) {
   return (
-    <div className="story-maker__processing-card" role="status" aria-live="polite" aria-busy="true">
-      <div className="story-maker__processing-orbit" aria-hidden="true">
-        <span><Icon name="sparkle" size={25} /></span>
-        <i />
-        <b />
+    <div className="story-studio__processing" role="status" aria-live="polite" aria-busy="true">
+      <span className="story-studio__processing-icon" aria-hidden="true"><Icon name="spinner" size={30} className="story-studio__spin" /></span>
+      <div className="story-studio__processing-copy">
+        <strong>{headline}</strong>
+        <p>{support}</p>
       </div>
-      <ol className="story-maker__processing-steps" aria-label="مراحل آماده‌سازی داستان">
+      <ol className="story-studio__processing-steps" aria-label="مراحل آماده‌سازی داستان">
         {storyProcessingSteps.map((label, index) => (
           <li key={label} className={index === stage ? 'is-current' : index < stage ? 'is-complete' : ''} aria-current={index === stage ? 'step' : undefined}>
-            <span aria-hidden="true">{index < stage ? <Icon name="check" size={13} /> : index + 1}</span>
+            <span aria-hidden="true">{index < stage ? <Icon name="check" size={13} /> : (index + 1).toLocaleString('fa-IR')}</span>
             <small>{label}</small>
           </li>
         ))}
       </ol>
-      <div className="story-maker__processing-copy">
-        <strong>{headline}</strong>
-        <p>{support}</p>
-      </div>
-      <Button type="button" variant="secondary" className="story-maker__processing-cancel" onClick={onCancel}>برگشت</Button>
+      <StudioButton variant="secondary" onClick={onCancel}>برگشت</StudioButton>
     </div>
   );
 }
@@ -155,6 +171,7 @@ export default function StoryMakerPage({ onBack, workspaceId: routeWorkspaceId =
   const [scenarioError, setScenarioError] = useState('');
   const [scenarioDialogOpen, setScenarioDialogOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [ideasOpen, setIdeasOpen] = useState(false);
   const scenarioRequestRef = useRef<AbortController | null>(null);
   const ideaInputRef = useRef<HTMLTextAreaElement>(null);
   const { notify } = useNotification();
@@ -180,7 +197,7 @@ export default function StoryMakerPage({ onBack, workspaceId: routeWorkspaceId =
             ? 'برای بهتر شدن داستان'
             : 'سؤال داستان';
   const briefProgress = brief && activeBriefQuestion && !briefError ? (
-    <div className="story-maker__brief-progress" role="progressbar" aria-valuemin={1} aria-valuemax={isImprovementQuestion ? improvementQuestionCount : brief.questions.length} aria-valuenow={isImprovementQuestion ? improvementQuestionNumber : briefQuestionIndex + 1} aria-valuetext={isImprovementQuestion ? `مرحله ${improvementQuestionNumber} از ${improvementQuestionCount}` : `مرحله ${briefQuestionIndex + 1} از ${brief.questions.length}`}>
+    <div className="story-studio__brief-progress" role="progressbar" aria-valuemin={1} aria-valuemax={isImprovementQuestion ? improvementQuestionCount : brief.questions.length} aria-valuenow={isImprovementQuestion ? improvementQuestionNumber : briefQuestionIndex + 1} aria-valuetext={isImprovementQuestion ? `مرحله ${improvementQuestionNumber} از ${improvementQuestionCount}` : `مرحله ${briefQuestionIndex + 1} از ${brief.questions.length}`}>
       <div aria-hidden="true">{(isImprovementQuestion ? brief.questions.slice(5) : brief.questions).map((question, index) => <i key={question.id} className={isImprovementQuestion ? (index < improvementQuestionNumber ? 'is-active' : '') : index <= briefQuestionIndex ? 'is-active' : ''} />)}</div>
     </div>
   ) : null;
@@ -667,232 +684,195 @@ export default function StoryMakerPage({ onBack, workspaceId: routeWorkspaceId =
   const savedStoryCount = pendingStories.length + remotePendingWorkspaces.length + remoteCompletedWorkspaces.length + legacyHistory.length;
 
   return (
-    <main className="story-maker" dir="rtl" id="main-content">
-      <header className="story-maker__header">
-        <button type="button" className="story-maker__back" onClick={onBack} aria-label="بازگشت به استودیو" title="بازگشت به استودیو"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6" /></svg></button>
-        <div className="story-maker__brand"><span className="story-maker__brand-mark" aria-hidden="true"><Icon name="story" size={22} /></span><span><strong>سناریو نویسی ( داستان من )</strong><small>ایده‌ات را به یک سناریوی حرفه‌ای تبدیل کن</small></span></div>
-        <span className="story-maker__header-spacer" aria-hidden="true" />
-      </header>
-
-      <nav className="story-maker__tabs" role="tablist" aria-label="بخش‌های داستان‌نویسی">
-        <button id="story-create-tab" type="button" role="tab" aria-selected={activeTab === 'create'} aria-controls="story-create-panel" tabIndex={activeTab === 'create' ? 0 : -1} className={activeTab === 'create' ? 'is-active' : ''} onClick={() => setActiveTab('create')} onKeyDown={handleTabKey}><Icon name="story" size={18} aria-hidden="true" /> ساخت داستان</button>
-        <button id="story-history-tab" type="button" role="tab" aria-selected={activeTab === 'history'} aria-controls="story-history-panel" tabIndex={activeTab === 'history' ? 0 : -1} className={activeTab === 'history' ? 'is-active' : ''} onClick={() => setActiveTab('history')} onKeyDown={handleTabKey}><Icon name="book" size={18} aria-hidden="true" /> داستان‌های من {savedStoryCount ? <span>{savedStoryCount}</span> : null}</button>
-      </nav>
-
-      {activeTab === 'create' ? <div className="story-maker__shell" id="story-create-panel" role="tabpanel" aria-labelledby="story-create-tab">
-        {flow === 'idea' ? <section className="story-maker__idea-stage" aria-labelledby="story-maker-title">
-          <div className="story-maker__idea-overview">
-            <h1 id="story-maker-title">داستانت دربارهٔ چیست؟</h1>
+    <main className="story-studio" dir="rtl" id="main-content">
+      <div className="story-studio__shell">
+        <header className="story-studio__topbar">
+          <Button type="button" variant="ghost" iconOnly className="story-studio__back" onClick={onBack} aria-label="بازگشت به استودیو" title="بازگشت به استودیو" startIcon={<Icon name="chevron-right" size={20} />} />
+          <div className="story-studio__tabs" role="tablist" aria-label="بخش‌های داستان‌نویسی">
+            <button id="story-create-tab" type="button" role="tab" aria-selected={activeTab === 'create'} aria-controls="story-create-panel" tabIndex={activeTab === 'create' ? 0 : -1} onClick={() => setActiveTab('create')} onKeyDown={handleTabKey}><Icon name="story" size={16} aria-hidden="true" />ساخت داستان</button>
+            <button id="story-history-tab" type="button" role="tab" aria-selected={activeTab === 'history'} aria-controls="story-history-panel" tabIndex={activeTab === 'history' ? 0 : -1} onClick={() => setActiveTab('history')} onKeyDown={handleTabKey}><Icon name="book" size={16} aria-hidden="true" />داستان‌های من{savedStoryCount ? <span className="story-studio__tab-count" aria-hidden="true">{savedStoryCount.toLocaleString('fa-IR')}</span> : null}</button>
           </div>
-          <form className="story-maker__idea-form" onSubmit={prepareScenario} noValidate>
-            <div className="story-maker__idea-form-heading"><span className="story-maker__idea-form-icon"><Icon name="edit" size={19} aria-hidden="true" /></span><div><strong>ایدهٔ داستانت را بنویس</strong><small>فقط چیزی که توی ذهنت هست رو بنویس</small></div></div>
-            <label className="story-maker__field" htmlFor="story-idea"><span>داستان من درباره‌ی…</span><textarea ref={ideaInputRef} id="story-idea" dir="rtl" autoFocus={!routeWorkspaceId} value={draft.idea} onChange={(event) => setDraft((current) => ({ ...current, idea: event.target.value.slice(0, 240) }))} onKeyDown={(event) => { if (event.ctrlKey && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onBlur={() => setIdeaTouched(true)} aria-keyshortcuts="Control+Enter" aria-invalid={Boolean(ideaError)} aria-describedby={ideaError ? 'story-idea-error' : undefined} placeholder="مثلاً یک گربه‌ی فضایی که دنبال سیاره‌ی بستنی‌ها می‌گردد" maxLength={240} /></label>
-            <div className="story-maker__field-meta"><span>{draft.idea.length}/۲۴۰</span></div>
-            {ideaError ? <p id="story-idea-error" className="story-maker__error" role="alert">{ideaError}</p> : null}
-            <div className="story-maker__submit"><Button type="submit" size="lg" loading={isPreparingBrief} className="story-maker__submit-button" endIcon={<Icon name="sparkle" size={19} />}>{isPreparingBrief ? 'داریم پیشنهادهای مناسب را آماده می‌کنیم…' : 'ثبت ایده و ادامه'}</Button></div>
-          </form>
-        </section> : <section className="story-maker__plan-stage" aria-labelledby="story-plan-title">
-          {isPreparingPlan ? <div className="story-maker__dialog-loading story-maker__plan-loading" role="status" aria-live="polite"><Icon name="spinner" size={32} aria-hidden="true" /><strong>داریم طرح اولیه‌ی قصه را می‌چینیم…</strong><span>شخصیت‌ها، دنیای داستان و مسیر کلی را با انتخاب‌هایت هماهنگ می‌کنیم.</span><div className="story-maker__plan-progress" role="progressbar" aria-label="در حال آماده‌سازی طرح اولیه" aria-valuetext="در حال آماده‌سازی طرح اولیه"><i /></div><small>سناریوی نهایی هنوز ساخته نمی‌شود.</small></div> : plan ? <>
-            {planUpdateMessage ? <div className="story-maker__plan-update" role="status" aria-live="polite"><span aria-hidden="true"><Icon name="check" size={18} /></span><div><strong>داستانت به‌روزرسانی شد</strong><p>{planUpdateMessage}</p></div><button type="button" onClick={() => setPlanUpdateMessage('')} aria-label="بستن پیام به‌روزرسانی">×</button></div> : null}
-                        <aside className="story-maker__plan-banner" role="note" aria-label="راهنمای طرح اولیه">
-              <span className="story-maker__plan-banner-icon" aria-hidden="true">
-                <Icon name="lightbulb" size={19} />
-              </span>
-              <p>این انتخاب‌ها، مبنای ساخت سناریوی نهایی هستند؛ فعلاً فقط نقشه‌ی راه را می‌بینی و صحنه‌ها و دیالوگ‌ها هنوز ساخته نشده‌اند.</p>
-            </aside>
-            <article className="story-maker__plan-unified-card" aria-labelledby="story-plan-title">
-              {/* بخش ۱: خلاصه داستان */}
-              <div className="story-maker__plan-section story-maker__plan-section--summary">
-                <span className="story-maker__eyebrow"><Icon name="sparkle" size={15} aria-hidden="true" /> خلاصه داستان</span>
-                <h1 id="story-plan-title" className="story-maker__plan-title">{plan.title}</h1>
-                <p className="story-maker__plan-overview">{plan.overview}</p>
+          <span className="story-studio__topbar-spacer" aria-hidden="true" />
+        </header>
+
+        {activeTab === 'create' ? <div className="story-studio__panel" id="story-create-panel" role="tabpanel" aria-labelledby="story-create-tab">
+          {flow === 'idea' ? <section className="story-studio__create-wrap" aria-labelledby="story-maker-title">
+            <div className="story-studio__hero">
+              <h1 id="story-maker-title"><img src={PUBLIC_ASSETS.danoaMark} width={36} height={36} alt="" />داستانت درباره‌ی چیه؟</h1>
+              <p>یه ایده‌ی کوتاه بنویس؛ بقیه‌ش رو با چند سؤال ساده با هم می‌سازیم.</p>
+            </div>
+            <form className="story-studio__create" onSubmit={prepareScenario} noValidate>
+              <div className="story-studio__composer">
+                <label className="story-studio__sr-only" htmlFor="story-idea">داستان من درباره‌ی…</label>
+                <textarea ref={ideaInputRef} id="story-idea" dir="rtl" autoFocus={!routeWorkspaceId} value={draft.idea} onChange={(event) => setDraft((current) => ({ ...current, idea: event.target.value.slice(0, 240) }))} onKeyDown={(event) => { if (event.ctrlKey && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onBlur={() => setIdeaTouched(true)} aria-keyshortcuts="Control+Enter" aria-invalid={Boolean(ideaError)} aria-describedby={ideaError ? 'story-idea-error' : undefined} placeholder="مثلاً: یه گربه‌ی فضایی که دنبال سیاره‌ی بستنی‌ها می‌گرده" maxLength={240} rows={3} />
+                <div className="story-studio__composer-bar">
+                  <button type="button" className="story-studio__idea-btn" onClick={() => setIdeasOpen(true)} disabled={isPreparingBrief} aria-haspopup="dialog" aria-label="ایده بده" title="ایده بده"><Icon name="lightbulb" size={20} aria-hidden="true" /></button>
+                  {draft.idea.length >= 192 ? <small className="story-studio__counter" aria-live="polite">{draft.idea.length.toLocaleString('fa-IR')}/۲۴۰</small> : null}
+                  <button type="submit" className="story-studio__submit" disabled={isPreparingBrief || !draft.idea.trim()}>
+                    <Icon name={isPreparingBrief ? 'spinner' : 'sparkle'} size={18} className={isPreparingBrief ? 'story-studio__spin' : undefined} aria-hidden="true" />
+                    <span>{isPreparingBrief ? 'داریم آماده می‌شیم…' : 'بریم سراغ سؤال‌ها'}</span>
+                  </button>
+                </div>
               </div>
-
-              <div className="story-maker__plan-divider" role="separator" aria-hidden="true" />
-
-              {/* بخش ۲: مسیر کلی قصه (ضرب‌آهنگ روایی) */}
-              <section className="story-maker__plan-section story-maker__plan-section--path" aria-labelledby="story-path-title">
-                <div className="story-maker__plan-section-head">
-                  <div className="story-maker__plan-section-title">
-                    <span className="story-maker__plan-section-icon" aria-hidden="true"><Icon name="story" size={18} /></span>
-                    <h2 id="story-path-title">مسیر کلی قصه</h2>
-                  </div>
-                  <div className="story-maker__plan-section-actions">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => { setImprovementError(''); setImprovementDialogOpen(true); }}
-                      startIcon={<Icon name="sparkle" size={15} aria-hidden="true" />}
-                      className="story-maker__section-action-btn story-maker__section-action-btn--magic"
-                    >
-                      داستان را بهترش کن
-                    </Button>
-                  </div>
+              {ideaError ? <p id="story-idea-error" className="story-studio__hint is-error" role="alert">{ideaError}</p> : null}
+            </form>
+            <ol className="story-studio__journey" aria-label="مراحل ساخت داستان">
+              <li className="is-current"><span aria-hidden="true">۱</span>ایده</li>
+              <li><span aria-hidden="true">۲</span>چند سؤال ساده</li>
+              <li><span aria-hidden="true">۳</span>طرح و سناریو</li>
+            </ol>
+          </section> : <section className="story-studio__plan-wrap" aria-labelledby="story-plan-title">
+            {isPreparingPlan ? <div className="story-studio__plan-loading" role="status" aria-live="polite">
+              <span className="story-studio__processing-icon" aria-hidden="true"><Icon name="spinner" size={30} className="story-studio__spin" /></span>
+              <strong>داریم طرح اولیه‌ی قصه رو می‌چینیم…</strong>
+              <span>شخصیت‌ها، دنیای داستان و مسیر کلی رو با انتخاب‌هات هماهنگ می‌کنیم.</span>
+              <div className="story-studio__progress" role="progressbar" aria-label="در حال آماده‌سازی طرح اولیه" aria-valuetext="در حال آماده‌سازی طرح اولیه"><i /></div>
+            </div> : plan ? <>
+              {planUpdateMessage ? <div className="story-studio__notice is-success" role="status" aria-live="polite"><span className="story-studio__notice-icon" aria-hidden="true"><Icon name="check" size={18} /></span><div className="story-studio__notice-copy"><strong>داستانت به‌روز شد</strong><p>{planUpdateMessage}</p></div><button type="button" className="story-studio__icon-btn" onClick={() => setPlanUpdateMessage('')} aria-label="بستن پیام به‌روزرسانی"><Icon name="x-close" size={16} aria-hidden="true" /></button></div> : null}
+              <article className="story-studio__plan" aria-labelledby="story-plan-title">
+                <div className="story-studio__plan-summary">
+                  <span className="story-studio__eyebrow"><Icon name="sparkle" size={15} aria-hidden="true" />طرح اولیه</span>
+                  <h1 id="story-plan-title">{plan.title}</h1>
+                  <p>{plan.overview}</p>
+                  <small className="story-studio__plan-note"><Icon name="info-circle" size={15} aria-hidden="true" />این فقط نقشه‌ی راهه؛ صحنه‌ها و دیالوگ‌ها بعد از تأیید تو ساخته می‌شن.</small>
                 </div>
-                <div className="story-maker__path-timeline">
-                  <div className="story-maker__path-step story-maker__path-step--start">
-                    <span className="story-maker__path-step-badge">شروع</span>
-                    <p>{plan.storyPath.beginning}</p>
-                  </div>
-                  <div className="story-maker__path-step story-maker__path-step--challenge">
-                    <span className="story-maker__path-step-badge">چالش</span>
-                    <p>{plan.storyPath.challenge}</p>
-                  </div>
-                  <div className="story-maker__path-step story-maker__path-step--climax">
-                    <span className="story-maker__path-step-badge">اوج</span>
-                    <p>{plan.storyPath.climax}</p>
-                  </div>
-                  <div className="story-maker__path-step story-maker__path-step--resolution">
-                    <span className="story-maker__path-step-badge">فرجام</span>
-                    <p>{plan.storyPath.resolution}</p>
-                  </div>
-                </div>
-              </section>
 
-              <div className="story-maker__plan-divider" role="separator" aria-hidden="true" />
+                <section className="story-studio__plan-section" aria-labelledby="story-path-title">
+                  <div className="story-studio__plan-head">
+                    <h2 id="story-path-title"><span aria-hidden="true"><Icon name="story" size={17} /></span>مسیر قصه</h2>
+                    <StudioButton variant="ghost" icon={<Icon name="sparkle" size={16} aria-hidden="true" />} onClick={() => { setImprovementError(''); setImprovementDialogOpen(true); }}>بهترش کن</StudioButton>
+                  </div>
+                  <ol className="story-studio__path">
+                    <li><span className="story-studio__path-badge">شروع</span><p>{plan.storyPath.beginning}</p></li>
+                    <li><span className="story-studio__path-badge">چالش</span><p>{plan.storyPath.challenge}</p></li>
+                    <li><span className="story-studio__path-badge">اوج</span><p>{plan.storyPath.climax}</p></li>
+                    <li><span className="story-studio__path-badge">پایان</span><p>{plan.storyPath.resolution}</p></li>
+                  </ol>
+                </section>
 
-              {/* بخش ۳: شخصیت‌ها */}
-              <section className="story-maker__plan-section story-maker__plan-section--characters" aria-labelledby="story-characters-title">
-                <div className="story-maker__plan-section-head">
-                  <div className="story-maker__plan-section-title">
-                    <span className="story-maker__plan-section-icon" aria-hidden="true"><Icon name="companion" size={18} /></span>
-                    <h2 id="story-characters-title">شخصیت‌ها</h2>
+                <section className="story-studio__plan-section" aria-labelledby="story-characters-title">
+                  <div className="story-studio__plan-head">
+                    <h2 id="story-characters-title"><span aria-hidden="true"><Icon name="companion" size={17} /></span>شخصیت‌ها</h2>
+                    <StudioButton variant="ghost" icon={<Icon name="edit" size={16} aria-hidden="true" />} onClick={openCharacterEditor}>ویرایش</StudioButton>
                   </div>
-                  <div className="story-maker__plan-section-actions">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={openCharacterEditor}
-                      startIcon={<Icon name="edit" size={15} aria-hidden="true" />}
-                      className="story-maker__section-action-btn story-maker__section-action-btn--characters"
-                    >
-                      ویرایش نام شخصیت‌ها
-                    </Button>
-                  </div>
-                </div>
-                <div className="story-maker__characters-grid">
-                  {plan.characters.map((character) => (
-                    <div key={`${character.name}-${character.role}`} className="story-maker__character-item">
-                      <div className="story-maker__character-head">
-                        <strong>{character.name}</strong>
-                        <span className="story-maker__character-role">{character.role}</span>
+                  <div className="story-studio__characters">
+                    {plan.characters.map((character) => (
+                      <div key={`${character.name}-${character.role}`} className="story-studio__character">
+                        <span className="story-studio__avatar" aria-hidden="true">{character.name.trim().charAt(0) || '؟'}</span>
+                        <div><strong>{character.name}</strong><small>{character.role}</small><p>{character.description}</p></div>
                       </div>
-                      <p>{character.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </section>
+                    ))}
+                  </div>
+                </section>
 
-              <div className="story-maker__plan-divider" role="separator" aria-hidden="true" />
+                <section className="story-studio__plan-section" aria-labelledby="story-world-title">
+                  <div className="story-studio__plan-head">
+                    <h2 id="story-world-title"><span aria-hidden="true"><Icon name="star" size={17} /></span>دنیای داستان</h2>
+                    <StudioButton variant="ghost" icon={<Icon name="edit" size={16} aria-hidden="true" />} onClick={() => setAnswerPickerOpen(true)}>ویرایش جزئیات</StudioButton>
+                  </div>
+                  <p className="story-studio__world">{plan.world}</p>
+                  <dl className="story-studio__facts">
+                    <div><dt>قالب</dt><dd>{plan.format}</dd></div>
+                    <div><dt>مدت</dt><dd>{plan.duration}</dd></div>
+                    <div><dt>لحن</dt><dd>{plan.tone}</dd></div>
+                  </dl>
+                </section>
 
-              {/* بخش ۴: دنیای داستان و مشخصات */}
-              <section className="story-maker__plan-section story-maker__plan-section--world" aria-labelledby="story-world-title">
-                <div className="story-maker__plan-section-head">
-                  <div className="story-maker__plan-section-title">
-                    <span className="story-maker__plan-section-icon" aria-hidden="true"><Icon name="star" size={18} /></span>
-                    <h2 id="story-world-title">دنیای داستان و مشخصات</h2>
-                  </div>
-                  <div className="story-maker__plan-section-actions">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setAnswerPickerOpen(true)}
-                      startIcon={<Icon name="edit" size={15} aria-hidden="true" />}
-                      className="story-maker__section-action-btn story-maker__section-action-btn--world"
-                    >
-                      ویرایش جزئیات
-                    </Button>
-                  </div>
-                </div>
-                <div className="story-maker__world-body">
-                  <div className="story-maker__world-place">
-                    <small>محل و فضای داستان</small>
-                    <p>{plan.world}</p>
-                  </div>
-                  <div className="story-maker__world-tags">
-                    <span className="story-maker__world-tag">
-                      <small>قالب</small>
-                      <strong>{plan.format}</strong>
-                    </span>
-                    <span className="story-maker__world-tag">
-                      <small>مدت</small>
-                      <strong>{plan.duration}</strong>
-                    </span>
-                    <span className="story-maker__world-tag">
-                      <small>لحن</small>
-                      <strong>{plan.tone}</strong>
-                    </span>
-                  </div>
-                </div>
-              </section>
-
-                            {/* نوار عملیات نهایی درون فوتر کارت */}
-              <footer className="story-maker__plan-footer story-maker__plan-footer--center">
-                <Button
-                  type="button"
-                  size="lg"
-                  loading={isGenerating}
-                  onClick={() => void runScenarioGeneration()}
-                  endIcon={<Icon name="sparkle" size={19} aria-hidden="true" />}
-                  className="story-maker__generate-btn story-maker__generate-btn--hero"
-                >
-                  اوکیه، سناریو رو بساز
-                </Button>
-              </footer>
-            </article>
-          </> : null}
+                <footer className="story-studio__plan-footer">
+                  <StudioButton className="story-studio__btn--hero" loading={isGenerating} icon={<Icon name="sparkle" size={18} aria-hidden="true" />} onClick={() => void runScenarioGeneration()}>اوکیه، سناریو رو بساز</StudioButton>
+                </footer>
+              </article>
+            </> : null}
+          </section>}
+        </div> : <section className="story-studio__history" id="story-history-panel" role="tabpanel" aria-labelledby="story-history-tab">
+          <div className="story-studio__history-head">
+            <div className="story-studio__history-title"><h1>داستان‌های من</h1>{savedStoryCount ? <span className="story-studio__count">{savedStoryCount.toLocaleString('fa-IR')} داستان</span> : null}</div>
+          </div>
+          {pendingStories.length ? <section className="story-studio__history-section" aria-labelledby="pending-stories-title">
+            <h2 id="pending-stories-title"><Icon name="sparkle" size={15} aria-hidden="true" />طرح‌های نیمه‌کاره</h2>
+            <div className="story-studio__history-grid">{pendingStories.map((item) => <button key={item.id} type="button" className="story-studio__story-card is-pending" onClick={() => resumePendingStory(item)} aria-label={`ادامه‌ی طرح ${item.plan.title}`}>
+              <span className="story-studio__story-icon" aria-hidden="true"><Icon name="sparkle" size={20} /></span>
+              <span className="story-studio__story-body"><strong>{item.plan.title}</strong><span className="story-studio__story-idea">{item.draft.idea}</span><span className="story-studio__story-meta">طرح آماده‌ست · {formatStoryDate(item.updatedAt)}</span></span>
+              <span className="story-studio__story-action">ادامه<Icon name="chevron-left" size={16} aria-hidden="true" /></span>
+            </button>)}</div>
+          </section> : null}
+          {remotePendingWorkspaces.length ? <section className="story-studio__history-section" aria-labelledby="cloud-stories-title">
+            <h2 id="cloud-stories-title"><Icon name="clock" size={15} aria-hidden="true" />در حال ساخت</h2>
+            <div className="story-studio__history-grid">{remotePendingWorkspaces.map((item) => <button key={item.id} type="button" className="story-studio__story-card is-pending" onClick={() => onOpenWorkspace?.(item.id)} aria-label={`ادامه‌ی طرح ${item.title}`}>
+              <span className="story-studio__story-icon" aria-hidden="true"><Icon name="sparkle" size={20} /></span>
+              <span className="story-studio__story-body"><strong>{item.title}</strong><span className="story-studio__story-idea">{item.idea}</span><span className="story-studio__story-meta">{item.status === 'preview' ? 'منتظر تأیید تو' : 'در حال تکمیل'} · {formatStoryDate(item.updatedAt)}</span></span>
+              <span className="story-studio__story-action">ادامه<Icon name="chevron-left" size={16} aria-hidden="true" /></span>
+            </button>)}</div>
+          </section> : null}
+          {remoteCompletedWorkspaces.length || legacyHistory.length ? <section className="story-studio__history-section" aria-labelledby="finished-stories-title">
+            <h2 id="finished-stories-title"><Icon name="book" size={15} aria-hidden="true" />داستان‌های کامل</h2>
+            <div className="story-studio__history-grid">
+              {remoteCompletedWorkspaces.map((item) => <button key={item.id} type="button" className="story-studio__story-card" onClick={() => onOpenWorkspace?.(item.id)} aria-label={`باز کردن سناریوی ${item.title}`}>
+                <span className="story-studio__story-icon" aria-hidden="true"><Icon name="story" size={20} /></span>
+                <span className="story-studio__story-body"><strong>{item.title}</strong><span className="story-studio__story-idea">{item.idea}</span><span className="story-studio__story-meta">سناریوی نهایی · {formatStoryDate(item.updatedAt)}</span></span>
+                <span className="story-studio__story-action">باز کن<Icon name="chevron-left" size={16} aria-hidden="true" /></span>
+              </button>)}
+              {legacyHistory.map((item) => <button key={item.id} type="button" className="story-studio__story-card" onClick={() => openHistoryStory(item)} aria-label={`باز کردن ${item.title}`}>
+                <span className="story-studio__story-icon" aria-hidden="true"><Icon name="story" size={20} /></span>
+                <span className="story-studio__story-body"><strong>{item.title}</strong><span className="story-studio__story-idea">{item.idea}</span><span className="story-studio__story-meta">{item.scenes.toLocaleString('fa-IR')} صحنه · {formatStoryDate(item.createdAt)}</span></span>
+                <span className="story-studio__story-action">باز کن<Icon name="chevron-left" size={16} aria-hidden="true" /></span>
+              </button>)}
+            </div>
+          </section> : null}
+          {!savedStoryCount ? <div className="story-studio__empty">
+            <span className="story-studio__empty-icon" aria-hidden="true"><Icon name="book" size={28} /></span>
+            <strong>کتاب داستانت هنوز خالیه</strong>
+            <p>اولین داستانت رو بساز؛ بعد همیشه همین‌جا پیداش می‌کنی.</p>
+            <StudioButton icon={<Icon name="sparkle" size={18} aria-hidden="true" />} onClick={() => { setActiveTab('create'); setFlow('idea'); }}>ساخت داستان تازه</StudioButton>
+          </div> : null}
         </section>}
-      </div> : <section className="story-maker__history" id="story-history-panel" role="tabpanel" aria-labelledby="story-history-tab">
-        <div className="story-maker__history-heading"><div><span className="story-maker__eyebrow"><Icon name="book" size={15} aria-hidden="true" /> کتابخانه‌ی من</span><h1>داستان‌های من</h1><p>سناریوهای نهایی و طرح‌هایی که هنوز منتظر تأیید تو هستند.</p></div><span className="story-maker__history-count">{savedStoryCount} مورد</span></div>
-        {pendingStories.length ? <section className="story-maker__history-section" aria-labelledby="pending-stories-title"><div className="story-maker__history-section-heading"><div><span className="story-maker__pending-label"><Icon name="sparkle" size={14} aria-hidden="true" /> در انتظار تأیید</span><h2 id="pending-stories-title">طرح‌های نیمه‌کاره</h2></div><small>از همین‌جا ادامه بده</small></div><div className="story-maker__history-grid">{pendingStories.map((item) => <button key={item.id} type="button" className="story-maker__history-card story-maker__history-card--pending" onClick={() => resumePendingStory(item)} aria-label={`ادامه‌ی طرح ${item.plan.title}`}><span className="story-maker__history-card-icon"><Icon name="sparkle" size={22} aria-hidden="true" /></span><span className="story-maker__history-card-body"><strong>{item.plan.title}</strong><span className="story-maker__history-idea">{item.draft.idea}</span><span className="story-maker__history-meta"><span>طرح اولیه آماده است</span><span>{formatStoryDate(item.updatedAt)}</span></span></span><span className="story-maker__continue-label">ادامه</span><Icon name="chevron-left" size={19} aria-hidden="true" /></button>)}</div></section> : null}
-        {remotePendingWorkspaces.length ? <section className="story-maker__history-section" aria-labelledby="cloud-stories-title"><div className="story-maker__history-section-heading"><div><span className="story-maker__pending-label"><Icon name="sparkle" size={14} aria-hidden="true" /> در انتظار تأیید</span><h2 id="cloud-stories-title">طرح‌های نیمه‌کاره</h2></div><small>روی هر طرح بزن و از همان مرحله ادامه بده</small></div><div className="story-maker__history-grid">{remotePendingWorkspaces.map((item) => <button key={item.id} type="button" className="story-maker__history-card story-maker__history-card--pending" onClick={() => onOpenWorkspace?.(item.id)} aria-label={`ادامه‌ی طرح ${item.title}`}><span className="story-maker__history-card-icon"><Icon name="sparkle" size={22} aria-hidden="true" /></span><span className="story-maker__history-card-body"><strong>{item.title}</strong><span className="story-maker__history-idea">{item.idea}</span><span className="story-maker__history-meta"><span>{item.status === 'preview' ? 'منتظر تأیید' : 'در حال تکمیل'}</span><span>{formatStoryDate(item.updatedAt)}</span></span></span><span className="story-maker__continue-label">ادامه</span><Icon name="chevron-left" size={19} aria-hidden="true" /></button>)}</div></section> : null}
-        {remoteCompletedWorkspaces.length || legacyHistory.length ? <section className="story-maker__history-section" aria-labelledby="finished-stories-title"><div className="story-maker__history-section-heading"><div><span className="story-maker__history-label">سناریوهای نهایی</span><h2 id="finished-stories-title">داستان‌های کامل‌شده</h2></div><small>برای دیدن سناریو روی داستان بزن</small></div><div className="story-maker__history-grid">{remoteCompletedWorkspaces.map((item) => <button key={item.id} type="button" className="story-maker__history-card" onClick={() => onOpenWorkspace?.(item.id)} aria-label={`باز کردن سناریوی ${item.title}`}><span className="story-maker__history-card-icon"><Icon name="story" size={22} aria-hidden="true" /></span><span className="story-maker__history-card-body"><strong>{item.title}</strong><span className="story-maker__history-idea">{item.idea}</span><span className="story-maker__history-meta"><span>سناریوی نهایی</span><span>{formatStoryDate(item.updatedAt)}</span></span></span><span className="story-maker__continue-label">باز کن</span><Icon name="chevron-left" size={19} aria-hidden="true" /></button>)}{legacyHistory.map((item) => <button key={item.id} type="button" className="story-maker__history-card" onClick={() => openHistoryStory(item)} aria-label={`باز کردن ${item.title}`}><span className="story-maker__history-card-icon"><Icon name="story" size={22} aria-hidden="true" /></span><span className="story-maker__history-card-body"><strong>{item.title}</strong><span className="story-maker__history-idea">{item.idea}</span><span className="story-maker__history-meta"><span>{item.scenes} صحنه</span><span>{formatStoryDate(item.createdAt)}</span></span></span><Icon name="chevron-left" size={19} aria-hidden="true" /></button>)}</div></section> : null}
-        {!savedStoryCount ? <div className="story-maker__history-empty"><span><Icon name="book" size={32} aria-hidden="true" /></span><h2>کتاب داستانت هنوز خالیه</h2><p>اولین داستانت را بساز؛ بعد همیشه همین‌جا پیدایش می‌کنی.</p><Button type="button" onClick={() => { setActiveTab('create'); setFlow('idea'); }} startIcon={<Icon name="sparkle" size={17} aria-hidden="true" />}>ساخت داستان تازه</Button></div> : null}
-      </section>}
+      </div>
 
-      <Dialog open={improvementDialogOpen} title="داستان را بهترش کن" onClose={() => setImprovementDialogOpen(false)} showFooter={false} panelClassName="story-maker__improvement-dialog">
-        <form className="story-maker__improvement-form" onSubmit={submitStoryImprovement} noValidate>
-          <div><strong>چه چیزی در داستان دوست نداشتی؟</strong><p>هر تغییری که در ذهنت هست بنویس؛ از همان برای بهتر کردن طرح استفاده می‌کنیم.</p></div>
-          <textarea value={improvementFeedback} onChange={(event) => { setImprovementFeedback(event.target.value.slice(0, 800)); setImprovementError(''); }} placeholder="مثلاً قهرمانش را دوست نداشتم، چالش داستان بیشتر باشد یا پایانش شادتر شود." autoFocus maxLength={800} aria-invalid={Boolean(improvementError)} aria-describedby={improvementError ? 'story-improvement-error' : undefined} />
-          <div className="story-maker__improvement-meta"><span>{improvementFeedback.length}/۸۰۰</span></div>
-          {improvementError ? <p id="story-improvement-error" className="story-maker__error" role="alert">{improvementError}</p> : null}
-          <div className="story-maker__improvement-actions"><Button type="button" variant="secondary" onClick={() => setImprovementDialogOpen(false)}>انصراف</Button><Button type="submit" loading={isPreparingBrief} endIcon={<Icon name="sparkle" size={17} />}>بررسی و بهترش کن</Button></div>
+      <IdeaBuilderDialog open={ideasOpen} title="ایده‌ساز" mode={{ kind: 'builder', parts: storyIdeaParts }} randomizeOnOpen={!draft.idea.trim()} onClose={() => setIdeasOpen(false)} onUse={(idea) => { setDraft((current) => ({ ...current, idea: idea.slice(0, 240) })); setIdeaTouched(false); setIdeasOpen(false); window.requestAnimationFrame(() => ideaInputRef.current?.focus()); }} />
+
+      <Dialog open={improvementDialogOpen} title="داستان رو بهترش کن" onClose={() => setImprovementDialogOpen(false)} showFooter={false} panelClassName="story-studio-dialog">
+        <form className="story-studio__dialog-body" onSubmit={submitStoryImprovement} noValidate>
+          <p className="story-studio__dialog-lead">چی رو توی داستان دوست نداشتی؟ هر تغییری توی ذهنته بنویس.</p>
+          <div className="story-studio__field">
+            <textarea value={improvementFeedback} onChange={(event) => { setImprovementFeedback(event.target.value.slice(0, 800)); setImprovementError(''); }} placeholder="مثلاً: قهرمانش رو دوست نداشتم، چالشش بیشتر باشه یا پایانش شادتر بشه." autoFocus maxLength={800} rows={4} aria-label="چی رو می‌خوای عوض کنی؟" aria-invalid={Boolean(improvementError)} aria-describedby={improvementError ? 'story-improvement-error' : undefined} />
+            {improvementFeedback.length >= 640 ? <small className="story-studio__counter">{improvementFeedback.length.toLocaleString('fa-IR')}/۸۰۰</small> : null}
+          </div>
+          {improvementError ? <p id="story-improvement-error" className="story-studio__hint is-error" role="alert">{improvementError}</p> : null}
+          <div className="story-studio__dialog-actions"><StudioButton variant="secondary" onClick={() => setImprovementDialogOpen(false)}>انصراف</StudioButton><StudioButton type="submit" loading={isPreparingBrief} icon={<Icon name="sparkle" size={18} aria-hidden="true" />}>بهترش کن</StudioButton></div>
         </form>
       </Dialog>
 
-      <Dialog open={briefDialogOpen} title={briefDialogTitle} headerContent={briefProgress} onClose={isPreparingBrief ? cancelBrief : () => setBriefDialogOpen(false)} showFooter={false} panelClassName={`story-maker__brief-dialog${isPreparingBrief ? ' story-maker__processing-dialog' : ''}`}>
-        {isPreparingBrief ? <StoryProcessingCard stage={0} headline="داستانت داره آماده می‌شه" support="یک لحظه کوچولو…" onCancel={cancelBrief} /> : null}
-        {briefError ? <div className="story-maker__dialog-error" role="alert"><Icon name="alert-triangle" size={22} aria-hidden="true" /><p>{briefError}</p><div className="story-maker__brief-actions"><Button type="button" variant="secondary" onClick={() => setBriefDialogOpen(false)}>بستن</Button><Button type="button" onClick={() => void startBrief()}>دوباره تلاش کن</Button></div></div> : null}
+      <Dialog open={briefDialogOpen} title={briefDialogTitle} headerContent={briefProgress} onClose={isPreparingBrief ? cancelBrief : () => setBriefDialogOpen(false)} showFooter={false} panelClassName="story-studio-dialog story-studio-dialog--brief">
+        {isPreparingBrief ? <StoryProcessingCard stage={0} headline="داستانت داره آماده می‌شه" support="یه لحظه کوچولو…" onCancel={cancelBrief} /> : null}
+        {briefError ? <div className="story-studio__dialog-body"><div className="story-studio__notice is-error" role="alert"><span className="story-studio__notice-icon" aria-hidden="true"><Icon name="alert-triangle" size={18} /></span><p className="story-studio__notice-copy">{briefError}</p></div><div className="story-studio__dialog-actions"><StudioButton variant="secondary" onClick={() => setBriefDialogOpen(false)}>بستن</StudioButton><StudioButton icon={<Icon name="retry" size={18} aria-hidden="true" />} onClick={() => void startBrief()}>دوباره امتحان کن</StudioButton></div></div> : null}
         {brief && activeBriefQuestion && !briefError ? (
-          <div className="story-maker__brief-content">
-            <section key={activeBriefQuestion.id} className="story-maker__brief-question story-maker__brief-question--active" aria-label={activeBriefQuestion.question} aria-live="polite">
-              <div>
-                {isDurationQuestion ? (
-                  <div className="story-maker__duration-picker">
-                    <div className="story-maker__duration-options" role="radiogroup" aria-label="انتخاب مدت داستان">
-                      {durationPresetOptions.map((seconds) => <button key={seconds} type="button" role="radio" aria-checked={selectedDurationPreset === seconds} className={selectedDurationPreset === seconds ? 'is-selected' : ''} onClick={() => applyAnswer(`${new Intl.NumberFormat('fa-IR').format(seconds)} ثانیه`)}><strong>{new Intl.NumberFormat('fa-IR').format(seconds)}</strong><span>ثانیه</span></button>)}
-                      <button type="button" role="radio" aria-checked={customAnswerOpen || customDurationSelected} className={customAnswerOpen || customDurationSelected ? 'is-selected' : ''} onClick={() => { setCustomAnswerOpen(true); setDurationSeconds(selectedDuration || 10); }}><strong>خودم می‌نویسم</strong><span>مدت دلخواه</span></button>
-                    </div>
-                    {customAnswerOpen ? <form className="story-maker__duration-custom" onSubmit={(event) => { event.preventDefault(); applyAnswer(`${new Intl.NumberFormat('fa-IR').format(durationSeconds)} ثانیه`); }}><label htmlFor="story-duration-number">مدت به ثانیه</label><input id="story-duration-number" type="number" min="2" max="60" inputMode="numeric" value={durationSeconds} onChange={(event) => setDurationSeconds(clampDuration(Number(event.target.value)))} autoFocus /><span>ثانیه</span><Button type="submit" size="sm">ثبت و ادامه</Button></form> : null}
+          <div className="story-studio__dialog-body">
+            <section key={activeBriefQuestion.id} className="story-studio__question" aria-label={activeBriefQuestion.question} aria-live="polite">
+              {isDurationQuestion ? (
+                <>
+                  <div className="story-studio__choices story-studio__choices--duration" role="radiogroup" aria-label="انتخاب مدت داستان">
+                    {durationPresetOptions.map((seconds) => <button key={seconds} type="button" role="radio" aria-checked={selectedDurationPreset === seconds} onClick={() => applyAnswer(`${new Intl.NumberFormat('fa-IR').format(seconds)} ثانیه`)}><strong>{new Intl.NumberFormat('fa-IR').format(seconds)}</strong><span>ثانیه</span></button>)}
+                    <button type="button" role="radio" aria-checked={customAnswerOpen || customDurationSelected} onClick={() => { setCustomAnswerOpen(true); setDurationSeconds(selectedDuration || 10); }}><strong><Icon name="edit" size={18} aria-hidden="true" /></strong><span>خودم می‌نویسم</span></button>
                   </div>
-                ) : (
-                  <>
-                    <div className="story-maker__brief-options" role="radiogroup" aria-label={activeBriefQuestion.question}>{activeBriefQuestion.options.map((option) => <button key={option} type="button" role="radio" aria-checked={briefAnswers[activeBriefQuestion.id] === option} className={briefAnswers[activeBriefQuestion.id] === option ? 'is-selected' : ''} onClick={() => applyAnswer(option)}>{option}{briefAnswers[activeBriefQuestion.id] === option ? <OptionCheck /> : null}</button>)}{allowsCustomBriefAnswer ? <button type="button" className={customAnswerOpen ? 'is-selected' : ''} onClick={() => { setCustomAnswerOpen(true); setCustomAnswer(briefAnswers[activeBriefQuestion.id] || ''); }}>خودم می‌نویسم</button> : null}</div>
-                    {allowsCustomBriefAnswer && customAnswerOpen ? <form className="story-maker__custom-answer" onSubmit={(event) => { event.preventDefault(); applyAnswer(customAnswer); }}><input value={customAnswer} onChange={(event) => setCustomAnswer(event.target.value.slice(0, 100))} placeholder="انتخاب خودت را بنویس" autoFocus maxLength={100} /><Button type="submit" size="sm">ثبت انتخاب</Button></form> : null}
-                  </>
-                )}
-                {briefValidationError ? <p className="story-maker__error" role="alert">{briefValidationError}</p> : null}
-              </div>
+                  {customAnswerOpen ? <form className="story-studio__inline-form" onSubmit={(event) => { event.preventDefault(); applyAnswer(`${new Intl.NumberFormat('fa-IR').format(durationSeconds)} ثانیه`); }}><label htmlFor="story-duration-number">مدت به ثانیه</label><input id="story-duration-number" type="number" min="2" max="60" inputMode="numeric" value={durationSeconds} onChange={(event) => setDurationSeconds(clampDuration(Number(event.target.value)))} autoFocus /><StudioButton type="submit">ثبت</StudioButton></form> : null}
+                </>
+              ) : (
+                <>
+                  <div className="story-studio__choices" role="radiogroup" aria-label={activeBriefQuestion.question}>{activeBriefQuestion.options.map((option) => <button key={option} type="button" role="radio" aria-checked={briefAnswers[activeBriefQuestion.id] === option} onClick={() => applyAnswer(option)}>{option}{briefAnswers[activeBriefQuestion.id] === option ? <OptionCheck /> : null}</button>)}{allowsCustomBriefAnswer ? <button type="button" className="story-studio__choice-custom" aria-pressed={customAnswerOpen} onClick={() => { setCustomAnswerOpen(true); setCustomAnswer(briefAnswers[activeBriefQuestion.id] || ''); }}><Icon name="edit" size={15} aria-hidden="true" />خودم می‌نویسم</button> : null}</div>
+                  {allowsCustomBriefAnswer && customAnswerOpen ? <form className="story-studio__inline-form" onSubmit={(event) => { event.preventDefault(); applyAnswer(customAnswer); }}><input value={customAnswer} onChange={(event) => setCustomAnswer(event.target.value.slice(0, 100))} placeholder="جواب خودت رو بنویس" aria-label="جواب خودت" autoFocus maxLength={100} /><StudioButton type="submit">ثبت</StudioButton></form> : null}
+                </>
+              )}
+              {briefValidationError ? <p className="story-studio__hint is-error" role="alert">{briefValidationError}</p> : null}
             </section>
-            <div className="story-maker__brief-actions">{!editingQuestionId && briefQuestionIndex && !isImprovementQuestion ? <Button type="button" variant="secondary" onClick={() => setBriefQuestionIndex((index) => Math.max(0, index - 1))}>سؤال قبلی</Button> : <Button type="button" variant="secondary" onClick={() => setBriefDialogOpen(false)}>فعلاً بعداً</Button>}<span className="story-maker__brief-next-hint">{isImprovementQuestion ? 'یک گزینه انتخاب کن یا جواب خودت را بنویس.' : isDurationQuestion ? 'یک زمان را انتخاب کن یا خودت واردش کن.' : 'یک گزینه انتخاب کن تا ادامه بدهیم.'}</span></div>
+            <div className="story-studio__dialog-actions story-studio__dialog-actions--split">
+              {!editingQuestionId && briefQuestionIndex && !isImprovementQuestion ? <StudioButton variant="secondary" icon={<Icon name="chevron-right" size={16} aria-hidden="true" />} onClick={() => setBriefQuestionIndex((index) => Math.max(0, index - 1))}>سؤال قبلی</StudioButton> : <StudioButton variant="secondary" onClick={() => setBriefDialogOpen(false)}>فعلاً بعداً</StudioButton>}
+              <span className="story-studio__dialog-hint">{isImprovementQuestion ? 'یکی رو انتخاب کن یا جواب خودت رو بنویس.' : isDurationQuestion ? 'یه زمان انتخاب کن یا خودت بنویس.' : 'یکی رو انتخاب کن تا بریم بعدی.'}</span>
+            </div>
           </div>
         ) : null}
       </Dialog>
 
-      <Dialog open={waitingDialogOpen} title="در حال آماده‌سازی" onClose={cancelWaiting} closeLabel="برگشت" showFooter={false} panelClassName="story-maker__wait-dialog story-maker__processing-dialog">
+      <Dialog open={waitingDialogOpen} title="در حال آماده‌سازی" onClose={cancelWaiting} closeLabel="برگشت" showFooter={false} panelClassName="story-studio-dialog story-studio-dialog--compact">
         <StoryProcessingCard
           stage={waitingMode === 'preview' ? 1 : 2}
           headline={waitingMode === 'preview' ? 'داستانت داره شکل می‌گیره' : 'تقریباً آماده‌ست!'}
@@ -901,50 +881,61 @@ export default function StoryMakerPage({ onBack, workspaceId: routeWorkspaceId =
         />
       </Dialog>
 
-      <Dialog open={optimizationDialogOpen} title={optimizationPhase === 'complete' ? 'داستانت بهتر شد' : optimizationPhase === 'updating' ? 'داریم تغییرها را اعمال می‌کنیم' : 'داریم داستانت را بررسی می‌کنیم'} onClose={closeOptimizationDialog} closeLabel="انصراف از بهینه‌سازی" showFooter={false} panelClassName="story-maker__wait-dialog story-maker__optimization-dialog">
-        {optimizationPhase === 'complete' ? <div className="story-maker__optimization-complete" role="status" aria-live="polite"><span aria-hidden="true"><Icon name="check" size={28} /></span><div><strong>اوکی شد!</strong><p>تغییرها اعمال شد و طرحِ داستانت به‌روز است.</p></div><Button type="button" variant="secondary" onClick={closeOptimizationDialog}>بستن</Button></div> : <div className="story-maker__wait-content" role="status" aria-live="polite">
-          <span className="story-maker__wait-spinner" aria-hidden="true"><Icon name="spinner" size={25} /></span>
-          <div className="story-maker__wait-copy"><strong>{optimizationPhase === 'checking' ? 'داریم بازخوردت را بررسی می‌کنیم' : 'داریم بازخوردت را در طرح داستان اعمال می‌کنیم'}</strong><p>{optimizationPhase === 'checking' ? 'فقط اگر ضروری باشد، حداکثر دو سؤال کوتاه و هدفمند می‌پرسیم.' : 'شخصیت‌ها، دنیای داستان و مسیر قصه را با خواسته‌ات هماهنگ می‌کنیم.'}</p></div>
-          <div className="story-maker__wait-progress" aria-hidden="true"><i /></div>
-          <small className="story-maker__wait-caption"><Icon name="check" size={14} aria-hidden="true" /> بازخوردت ثبت شد</small>
+      <Dialog open={optimizationDialogOpen} title={optimizationPhase === 'complete' ? 'داستانت بهتر شد' : optimizationPhase === 'updating' ? 'داریم تغییرها رو اعمال می‌کنیم' : 'داریم داستانت رو بررسی می‌کنیم'} onClose={closeOptimizationDialog} closeLabel="انصراف از بهینه‌سازی" showFooter={false} panelClassName="story-studio-dialog story-studio-dialog--compact">
+        {optimizationPhase === 'complete' ? <div className="story-studio__processing" role="status" aria-live="polite">
+          <span className="story-studio__processing-icon is-success" aria-hidden="true"><Icon name="check" size={30} /></span>
+          <div className="story-studio__processing-copy"><strong>اوکی شد!</strong><p>تغییرها اعمال شد و طرح داستانت به‌روزه.</p></div>
+          <StudioButton variant="secondary" onClick={closeOptimizationDialog}>بستن</StudioButton>
+        </div> : <div className="story-studio__processing" role="status" aria-live="polite">
+          <span className="story-studio__processing-icon" aria-hidden="true"><Icon name="spinner" size={30} className="story-studio__spin" /></span>
+          <div className="story-studio__processing-copy"><strong>{optimizationPhase === 'checking' ? 'داریم خواسته‌ات رو بررسی می‌کنیم' : 'داریم خواسته‌ات رو توی طرح می‌ذاریم'}</strong><p>{optimizationPhase === 'checking' ? 'اگه لازم باشه، حداکثر دو سؤال کوتاه می‌پرسیم.' : 'شخصیت‌ها، دنیا و مسیر قصه رو با خواسته‌ات هماهنگ می‌کنیم.'}</p></div>
+          <div className="story-studio__progress" aria-hidden="true"><i /></div>
         </div>}
       </Dialog>
 
-      <Dialog open={answerPickerOpen} title="کدام جزئیات را می‌خواهی تغییر بدهی؟" onClose={() => setAnswerPickerOpen(false)} showFooter={false} panelClassName="story-maker__brief-dialog">
-        <div className="story-maker__answer-picker">{brief?.questions.map((question, index) => <button key={question.id} type="button" onClick={() => startAnswerEdit(question.id)}><span>{index + 1}</span><div><strong>{question.question}</strong><small>{briefAnswers[question.id]}</small></div><Icon name="chevron-left" size={18} aria-hidden="true" /></button>)}</div>
+      <Dialog open={answerPickerOpen} title="کدوم جزئیات رو عوض کنیم؟" onClose={() => setAnswerPickerOpen(false)} showFooter={false} panelClassName="story-studio-dialog">
+        <div className="story-studio__answer-list">{brief?.questions.map((question, index) => <button key={question.id} type="button" onClick={() => startAnswerEdit(question.id)}><span className="story-studio__answer-number" aria-hidden="true">{(index + 1).toLocaleString('fa-IR')}</span><span className="story-studio__answer-copy"><strong>{question.question}</strong><small>{briefAnswers[question.id]}</small></span><Icon name="chevron-left" size={18} aria-hidden="true" /></button>)}</div>
       </Dialog>
 
-      <Dialog open={characterEditorOpen} title="شخصیت‌ها را ویرایش کن" onClose={() => setCharacterEditorOpen(false)} showFooter={false} panelClassName="story-maker__brief-dialog">
-        <div className="story-maker__character-editor">
-          <p>نام‌ها را تغییر بده. برای شخصیت تازه، نقش او و دلیل ورودش به داستان را هم شفاف کن تا در طرح و سناریو استفاده شود.</p>
-          {characterNameDraft.map((character, index) => <div key={`character-${index}`} className={`story-maker__character-entry${character.isNew ? ' story-maker__character-entry--new' : ''}`}>
-            <div className="story-maker__character-row">
-              <strong>{character.isNew ? 'شخصیت تازه' : plan?.characters[index]?.name || 'شخصیت'}</strong>
-              <Icon name="chevron-left" size={18} aria-hidden="true" />
-              <input value={character.name} onChange={(event) => setCharacterNameDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value.slice(0, 40) } : item))} placeholder="نام شخصیت" maxLength={40} aria-label={`نام ${character.isNew ? 'شخصیت تازه' : 'شخصیت'}`} />
-              <button type="button" onClick={() => setCharacterNameDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} aria-label={`حذف ${character.name || 'شخصیت'}`}>×</button>
+      <Dialog open={characterEditorOpen} title="شخصیت‌ها رو ویرایش کن" onClose={() => setCharacterEditorOpen(false)} showFooter={false} panelClassName="story-studio-dialog">
+        <div className="story-studio__dialog-body">
+          <p className="story-studio__dialog-lead">اسم‌ها رو عوض کن. برای شخصیت تازه، نقشش و دلیل اومدنش به قصه رو هم بنویس.</p>
+          {characterNameDraft.map((character, index) => <div key={`character-${index}`} className={`story-studio__character-edit${character.isNew ? ' is-new' : ''}`}>
+            <div className="story-studio__character-row">
+              <span className="story-studio__avatar" aria-hidden="true">{(character.name || plan?.characters[index]?.name || '؟').trim().charAt(0) || '؟'}</span>
+              <input value={character.name} onChange={(event) => setCharacterNameDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value.slice(0, 40) } : item))} placeholder={character.isNew ? 'اسم شخصیت تازه' : plan?.characters[index]?.name || 'اسم شخصیت'} maxLength={40} aria-label={`نام ${character.isNew ? 'شخصیت تازه' : 'شخصیت'}`} />
+              <button type="button" className="story-studio__icon-btn" onClick={() => setCharacterNameDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} aria-label={`حذف ${character.name || 'شخصیت'}`}><Icon name="delete" size={16} aria-hidden="true" /></button>
             </div>
-            {character.isNew ? <div className="story-maker__new-character-fields">
-              <label><span>نقش او در قصه چیست؟</span><input value={character.role} onChange={(event) => setCharacterNameDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, role: event.target.value.slice(0, 80) } : item))} placeholder="مثلاً دوستِ کنجکاو قهرمان" maxLength={80} /></label>
-              <label><span>چرا وارد داستان می‌شود؟</span><input value={character.purpose} onChange={(event) => setCharacterNameDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, purpose: event.target.value.slice(0, 140) } : item))} placeholder="مثلاً کمک می‌کند راز مهمانی را پیدا کنند" maxLength={140} /></label>
+            {character.isNew ? <div className="story-studio__new-character">
+              <label><span>نقشش توی قصه چیه؟</span><input value={character.role} onChange={(event) => setCharacterNameDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, role: event.target.value.slice(0, 80) } : item))} placeholder="مثلاً دوست کنجکاو قهرمان" maxLength={80} /></label>
+              <label><span>چرا وارد قصه می‌شه؟</span><input value={character.purpose} onChange={(event) => setCharacterNameDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, purpose: event.target.value.slice(0, 140) } : item))} placeholder="مثلاً کمک می‌کنه راز مهمونی رو پیدا کنن" maxLength={140} /></label>
             </div> : null}
           </div>)}
-          {characterError ? <p className="story-maker__error" role="alert">{characterError}</p> : null}
-          <div className="story-maker__brief-actions"><Button type="button" variant="secondary" onClick={() => setCharacterNameDraft((items) => [...items, { name: '', role: '', purpose: '', isNew: true }])}>+ افزودن شخصیت</Button><Button type="button" onClick={saveCharacterNames}>ثبت شخصیت‌ها</Button></div>
+          {characterError ? <p className="story-studio__hint is-error" role="alert">{characterError}</p> : null}
+          <div className="story-studio__dialog-actions"><StudioButton variant="secondary" icon={<Icon name="plus" size={16} aria-hidden="true" />} onClick={() => setCharacterNameDraft((items) => [...items, { name: '', role: '', purpose: '', isNew: true }])}>شخصیت تازه</StudioButton><StudioButton icon={<Icon name="check" size={18} aria-hidden="true" />} onClick={saveCharacterNames}>ثبت شخصیت‌ها</StudioButton></div>
         </div>
       </Dialog>
 
       <Dialog
         open={scenarioDialogOpen}
-        title={isGenerating ? '' : scenarioError ? 'دوباره امتحان کنیم؟' : 'سناریوی تو آماده شد!'}
+        title={isGenerating ? 'داریم سناریو رو می‌نویسیم' : scenarioError ? 'دوباره امتحان کنیم؟' : 'سناریوی تو آماده شد!'}
         onClose={closeScenarioDialog}
         closeLabel={isGenerating ? 'لغو ساخت سناریو' : 'بستن پنجره'}
         showFooter={false}
-        panelClassName={`story-maker__dialog${isGenerating ? ' story-maker__dialog--game' : ''}`}
+        panelClassName={`story-studio-dialog story-studio-dialog--scenario${isGenerating ? ' story-studio-dialog--game' : ''}`}
       >
         {isGenerating ? <StoryWormGame onCancel={closeScenarioDialog} /> : null}
-        {scenarioError ? <div className="story-maker__dialog-error" role="alert"><Icon name="alert-triangle" size={22} aria-hidden="true" /><p>{scenarioError}</p><Button type="button" onClick={() => void runScenarioGeneration()}>دوباره بساز</Button></div> : null}
-        {scenario ? <><aside className="story-maker__character-handoff" aria-label="مرحله بعدی ساخت کاراکتر"><span><Icon name="family" size={20} aria-hidden="true" /></span><div><strong>قدم بعدی: طراحی کاراکترها</strong><p>سناریو را آماده به کارگاه ساخت کاراکتر می‌بریم؛ تحلیل فقط با تأیید تو شروع می‌شود.</p></div></aside><article className="story-maker__scenario" aria-label="سناریوی نهایی"><ReactMarkdown remarkPlugins={[remarkGfm]}>{scenario}</ReactMarkdown></article><div className="story-maker__dialog-actions"><Button type="button" className="story-maker__design-characters" onClick={startCharacterDesign} startIcon={<Icon name="family" size={18} aria-hidden="true" />}>طراحی کاراکترها</Button><div className="story-maker__dialog-secondary-actions">{scenarioStory ? <Button type="button" variant="secondary" onClick={() => { closeScenarioDialog(); setEditorOpen(true); }} startIcon={<Icon name="edit" size={18} aria-hidden="true" />}>ویرایش سناریو</Button> : null}<Button type="button" variant="secondary" onClick={() => void copyScenario()} startIcon={<Icon name="copy" size={18} aria-hidden="true" />}>کپی سناریو</Button><Button type="button" variant="ghost" onClick={closeScenarioDialog}>بستن</Button></div></div></> : null}
+        {scenarioError ? <div className="story-studio__dialog-body"><div className="story-studio__notice is-error" role="alert"><span className="story-studio__notice-icon" aria-hidden="true"><Icon name="alert-triangle" size={18} /></span><p className="story-studio__notice-copy">{scenarioError}</p></div><div className="story-studio__dialog-actions"><StudioButton icon={<Icon name="retry" size={18} aria-hidden="true" />} onClick={() => void runScenarioGeneration()}>دوباره بساز</StudioButton></div></div> : null}
+        {scenario ? <div className="story-studio__dialog-body">
+          <article className="story-studio__scenario" aria-label="سناریوی نهایی"><ReactMarkdown remarkPlugins={[remarkGfm]}>{scenario}</ReactMarkdown></article>
+          <aside className="story-studio__notice" aria-label="مرحله بعدی ساخت کاراکتر"><span className="story-studio__notice-icon" aria-hidden="true"><Icon name="family" size={18} /></span><div className="story-studio__notice-copy"><strong>قدم بعدی: طراحی کاراکترها</strong><p>سناریو رو به کارگاه ساخت کاراکتر می‌بریم؛ کار فقط با تأیید تو شروع می‌شه.</p></div></aside>
+          <div className="story-studio__dialog-actions story-studio__dialog-actions--wrap">
+            <StudioButton icon={<Icon name="family" size={18} aria-hidden="true" />} onClick={startCharacterDesign}>طراحی کاراکترها</StudioButton>
+            {scenarioStory ? <StudioButton variant="secondary" icon={<Icon name="edit" size={18} aria-hidden="true" />} onClick={() => { closeScenarioDialog(); setEditorOpen(true); }}>ویرایش سناریو</StudioButton> : null}
+            <StudioButton variant="secondary" icon={<Icon name="copy" size={18} aria-hidden="true" />} onClick={() => void copyScenario()}>کپی سناریو</StudioButton>
+            <StudioButton variant="ghost" onClick={closeScenarioDialog}>بستن</StudioButton>
+          </div>
+        </div> : null}
       </Dialog>
       <StoryEditorDialog open={editorOpen} story={scenarioStory} expectedScenes={scenarioStory?.scenes.length || 0} versions={activeVersions} onClose={() => setEditorOpen(false)} onSaved={saveEditedStory} onRestore={restoreStoryVersion} />
     </main>
