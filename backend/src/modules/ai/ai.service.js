@@ -32,11 +32,20 @@ const { buildRetrievalInstruction } = require('./search/context-block');
 const { createQueryPlanner } = require('./search/query-planner');
 const { createSearxngClient } = require('./search/searxng-client');
 const { createWebSearchService } = require('./search/orchestrator');
+const {
+  TEACHING_IMAGE_INSTRUCTION,
+  createTeachingImageFooterFilter,
+  createTeachingImageSearch,
+  splitTeachingImageFooter,
+  supportsTeachingImages,
+  withTeachingImages
+} = require('./search/teaching-images');
 
 // Appended to the system prompt file on every chat turn (both the streamed and
 // the non-streamed path). Kept as one constant so the two cannot drift apart;
 // the text is exactly what was previously written inline.
 const LEGACY_CHAT_PROMPT_SUFFIX = 'Image creation and editing happen only in Image Studio after the user reviews a draft and presses Create. In chat, answer questions normally. Never claim to have started, completed, or scheduled an image generation; never claim this product cannot make images. When relevant, explain that image creation continues in Image Studio. For circuit diagrams, distinguish conceptual illustrations from verified wiring; do not invent electrical values or connections.';
+const CODE_MODE_INSTRUCTION = '\n\nحالت کد روشن است. برای درخواست کدنویسی، نسخهٔ قابل استفاده یا اصلاح‌شده را اول در بلوک Markdown با نام زبان بده. بعد فقط نکتهٔ لازم برای اجرا یا استفاده را کوتاه بگو. درخواست صریح کاربر دربارهٔ قالب یا مقدار توضیح اولویت دارد.';
 
 // The user of a chat call is the AUTHENTICATED user, passed in by the caller from
 // the verified principal. Nothing the client put in a request (profile, phone,
@@ -169,15 +178,40 @@ const extractTokenUsage = (response) => {
   return null;
 };
 
-const removeExtraGreeting = (text, isFirstMessage) => {
+const GREETING_STARTS = ['سلام', 'درود', 'من دانوآم', 'من دانوآ هستم'];
+const USER_GREETING = /^[\s\p{P}\p{S}]*(?:سلام|درود|hello|hi|hey)(?=$|[\s\p{P}\p{S}])/iu;
+
+const removeExtraGreeting = (text, keepGreeting, profile) => {
   if (typeof text !== 'string') return '';
-  if (isFirstMessage) return text;
+  if (keepGreeting) return text;
+  const opening = text.trimStart();
+  const firstName = typeof profile?.name === 'string' ? profile.name.trim().split(/\s+/)[0] : '';
+  const greeting = /^(?:سلام(?:\s+(?:دوباره|مجدد))?|درود|من\s+دانوآ\s+هستم|من\s+دانوآم)(?=$|[\s،,:!؟.\-—])/i.exec(opening);
+  if (!greeting) return text;
+  let next = opening.slice(greeting[0].length);
+  const afterSpace = next.trimStart();
+  if (firstName && afterSpace.startsWith(firstName) && /^[ \t]*[،,:!؟.\-—\r\n]/.test(afterSpace.slice(firstName.length))) {
+    next = afterSpace.slice(firstName.length);
+  }
+  if (!/^[ \t]*[،,:!؟.\-—\r\n]/.test(next)) return text;
+  return next.replace(/^[\s،,:!؟.\-—]+/, '') || text;
+};
 
-  const cleaned = text.trimStart();
-  const greetingPattern =
-    /^(?:(?:سلام(?:\s+(?:دوباره|مجدد))?)|درود|(?:من\s+دانوآ\s+هستم)|(?:من\s+دانوآم))(?:[\s،,:!.\-—]+|$)/i;
-
-  return cleaned.replace(greetingPattern, '').trimStart();
+// Buffer only a possible greeting at the head of the stream. This keeps split
+// deltas from exposing a greeting the final or persisted answer does not have.
+const createGreetingFilter = (keepGreeting, profile) => {
+  let open = !keepGreeting;
+  let pending = '';
+  return (text, done = false) => {
+    if (!open) return text;
+    pending += text;
+    const start = pending.trimStart();
+    if (!done && pending.length < 80 && GREETING_STARTS.some((greeting) =>
+      greeting.startsWith(start) || start.startsWith(greeting)
+    )) return '';
+    open = false;
+    return removeExtraGreeting(pending, false, profile);
+  };
 };
 
 const detectCategory = (msg) => {
@@ -382,6 +416,16 @@ function createAiService({
         return runtime;
       }
     };
+  };
+
+  const findTeachingImages = createTeachingImageSearch({ httpClient });
+  const readTeachingImagePlan = async (source, { message, codeMode, hasAttachments }) => {
+    if (!findTeachingImages || typeof settingsRepository?.getAll !== 'function'
+      || codeMode || hasAttachments || !message || !supportsTeachingImages(message)) return null;
+    const values = await source.getAll().catch(() => ({}));
+    if (!resolveWebSearchSettings(values).enabled) return null;
+    const settings = resolveSearchSettings(values);
+    return settings.usesRetrieval && settings.searxngUrl ? settings : null;
   };
 
   const getPromptFlags = async (userId, { source = directSource, historyUserId } = {}) => {
@@ -983,7 +1027,7 @@ function createAiService({
     }
   };
 
-  const sendChatMessage = async ({ message, originalMessage = '', profile, history, conversationId, imageIds, documentContext = null, requestId, turnId = null, withPersistence, settingsSource = null, userId: authenticatedUserId = null }) => {
+  const sendChatMessage = async ({ message, originalMessage = '', codeMode = false, profile, history, conversationId, imageIds, documentContext = null, requestId, turnId = null, withPersistence, settingsSource = null, userId: authenticatedUserId = null }) => {
     const userId = requireAuthenticatedUserId(authenticatedUserId);
     const settingsFor = settingsSource || directSource;
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
@@ -1080,7 +1124,10 @@ function createAiService({
       });
     }
 
-    const systemPrompt = `${await promptService.getSystemPrompt()}\n\n${LEGACY_CHAT_PROMPT_SUFFIX}`;
+    const imagePlan = await readTeachingImagePlan(settingsFor, {
+      message: messageForHistory, codeMode, hasAttachments: resolvedImages.length > 0 || Boolean(documentContext?.block)
+    });
+    const systemPrompt = `${await promptService.getSystemPrompt()}\n\n${LEGACY_CHAT_PROMPT_SUFFIX}${codeMode ? CODE_MODE_INSTRUCTION : ''}${imagePlan ? TEACHING_IMAGE_INSTRUCTION : ''}`;
     const promptFlags = await getPromptFlags(userId, { source: settingsFor });
     const promptVersion = resolvePromptVersion({ mode: promptFlags.mode, staticText: systemPrompt });
     const previousDocument =
@@ -1097,7 +1144,7 @@ function createAiService({
       ...recentTurns.messages,
       {
         role: 'user',
-        content: trimmedMessage || messageForHistory
+        content: messageForHistory
       }
     ];
     if (conversationContextBuilder && typeof conversationContextBuilder.buildChatMessages === 'function') {
@@ -1115,7 +1162,7 @@ function createAiService({
       } else {
         ({ messages } = await conversationContextBuilder.buildChatMessages({
           conversationId: normalizedConversationId,
-          userMessage: trimmedMessage || messageForHistory,
+          userMessage: messageForHistory,
           systemPrompt,
           owner: { userId },
           history: recentTurns.messages,
@@ -1128,24 +1175,31 @@ function createAiService({
       messages = appendToLastUserMessage(messages, documentContext.block);
     }
 
-    const isFirstMessage = dbHistory.filter((item) => item.role === 'user').length === 0;
+    const keepGreeting = !dbHistory.some((item) => item.role === 'user') || USER_GREETING.test(messageForHistory);
     const responseStart = Date.now();
     logPromptComposed({ flags: promptFlags, promptVersion, requestId, turnId, messages, recentTurns });
     let aiResult = await callOpenAI(messages, { requestId, settingsSource: settingsFor });
     logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult });
-    let reply = removeExtraGreeting(aiResult.reply, isFirstMessage);
+    let imageFooter = splitTeachingImageFooter(aiResult.reply);
+    let reply = removeExtraGreeting(imageFooter.text, keepGreeting, profile);
     if (isDeferredWorkReply(reply)) {
       log('CHAT', 'deferred_work_reply_repaired', { requestId, conversationId: normalizedConversationId });
       aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId, settingsSource: settingsFor });
       logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult, call: 'repair' });
-      reply = removeExtraGreeting(aiResult.reply, isFirstMessage);
+      imageFooter = splitTeachingImageFooter(aiResult.reply);
+      reply = removeExtraGreeting(imageFooter.text, keepGreeting, profile);
       if (isDeferredWorkReply(reply)) {
         throw Object.assign(new Error('DEFERRED_WORK_REPLY'), { code: 'DEFERRED_WORK_REPLY' });
       }
     }
     const responseTimeMs = Date.now() - responseStart;
-    if (isDocumentLeak(reply, promptFlags.leakGuardMode)) {
+    if (isDocumentLeak(aiResult.reply, promptFlags.leakGuardMode)) {
       throw createConversationDocumentLeakError();
+    }
+    if (!reply.trim()) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
+    const answerText = reply;
+    if (imagePlan && imageFooter.query) {
+      reply = withTeachingImages(reply, await findTeachingImages({ query: imageFooter.query, settings: imagePlan }));
     }
     const assistantMessageCreatedAt = new Date();
     const persist = typeof withPersistence === 'function' ? withPersistence : (work) => work(null);
@@ -1186,7 +1240,7 @@ function createAiService({
       conversationId: normalizedConversationId,
       previousDocument,
       userMessage: messageForHistory,
-      assistantResponse: reply,
+      assistantResponse: answerText,
       loggedTurn
     });
 
@@ -1204,7 +1258,7 @@ function createAiService({
     return executeTurn();
   };
 
-  const streamChatMessage = async ({ message, originalMessage = '', profile, conversationId, imageIds, documentContext = null, requestId, turnId, signal, onDelta, withPersistence, webSearch = null, settingsSource = null, userId: authenticatedUserId = null }) => {
+  const streamChatMessage = async ({ message, originalMessage = '', codeMode = false, profile, conversationId, imageIds, documentContext = null, requestId, turnId, signal, onDelta, withPersistence, webSearch = null, settingsSource = null, userId: authenticatedUserId = null }) => {
     const userId = requireAuthenticatedUserId(authenticatedUserId);
     const settingsFor = settingsSource || directSource;
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
@@ -1224,7 +1278,13 @@ function createAiService({
 
     const executeTurn = async () => {
       const dbHistory = await conversationsRepository.getConversationMessages(userId, normalizedConversationId);
-      const baseSystemPrompt = `${await promptService.getSystemPrompt()}\n\n${LEGACY_CHAT_PROMPT_SUFFIX}`;
+      const keepGreeting = !dbHistory.some((item) => item.role === 'user') || USER_GREETING.test(messageForHistory);
+      const filterGreeting = createGreetingFilter(keepGreeting, profile);
+      const imagePlan = await readTeachingImagePlan(settingsFor, {
+        message: messageForHistory, codeMode, hasAttachments: resolvedImages.length > 0 || Boolean(documentContext?.block)
+      });
+      const filterImageFooter = createTeachingImageFooterFilter();
+      const baseSystemPrompt = `${await promptService.getSystemPrompt()}\n\n${LEGACY_CHAT_PROMPT_SUFFIX}${codeMode ? CODE_MODE_INSTRUCTION : ''}${imagePlan ? TEACHING_IMAGE_INSTRUCTION : ''}`;
       const promptFlags = await getPromptFlags(userId, { source: settingsFor });
       const promptVersion = resolvePromptVersion({ mode: promptFlags.mode, staticText: baseSystemPrompt });
       const previousDocument = conversationMemoryService?.readForConversation
@@ -1252,7 +1312,7 @@ function createAiService({
         }));
       }
       const systemPrompt = searchInstruction ? `${baseSystemPrompt}\n\n${searchInstruction}` : baseSystemPrompt;
-      let messages = [{ role: 'system', content: systemPrompt }, ...recentTurns.messages, { role: 'user', content: trimmedMessage || messageForHistory }];
+      let messages = [{ role: 'system', content: systemPrompt }, ...recentTurns.messages, { role: 'user', content: messageForHistory }];
       if (conversationContextBuilder?.buildChatMessages) {
         if (resolvedImages.length > 0 && conversationContextBuilder.buildImageChatMessages) {
           const imageParts = buildImageContentParts(trimmedMessage, resolvedImages).filter((part) => part.type === 'image_url');
@@ -1268,7 +1328,7 @@ function createAiService({
         } else {
           ({ messages } = await conversationContextBuilder.buildChatMessages({
             conversationId: normalizedConversationId,
-            userMessage: trimmedMessage || messageForHistory,
+            userMessage: messageForHistory,
             systemPrompt,
             owner: { userId },
             history: recentTurns.messages,
@@ -1298,13 +1358,15 @@ function createAiService({
           reply += delta;
           const next = leakGuard.push(delta);
           if (next.blocked) throw createConversationDocumentLeakError();
-          if (next.emit) await onDelta(next.emit);
+          const visible = filterImageFooter(filterGreeting(next.emit));
+          if (visible) await onDelta(visible);
         }
       });
       logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult });
-      reply = reply.trim();
-      if (!reply) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
       if (leakGuard.isLeak(reply)) throw createConversationDocumentLeakError();
+      let imageFooter = splitTeachingImageFooter(reply.trim());
+      reply = removeExtraGreeting(imageFooter.text, keepGreeting, profile);
+      if (!reply) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
       // What the model searched and cited. A reply the repair call below
       // rewrites without search no longer rests on these sources.
       let webSearchInfo = webSearch
@@ -1315,19 +1377,25 @@ function createAiService({
         if (webSearchInfo) webSearchInfo = toPublicWebSearch(webSearch.level, null);
         aiResult = await callOpenAI(buildImmediateCompletionMessages(messages, reply), { requestId, settingsSource: settingsFor });
         logPromptUsage({ flags: promptFlags, promptVersion, requestId, turnId, aiResult, call: 'repair' });
-        reply = String(aiResult.reply || '').trim();
+        imageFooter = splitTeachingImageFooter(String(aiResult.reply || '').trim());
+        reply = removeExtraGreeting(imageFooter.text, keepGreeting, profile);
         leakGuard.reset();
         if (!reply) throw Object.assign(new Error('EMPTY_UPSTREAM_REPLY'), { code: 'EMPTY_UPSTREAM_REPLY' });
         if (isDeferredWorkReply(reply)) {
           throw Object.assign(new Error('DEFERRED_WORK_REPLY'), { code: 'DEFERRED_WORK_REPLY' });
         }
-        if (leakGuard.isLeak(reply)) throw createConversationDocumentLeakError();
+        if (leakGuard.isLeak(aiResult.reply)) throw createConversationDocumentLeakError();
       } else {
         const rest = leakGuard.flush();
         if (rest.blocked) throw createConversationDocumentLeakError();
-        if (rest.emit) await onDelta(rest.emit);
+        const visible = filterImageFooter(filterGreeting(rest.emit, true), true);
+        if (visible) await onDelta(visible);
       }
 
+      const answerText = reply;
+      if (imagePlan && imageFooter.query) {
+        reply = withTeachingImages(reply, await findTeachingImages({ query: imageFooter.query, settings: imagePlan, signal }));
+      }
       const persist = typeof withPersistence === 'function' ? withPersistence : (work) => work(null);
       const { loggedTurn } = await persist(async (connection) => {
         const options = connection ? { connection } : {};
@@ -1364,7 +1432,7 @@ function createAiService({
         conversationId: normalizedConversationId,
         previousDocument,
         userMessage: messageForHistory,
-        assistantResponse: reply,
+        assistantResponse: answerText,
         loggedTurn
       }).catch((error) => {
         log('CHAT', 'stream_memory_update_failed', {
@@ -1779,7 +1847,7 @@ function createAiService({
 
     const responseStart = Date.now();
     const aiResult = await callOpenAI(messages, { requestId });
-    const reply = typeof aiResult?.reply === 'string' ? aiResult.reply.trim() : '';
+    const reply = splitTeachingImageFooter(aiResult?.reply).text.trim();
     if (!reply) {
       const error = new Error('EMPTY_UPSTREAM_REPLY');
       error.code = 'EMPTY_UPSTREAM_REPLY';
@@ -1813,8 +1881,10 @@ function createAiService({
     // What token billing needs to size a chat turn's reservation.
     // `webSearch` is the profile of a search turn: it replaces the model and
     // the reply limits the reservation ceiling is sized from.
-    getChatBillingProfile: async ({ webSearch = null, settingsSource = null } = {}) => {
-      const runtime = await getChatSettings(settingsSource || directSource);
+    getChatBillingProfile: async ({ webSearch = null, settingsSource = null, codeMode = false, message = '', hasAttachments = false } = {}) => {
+      const source = settingsSource || directSource;
+      const runtime = await getChatSettings(source);
+      const imagePlan = await readTeachingImagePlan(source, { message, codeMode, hasAttachments });
       const systemPrompt = await promptService.getSystemPrompt().catch(() => '');
       const model = webSearch ? webSearch.model : runtime.model;
       const maxOutputTokens = webSearch ? webSearch.maxOutputTokens : runtime.maxOutputTokens;
@@ -1825,7 +1895,8 @@ function createAiService({
         // Only models that accept a budget think within one; others are
         // bounded by maxOutputTokens alone.
         thinkingBudget: isGeminiModel(model) && acceptsThinkingBudget(model) ? thinkingBudget : 0,
-        systemPromptChars: String(systemPrompt || '').length + (webSearch
+        systemPromptChars: String(systemPrompt || '').length + (codeMode ? CODE_MODE_INSTRUCTION.length : 0)
+          + (imagePlan ? TEACHING_IMAGE_INSTRUCTION.length : 0) + (webSearch
           ? (usesRetrieval(webSearch) ? buildRetrievalInstruction('results') : buildWebSearchInstruction(webSearch.level)).length
           : 0),
         // A retrieval turn also pays for the planner call that writes its queries.

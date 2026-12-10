@@ -78,11 +78,15 @@ function normalizeResults(data, { blockedDomains = [], limit = 10 } = {}) {
 function createSearxngClient({ httpClient, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console } = {}) {
   if (!httpClient || typeof httpClient.get !== 'function') throw new Error('httpClient with get() is required');
 
-  async function attempt({ baseUrl, query, language, safesearch, timeoutMs, signal }) {
+  async function attempt({ baseUrl, query, language, safesearch, timeoutMs, signal, images = false }) {
     let response;
     try {
       response = await httpClient.get(`${baseUrl}/search`, {
-        params: { q: query, format: 'json', language, safesearch },
+        params: {
+          q: query, format: 'json', language, safesearch,
+          ...(images ? { engines: 'wikicommons.images' } : {})
+        },
+        ...(images ? { maxRedirects: 0 } : {}),
         timeout: timeoutMs,
         signal,
         headers: { Accept: 'application/json' },
@@ -139,7 +143,16 @@ function createSearxngClient({ httpClient, sleep = (ms) => new Promise((resolve)
     throw lastError || searchError('SEARXNG_UNREACHABLE');
   }
 
-  return { search };
+  async function searchTeachingImages({ baseUrl, query, timeoutMs, signal }) {
+    const data = await attempt({ baseUrl, query, language: 'en', safesearch: 2, timeoutMs, signal, images: true });
+    const results = Array.isArray(data?.results) ? data.results : [];
+    if (!results.length && Array.isArray(data?.unresponsive_engines) && data.unresponsive_engines.length) {
+      throw searchError('SEARXNG_ENGINES_FAILED');
+    }
+    return results;
+  }
+
+  return { search, searchTeachingImages };
 }
 
-module.exports = { createSearxngClient, hostOf, normalizeResults };
+module.exports = { createSearxngClient, hostOf, isUnsafeResult, normalizeResults };

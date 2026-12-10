@@ -52,3 +52,14 @@ test('document context cites pages, bounds ordinary questions, and labels partia
   assert.ok(context.block.includes('درس.pdf، صفحه 2'));
   assert.deepEqual(context.documents, [{ documentId: 'd1', name: 'درس.pdf', pageCount: 2 }]);
 });
+
+test('legacy Latin-1-decoded Persian filenames are readable in document context', () => {
+  const name = 'قرارداد-نرم‌افزار.txt';
+  const storedName = Buffer.from(name, 'utf8').toString('latin1');
+  const context = buildDocumentContext([{
+    documentId: 'd1', name: storedName, pageCount: 1,
+    pages: [{ page: 1, text: 'متن قرارداد' }]
+  }], 'این چیست؟');
+  assert.match(context.block, /قرارداد-نرم‌افزار\.txt، صفحه 1/);
+  assert.equal(context.documents[0].name, name);
+});

@@ -31,7 +31,7 @@ export default function StudioToolPreview({ toolId }: { toolId: StudioTool['id']
   if (toolId === 'image') {
     return (
       <span className="studio-hub__preview studio-hub__preview--image" aria-hidden="true">
-        <StoryLandscape />
+        <span className="studio-hub__frame"><StoryLandscape /></span>
         <span className="studio-hub__sample-tag">یه دنیای خیالی</span>
       </span>
     );
@@ -40,7 +40,7 @@ export default function StudioToolPreview({ toolId }: { toolId: StudioTool['id']
   if (toolId === 'video') {
     return (
       <span className="studio-hub__preview studio-hub__preview--video" aria-hidden="true">
-        <span className="studio-hub__film-frame"><StoryLandscape /></span>
+        <span className="studio-hub__frame studio-hub__frame--film"><StoryLandscape /></span>
         <span className="studio-hub__play-mark">
           <svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor" focusable="false">
             <path d="M9 5.5a1 1 0 0 1 1.5-.86l9 5.5a1 1 0 0 1 0 1.72l-9 5.5A1 1 0 0 1 9 16.5Z" transform="translate(-1 1)" />

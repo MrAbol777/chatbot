@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import Icon from '../Icon';
 import {
   WEB_SEARCH_LEVEL_COPY,
   type WebSearchLevel,
   type WebSearchOptions
 } from '../../services/webSearch';
-import './WebSearch.css';
 
 export interface WebSearchControlProps {
   options: WebSearchOptions;
@@ -14,41 +13,36 @@ export interface WebSearchControlProps {
   on: boolean;
   onToggle: (next: boolean) => void;
   onSelectLevel: (level: WebSearchLevel) => void;
-  /** Why the switch cannot be used right now; shown as its hint. */
+  /** Why search cannot be used for the current draft. */
   disabledReason?: string;
-  /** A tap on the switch while it is unusable: tell the user why (touch has no tooltip). */
+  /** Explain the unavailable state when the user tries to activate it. */
   onBlockedClick?: (reason: string) => void;
 }
 
-/**
- * "جستجوی عمیق": a label with a sliding switch, like the settings switches on a
- * phone. When it is on, a small chip beside it shows the level and opens a menu
- * to change it. Nothing here shows a price: the answer is billed by its tokens.
- */
-export const WebSearchControl: React.FC<WebSearchControlProps> = ({
+export const WebSearchControl: React.FC<WebSearchControlProps & { onRequestClose?: () => void }> = ({
   options,
   level,
   on,
   onToggle,
   onSelectLevel,
   disabledReason,
-  onBlockedClick
+  onBlockedClick,
+  onRequestClose
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const chipRef = useRef<HTMLButtonElement>(null);
+  const levelButtonRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = useId();
   const hintId = useId();
   const disabled = Boolean(disabledReason);
   const current = options.levels.find((item) => item.level === level) || null;
 
-  const closeMenu = useCallback((returnFocus: boolean) => {
+  const closeMenu = (returnFocus: boolean) => {
     setMenuOpen(false);
-    if (returnFocus) chipRef.current?.focus();
-  }, []);
+    if (returnFocus) levelButtonRef.current?.focus();
+  };
 
-  // A switch that turns off or becomes unusable must not leave a menu open.
   useEffect(() => {
     if (disabled || !on) setMenuOpen(false);
   }, [disabled, on]);
@@ -76,6 +70,8 @@ export const WebSearchControl: React.FC<WebSearchControlProps> = ({
   };
 
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['Escape', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    event.stopPropagation();
     const index = itemRefs.current.findIndex((node) => node === document.activeElement);
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -92,8 +88,6 @@ export const WebSearchControl: React.FC<WebSearchControlProps> = ({
     } else if (event.key === 'End') {
       event.preventDefault();
       itemRefs.current[options.levels.length - 1]?.focus();
-    } else if (event.key === 'Tab') {
-      setMenuOpen(false);
     }
   };
 
@@ -103,15 +97,12 @@ export const WebSearchControl: React.FC<WebSearchControlProps> = ({
   };
 
   return (
-    <div
-      ref={rootRef}
-      className={`web-search ${on ? 'is-on' : ''} ${disabled ? 'is-disabled' : ''}`}
-    >
-      {/* aria-disabled, not disabled: it stays focusable and a tap can explain itself. */}
+    <div ref={rootRef} className="attachment-popup__section" role="group" aria-label="جستجو در وب">
       <button
         type="button"
-        role="switch"
-        className="web-search__switch"
+        role="menuitemcheckbox"
+        className="attachment-popup__mode"
+        tabIndex={-1}
         aria-checked={on}
         aria-disabled={disabled || undefined}
         aria-describedby={disabled ? hintId : undefined}
@@ -121,19 +112,23 @@ export const WebSearchControl: React.FC<WebSearchControlProps> = ({
             return;
           }
           onToggle(!on);
+          onRequestClose?.();
         }}
         title={disabled ? disabledReason : 'جستجو در اینترنت برای پیام بعدی'}
       >
-        <span className="web-search__label">جستجوی عمیق</span>
-        <span className="web-search__track" aria-hidden="true">
-          <span className="web-search__thumb" />
+        <span className="attachment-popup__icon" aria-hidden="true"><Icon name="globe" size={18} /></span>
+        <span className="attachment-popup__copy"><strong>جستجوی عمیق</strong></span>
+        <span className="attachment-popup__mode-state" aria-hidden="true">
+          {on ? <Icon name="check" size={16} /> : null}
         </span>
       </button>
       {on ? (
         <button
-          ref={chipRef}
+          ref={levelButtonRef}
           type="button"
-          className="web-search__chip"
+          role="menuitem"
+          className="attachment-popup__search-level"
+          tabIndex={-1}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-controls={menuOpen ? menuId : undefined}
@@ -141,15 +136,18 @@ export const WebSearchControl: React.FC<WebSearchControlProps> = ({
           disabled={disabled}
           onClick={() => setMenuOpen((open) => !open)}
         >
-          <span>{current.label}</span>
-          <Icon name="chevron-down" size={12} aria-hidden="true" />
+          <span>سطح جستجو</span>
+          <span className="attachment-popup__level-value">
+            {current.label}
+            <Icon name="chevron-down" size={12} aria-hidden="true" />
+          </span>
         </button>
       ) : null}
       {disabled ? <span id={hintId} className="visually-hidden">{disabledReason}</span> : null}
       {menuOpen ? (
         <div
           id={menuId}
-          className="web-search__menu"
+          className="attachment-popup__search-levels"
           role="menu"
           aria-label="سطح جستجوی عمیق"
           onKeyDown={handleMenuKeyDown}
@@ -163,11 +161,11 @@ export const WebSearchControl: React.FC<WebSearchControlProps> = ({
                 ref={(node) => { itemRefs.current[index] = node; }}
                 type="button"
                 role="menuitemradio"
+                tabIndex={-1}
                 aria-checked={selected}
-                className={`web-search__item ${selected ? 'is-selected' : ''}`}
                 onClick={() => pick(item.level)}
               >
-                <span className="web-search__item-copy">
+                <span className="attachment-popup__copy">
                   <strong>{copy.label}</strong>
                   <small>{copy.hint}</small>
                 </span>

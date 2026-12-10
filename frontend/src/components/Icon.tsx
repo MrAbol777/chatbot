@@ -22,6 +22,7 @@ export type IconName =
   | 'mic'
   | 'stop'
   | 'search'
+  | 'globe'
   | 'settings'
   | 'credit-card'
   | 'wallet'
@@ -31,6 +32,7 @@ export type IconName =
   | 'lightbulb'
   | 'file-text'
   | 'briefcase'
+  | 'code'
   | 'copy'
   | 'upload'
   | 'retry'
@@ -241,6 +243,12 @@ function Icon({ name, size = 24, className = '', ...svgProps }: IconProps) {
           <path d="M3 13a20 20 0 0 0 18 0" />
         </svg>
       );
+
+    case 'globe':
+      return <svg {...commonProps}><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></svg>;
+
+    case 'code':
+      return <svg {...commonProps}><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16" /></svg>;
 
     case 'copy':
       return <svg {...commonProps}><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>;

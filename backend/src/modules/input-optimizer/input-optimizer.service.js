@@ -94,16 +94,24 @@ function createInputOptimizerService({ httpClient, settingsRepository, optimizat
       await save({ ...result, sourceLanguage: languageOf(originalText), model: settings.model, optimizerVersion: settings.version, latencyMs: Date.now() - startedAt, retryCount: 0, errorCode: result.metadata.reason }, context); return result;
     }
     let lastCode = 'OPTIMIZER_FAILED';
-    for (let retryCount = 0; retryCount <= settings.maxRetries; retryCount += 1) {
+    let retryCount = 0;
+    for (; ; retryCount += 1) {
       try {
         if (signal?.aborted) throw Object.assign(new Error('CANCELLED'), { code: 'CANCELLED' });
         const normalized = validateOutput(await call({ text: originalText, context, settings, key, signal }), originalText, settings);
         const result = { originalText, optimizedTextEn: normalized.optimizedTextEn, needsClarification: normalized.needsClarification, clarificationQuestionFa: normalized.clarificationQuestionFa, ambiguityLevel: normalized.ambiguityLevel, status: normalized.needsClarification ? 'clarification_required' : 'completed', fallbackUsed: false, metadata: { ...normalized, provider: 'metis', model: settings.model, optimizerVersion: settings.version, apiKeySource: key.apiKeySource } };
         await save({ ...result, sourceLanguage: normalized.sourceLanguage, model: settings.model, optimizerVersion: settings.version, latencyMs: Date.now() - startedAt, retryCount }, context); return result;
-      } catch (error) { if (error?.code === 'CANCELLED' || error?.name === 'AbortError') throw error; lastCode = error?.code || (/timeout/i.test(error?.message || '') ? 'TIMEOUT' : 'OPTIMIZER_FAILED'); }
+      } catch (error) {
+        if (error?.code === 'CANCELLED' || error?.name === 'AbortError') throw error;
+        lastCode = error?.code || (/timeout/i.test(error?.message || '') ? 'TIMEOUT' : 'OPTIMIZER_FAILED');
+        const status = Number(error?.response?.status);
+        const permanentChatError = context.operationType === 'chat'
+          && status >= 400 && status < 500 && ![408, 425, 429].includes(status);
+        if (permanentChatError || retryCount >= settings.maxRetries) break;
+      }
     }
     const result = { originalText, optimizedTextEn: originalText, needsClarification: false, clarificationQuestionFa: null, ambiguityLevel: 'none', status: 'fallback', fallbackUsed: true, metadata: { errorCode: lastCode, optimizerVersion: settings.version } };
-    await save({ ...result, sourceLanguage: languageOf(originalText), model: settings.model, optimizerVersion: settings.version, latencyMs: Date.now() - startedAt, retryCount: settings.maxRetries, errorCode: lastCode }, context); return result;
+    await save({ ...result, sourceLanguage: languageOf(originalText), model: settings.model, optimizerVersion: settings.version, latencyMs: Date.now() - startedAt, retryCount, errorCode: lastCode }, context); return result;
   };
   return { optimizeInput, getSettings, invalidate: () => { cachedSettings = null; cachedAt = 0; }, getDiagnostics: async () => { const settings = await getSettings(); const key = keyFor(settings); return { ...settings, apiKeySource: key.apiKeySource, apiKeySet: Boolean(key.apiKey), apiKeyFingerprint: key.apiKeyFingerprint }; } };
 }

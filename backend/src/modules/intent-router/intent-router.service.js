@@ -212,7 +212,10 @@ function createIntentRouterService({
         generationConfig: {
           temperature: settings.temperature,
           maxOutputTokens: settings.maxOutputTokens,
-          responseMimeType: 'application/json'
+          responseMimeType: 'application/json',
+          // Thinking tokens count against maxOutputTokens: with the small limit
+          // used here, a thinking model returns cut-off JSON.
+          ...(/gemini-2\.5-flash/i.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {})
         }
       },
       {

@@ -2,12 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createInputOptimizerService } = require('./input-optimizer.service');
 
-const makeService = ({ reply, rows = [] } = {}) => {
+const makeService = ({ reply, rows = [], post } = {}) => {
   const writes = [];
   return {
     writes,
     service: createInputOptimizerService({
-      httpClient: { post: async () => ({ data: { candidates: [{ content: { parts: [{ text: reply }] } }] } }) },
+      httpClient: { post: post || (async () => ({ data: { candidates: [{ content: { parts: [{ text: reply }] } }] } })) },
       settingsRepository: { getAll: async () => ({ 'input_optimizer.enabled': true }) },
       optimizationRepository: {
         findByOperation: async () => rows.shift() || null,
@@ -42,4 +42,18 @@ test('reuses a completed optimization for the same operation', async () => {
   const result = await service.optimizeInput({ text: 'سلام', operationId: 'turn-0003', operationType: 'chat' });
   assert.equal(result.optimizedTextEn, 'Hello');
   assert.equal(result.status, 'completed');
+});
+
+test('a permanent client error falls back to the original input after one chat call', async () => {
+  let calls = 0;
+  const { service, writes } = makeService({ post: async () => {
+    calls += 1;
+    throw Object.assign(new Error('bad request'), { code: 'ERR_BAD_REQUEST', response: { status: 400 } });
+  } });
+  const text = 'فقط تابع sort را عوض کن';
+  const result = await service.optimizeInput({ text, operationId: 'turn-bad-request' });
+  assert.equal(result.optimizedTextEn, text);
+  assert.equal(result.status, 'fallback');
+  assert.equal(calls, 1);
+  assert.equal(writes[0].retryCount, 0);
 });

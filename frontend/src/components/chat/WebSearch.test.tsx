@@ -44,29 +44,29 @@ function Harness({ initialOn = false, disabledReason, onChange, onBlockedClick }
 }
 
 describe('WebSearchControl', () => {
-  it('is a switch that starts off, flips on a click, and never shows a price', async () => {
+  it('is a menu option that starts off, flips on a click, and never shows a price', async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    const toggle = screen.getByRole('switch', { name: 'جستجوی عمیق' });
+    const toggle = screen.getByRole('menuitemcheckbox', { name: 'جستجوی عمیق' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
-    // The level chip only appears while the switch is on.
-    expect(screen.queryByRole('button', { name: /سطح جستجو/ })).toBeNull();
+    // Level selection only appears while search is active.
+    expect(screen.queryByRole('menuitem', { name: /سطح جستجو/ })).toBeNull();
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('button', { name: 'سطح جستجو: متوسط' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'سطح جستجو: متوسط' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('نوآ');
     expect(document.body).not.toHaveTextContent(/[0-9۰-۹]/);
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(screen.queryByRole('button', { name: /سطح جستجو/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /سطح جستجو/ })).toBeNull();
   });
 
   it('flips with the keyboard', async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    const toggle = screen.getByRole('switch', { name: 'جستجوی عمیق' });
+    const toggle = screen.getByRole('menuitemcheckbox', { name: 'جستجوی عمیق' });
     toggle.focus();
     await user.keyboard(' ');
     expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -74,11 +74,11 @@ describe('WebSearchControl', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('opens a level menu, picks with the keyboard, and returns focus to the chip', async () => {
+  it('opens a level menu, picks with the keyboard, and returns focus to the level button', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Harness initialOn onChange={onChange} />);
-    const chip = screen.getByRole('button', { name: 'سطح جستجو: متوسط' });
+    const chip = screen.getByRole('menuitem', { name: 'سطح جستجو: متوسط' });
     expect(chip).toHaveAttribute('aria-haspopup', 'menu');
     expect(chip).toHaveAttribute('aria-expanded', 'false');
 
@@ -99,15 +99,15 @@ describe('WebSearchControl', () => {
     await user.keyboard('{Enter}');
 
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(screen.getByRole('button', { name: 'سطح جستجو: عمیق' })).toHaveFocus();
-    expect(screen.getByRole('switch', { name: 'جستجوی عمیق' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitem', { name: 'سطح جستجو: عمیق' })).toHaveFocus();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'جستجوی عمیق' })).toHaveAttribute('aria-checked', 'true');
     expect(onChange).toHaveBeenCalled();
   });
 
-  it('closes the menu with Escape, with a click outside, and when the switch turns off', async () => {
+  it('closes the menu with Escape, with a click outside, and when search turns off', async () => {
     const user = userEvent.setup();
     render(<div><Harness initialOn /><button type="button">بیرون</button></div>);
-    const chip = screen.getByRole('button', { name: 'سطح جستجو: متوسط' });
+    const chip = screen.getByRole('menuitem', { name: 'سطح جستجو: متوسط' });
 
     await user.click(chip);
     expect(screen.getByRole('menu')).toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('WebSearchControl', () => {
     expect(screen.queryByRole('menu')).toBeNull();
 
     await user.click(chip);
-    await user.click(screen.getByRole('switch', { name: 'جستجوی عمیق' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'جستجوی عمیق' }));
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -129,11 +129,11 @@ describe('WebSearchControl', () => {
     const blocked = vi.fn();
     const reason = 'جستجوی عمیق برای پیام همراه عکس کار نمی‌کند.';
     render(<Harness initialOn disabledReason={reason} onBlockedClick={blocked} />);
-    const toggle = screen.getByRole('switch', { name: 'جستجوی عمیق' });
+    const toggle = screen.getByRole('menuitemcheckbox', { name: 'جستجوی عمیق' });
     // Still focusable (so a keyboard user can hear the reason), but not usable.
     expect(toggle).toHaveAttribute('aria-disabled', 'true');
     expect(toggle).not.toBeDisabled();
-    expect(screen.getByRole('button', { name: 'سطح جستجو: متوسط' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'سطح جستجو: متوسط' })).toBeDisabled();
     expect(toggle).toHaveAttribute('title', reason);
     expect(toggle).toHaveAccessibleDescription(reason);
 

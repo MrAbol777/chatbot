@@ -37,8 +37,10 @@ function build({
   rows = makeRows(3),
   documentVersion = 0,
   failRows = false,
+  persistedHistory = [],
   lastProcessedId = 0,
-  writer = 'default'
+  writer = 'default',
+  httpClient
 } = {}) {
   const calls = { listRecent: [], updateAfterTurn: [], enqueued: [], saved: [] };
   const chatMessagesRepository = {
@@ -61,6 +63,7 @@ function build({
   const service = createAiService({
     apiKey: 'test-key',
     baseUrl: 'https://api.metisai.ir/openai/v1',
+    httpClient,
     promptService: {
       async getRuntimeConfig() { return { model: 'gemini-2.5-flash', timeoutMs: 30000 }; },
       async getSystemPrompt() { return 'تو دانوا هستی.'; }
@@ -69,7 +72,7 @@ function build({
     usersRepository: { async ensureUserExists() { return 'user-1'; } },
     conversationsRepository: {
       async ensureConversation() {},
-      async getConversationMessages() { return []; },
+      async getConversationMessages() { return persistedHistory; },
       async saveConversationMessages(_userId, _conversationId, messages) { calls.saved.push(messages); }
     },
     eventsRepository: { async logEvent() {} },
@@ -82,10 +85,10 @@ function build({
   return { service, calls };
 }
 
-const stream = (service, { message = 'سؤال جدید', turnId = 'turn-new-1', conversationId = 'conv-1', documentContext = null } = {}) => {
+const stream = (service, { message = 'سؤال جدید', turnId = 'turn-new-1', conversationId = 'conv-1', documentContext = null, originalMessage = '', codeMode = false } = {}) => {
   const deltas = [];
   return service.streamChatMessage({
-    message,
+    message, originalMessage, codeMode,
     userId: 'user-1', profile: { id: 'user-1' },
     conversationId,
     turnId,
@@ -315,4 +318,77 @@ test('the non-streaming reply path shows the model the same history', async () =
     ['user', 'سؤال 2'], ['model', 'جواب 2.'],
     ['user', 'سؤال جدید']
   ]);
+});
+
+test('a follow-up streams and stores the direct answer without repeating the greeting', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => sseResponse([
+    { candidates: [{ content: { parts: [{ text: 'سلا' }] } }] },
+    { candidates: [{ content: { parts: [{ text: 'م دوباره! نسخهٔ اصلاح‌شده:' }] } }] }
+  ]));
+  const { service, calls } = build({ persistedHistory: [{ role: 'user', content: 'این برنامه را بنویس.' }] });
+  const { result, deltas } = await stream(service, { message: 'نسخهٔ اصلاح‌شده را بده.' });
+
+  assert.equal(deltas.join(''), 'نسخهٔ اصلاح‌شده:');
+  assert.equal(result.reply, deltas.join(''));
+  assert.equal(calls.saved[0].at(-1).content, result.reply);
+});
+
+test('a greeting sent by the user can be answered with a greeting in an existing chat', async (t) => {
+  mockFetch(t, 'سلام! خوبی؟');
+  const { service } = build({ persistedHistory: [{ role: 'user', content: 'سؤال قبلی' }] });
+  const { result, deltas } = await stream(service, { message: 'سلام دوباره' });
+  assert.equal(result.reply, 'سلام! خوبی؟');
+  assert.equal(deltas.join(''), result.reply);
+});
+
+test('code mode keeps the original bilingual correction and adds one budgeted instruction', async (t) => {
+  const request = mockFetch(t, '```python\nprint("سلام")\n```');
+  const { service } = build({ settings: { 'ai.context.history_budget_tokens': 2500 } });
+  const corrected = 'فقط تابع sort را عوض کن و اسم list را نگه دار.';
+  const { result } = await stream(service, { message: 'Change the sorting function.', originalMessage: corrected, codeMode: true });
+
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(contentsOf(sentBody).at(-1)[1], corrected);
+  assert.match(sentBody.systemInstruction.parts[0].text, /حالت کد روشن است/);
+  assert.match(result.reply, /^```python/);
+  const regularBudget = await service.getChatBillingProfile();
+  const codeBudget = await service.getChatBillingProfile({ codeMode: true });
+  assert.equal(codeBudget.maxOutputTokens, regularBudget.maxOutputTokens);
+  assert.ok(codeBudget.systemPromptChars > regularBudget.systemPromptChars);
+});
+
+test('automatic teaching images follow streamed text and are saved with the answer without another model call', async (t) => {
+  const reply = ['محور طولی خطی از دماغه تا دم است.', '', '```danoa-image-query', 'aircraft longitudinal axis', '```'].join('\n');
+  const modelCall = mockFetch(t, reply);
+  let lookups = 0;
+  const { service, calls } = build({httpClient: { async get() {
+    lookups += 1;
+    return {status:200, data:{results:[{
+      title:'Aircraft longitudinal axis',
+      url:'https://commons.wikimedia.org/wiki/File:Axis.svg',
+      thumbnail_src:'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Axis.svg/320px-Axis.svg.png'
+    }]}};
+  } }});
+  const message = 'محور طولی را با عکس توضیح بده.';
+  const { result, deltas } = await stream(service, {message});
+  assert.equal(modelCall.mock.callCount(), 1);
+  assert.equal(lookups, 1);
+  assert.match(sentBody.systemInstruction.parts[0].text, /danoa-image-query/);
+  assert.equal(deltas.join('').trim(), 'محور طولی خطی از دماغه تا دم است.');
+  assert.match(result.reply, /danoa-images[\s\S]*wikimedia/);
+  assert.doesNotMatch(result.reply, /danoa-image-query/);
+  assert.equal(calls.saved[0].at(-1).content, result.reply);
+  assert.equal(calls.updateAfterTurn[0].assistantResponse, 'محور طولی خطی از دماغه تا دم است.');
+});
+
+test('an image lookup footer is ignored when the administrator disabled web search', async (t) => {
+  mockFetch(t, 'جواب متنی.\n```danoa-image-query\naircraft roll axis\n```');
+  const { service } = build({
+    settings: { 'ai.web_search.enabled': false },
+    httpClient: { async get() { throw new Error('LOOKUP_SHOULD_NOT_RUN'); } }
+  });
+  const { result, deltas } = await stream(service, {message: 'رول را توضیح بده.'});
+  assert.equal(result.reply, 'جواب متنی.');
+  assert.equal(deltas.join(''), result.reply);
+  assert.doesNotMatch(sentBody.systemInstruction.parts[0].text, /danoa-image-query/);
 });

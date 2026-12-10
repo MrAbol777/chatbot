@@ -1,11 +1,11 @@
 'use strict';
 
 const { v4: uuidv4, validate: isUuid } = require('uuid');
-const { MAX_DOCUMENTS_PER_TURN, buildDocumentContext, fail } = require('./document-text');
+const { MAX_DOCUMENTS_PER_TURN, buildDocumentContext, normalizeDocumentName, fail } = require('./document-text');
 
 const publicDocument = (row) => ({
   documentId: String(row.document_id),
-  name: String(row.file_name),
+  name: normalizeDocumentName(row.file_name),
   pageCount: Number(row.page_count)
 });
 

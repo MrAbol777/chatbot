@@ -64,6 +64,8 @@ test('routes an image creation request to normal chat, not image generation', as
   assert.equal(result.route.intent, 'chat');
   assert.equal(result.route.targetModule, 'chat');
   assert.match(requestPayload.systemInstruction.parts[0].text, /Image Studio/);
+  // Thinking would use up the small output limit and cut the JSON off.
+  assert.deepEqual(requestPayload.generationConfig.thinkingConfig, { thinkingBudget: 0 });
 });
 
 test('routes ordinary chat without image context deterministically and skips the provider', async () => {

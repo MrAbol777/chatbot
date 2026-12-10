@@ -579,6 +579,7 @@ function createAiController({
       // The body's `profile` (phone, id, age, ...) is deliberately not read: who the user
       // is comes from the authenticated principal alone.
       const { message, history, conversationId, imageIds, documentIds, attachedDocumentIds, clientMessageId, turnId, attemptId } = req.body || {};
+      const codeMode = req.body?.codeMode === true && !(Array.isArray(imageIds) && imageIds.length > 0);
       const wantsStream = wantsStreamingResponse(req);
       let requestedWebSearch;
       try {
@@ -936,7 +937,10 @@ function createAiController({
         let reservation;
         try {
           const billingProfile = typeof aiService?.getChatBillingProfile === 'function'
-            ? await aiService.getChatBillingProfile({ webSearch: searchPlan?.profile || null, settingsSource }).catch(() => null)
+            ? await aiService.getChatBillingProfile({
+              webSearch: searchPlan?.profile || null, settingsSource, codeMode, message: rawMessage,
+              hasAttachments: requestedDocumentIds.length > 0 || routeContext.hasCurrentImageAttachment
+            }).catch(() => null)
             : null;
           const contextPlan = typeof aiService?.getContextPlan === 'function'
             ? await aiService.getContextPlan(authenticatedUserId, settingsSource).catch(() => null)
@@ -1358,6 +1362,7 @@ function createAiController({
             streamResult = await aiService.streamChatMessage({
               withPersistence,
               settingsSource,
+              codeMode,
               message: optimizedMessage || normalizedUserMessage,
               originalMessage: rawMessage || normalizedUserMessage,
               userId: authenticatedUserId,
@@ -1656,6 +1661,7 @@ function createAiController({
       const result = await aiService.sendChatMessage({
         withPersistence,
         settingsSource,
+        codeMode,
         turnId: nonStreamTurnId,
         message: optimizedMessage || (requestedDocumentIds.length ? 'این فایل را خلاصه کن.' : rawMessage),
         originalMessage: rawMessage || (requestedDocumentIds.length ? 'این فایل را خلاصه کن.' : ''),

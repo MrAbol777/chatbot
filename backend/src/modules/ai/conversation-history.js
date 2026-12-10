@@ -15,6 +15,7 @@
 // copy is never used here: a client could forge "assistant" turns in it.
 
 const { CHARS_PER_TOKEN } = require('./usage-meter');
+const { splitTeachingImageFooter } = require('./search/teaching-images');
 
 const MARKER = ' […]';
 const USER_MESSAGE_CHARS = 1500;
@@ -32,7 +33,8 @@ const tokensOf = (text) => Math.ceil(String(text || '').length / CHARS_PER_TOKEN
 const toRow = (row) => ({
   messageId: Number(row?.messageId ?? row?.message_id),
   role: row?.role === 'assistant' ? 'assistant' : row?.role === 'user' ? 'user' : '',
-  content: typeof row?.content === 'string' ? row.content.trim() : '',
+  content: typeof row?.content !== 'string' ? '' : (row.role === 'assistant'
+    ? splitTeachingImageFooter(row.content).text : row.content).trim(),
   turnId: row?.turnId ?? row?.turn_id ?? null
 });
 

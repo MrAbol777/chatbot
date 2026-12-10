@@ -25,3 +25,9 @@ test('allows a completed answer and builds a bounded repair turn', () => {
   assert.match(messages[0].content, /Complete the user's requested work/);
   assert.match(messages[3].content, /همین حالا کامل کن/);
 });
+
+test('delivered code is not retried just because a string tells its own user to wait', () => {
+  const code = '```python\nprint("منتظر باش تا برنامه را آماده کنم.")\n```';
+  assert.equal(isDeferredWorkReply(code), false);
+  assert.equal(isDeferredWorkReply(`${code}\n\nبه‌زودی نتیجه را می‌فرستم.`), true);
+});

@@ -154,13 +154,17 @@ export const isInternalDocumentLeak = (content: string | undefined): boolean => 
   return hits >= 3;
 };
 
+export const withoutTeachingImageData = (content: string): string =>
+  content.split('\n```danoa-images', 1)[0].trimEnd();
+
 /** What to show for a message. Display only: stored content is never rewritten. */
 export const getDisplayContent = (message: Pick<ChatMessage, 'role' | 'content'>): string =>
   message.role === 'assistant' && isInternalDocumentLeak(message.content) ? INTERNAL_DOCUMENT_NOTICE : message.content;
 
 export const getConversationPreview = (conversation: Conversation): string => {
   const lastMessage = [...conversation.messages].reverse().find((message) => message.content.trim());
-  return (lastMessage ? getDisplayContent(lastMessage).trim() : '') || `${new Intl.NumberFormat('fa-IR').format(conversation.messages.length)} پیام`;
+  const content = lastMessage ? getDisplayContent(lastMessage) : '';
+  return (lastMessage?.role === 'assistant' ? withoutTeachingImageData(content).trim() : content.trim()) || `${new Intl.NumberFormat('fa-IR').format(conversation.messages.length)} پیام`;
 };
 
 export const formatMessageTime = (value: string): string => {

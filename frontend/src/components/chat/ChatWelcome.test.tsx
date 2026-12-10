@@ -1,52 +1,25 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ChatWelcome } from './ChatWelcome';
-import { CHAT_WELCOME_STORAGE_KEY } from '../../utils/chatWelcome';
 
 describe('chat welcome', () => {
-  beforeEach(() => {
-    sessionStorage.clear();
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 9, 28, 18));
-    vi.spyOn(Math, 'random').mockReturnValue(0);
+  it('welcomes a first-time user with a clear starting point', () => {
+    render(<ChatWelcome name="Abolfazl Dostgol" isFirstVisit />);
+    expect(screen.getByText('به دانوآ خوش اومدی')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('از یک جرقه شروع کن.');
+    expect(screen.getByText('سؤال، ایده یا فایل؛ هر چی داری همین‌جا شروع کن.')).toBeInTheDocument();
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('renders one personalized heading with an isolated name and a decorative mark', () => {
-    const { container } = render(<ChatWelcome name="Abolfazl Dostgol" />);
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('عصرت بخیر، Abolfazl');
+  it('greets a returning user with a directionally isolated first name', () => {
+    const { container } = render(<ChatWelcome name="Abolfazl Dostgol" isFirstVisit={false} />);
+    expect(container.querySelector('.chat-welcome__eyebrow')).toHaveTextContent('سلام، Abolfazl');
     expect(container.querySelector('bdi')).toHaveAttribute('dir', 'auto');
-    expect(container.querySelector('img')).toHaveAttribute('alt', '');
-    expect(container.querySelector('p')).toBeNull();
-    expect(sessionStorage.getItem(CHAT_WELCOME_STORAGE_KEY)).toBe('greeting-evening');
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('بیا به فکرت شکل بدیم.');
   });
 
-  it('keeps the phrase across ordinary rerenders and chooses another for a new conversation', () => {
-    const { rerender } = render(<ChatWelcome key={0} name="Abolfazl" />);
-    const heading = screen.getByRole('heading', { level: 2 });
-    vi.setSystemTime(new Date(2026, 9, 28, 23));
-    rerender(<ChatWelcome key={0} name="Abolfazl" />);
-    expect(heading).toHaveTextContent('عصرت بخیر، Abolfazl');
-    vi.setSystemTime(new Date(2026, 9, 28, 18));
-    rerender(<ChatWelcome key={1} name="Abolfazl" />);
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('امروز چی توی ذهنته، Abolfazl؟');
-  });
-
-  it('omits the separator and name when the profile has no usable name', () => {
-    sessionStorage.setItem(CHAT_WELCOME_STORAGE_KEY, 'greeting-evening');
-    const { container } = render(<ChatWelcome name="  " />);
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^امروز چی توی ذهنته؟$/);
+  it('does not leave a dangling separator when no name is available', () => {
+    const { container } = render(<ChatWelcome name="  " isFirstVisit={false} />);
+    expect(screen.getByText('سلام')).toBeInTheDocument();
     expect(container.querySelector('bdi')).toBeNull();
-  });
-
-  it('still renders when browser storage is blocked', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Blocked'); });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Blocked'); });
-    expect(() => render(<ChatWelcome name="ابوالفضل" />)).not.toThrow();
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('عصرت بخیر، ابوالفضل');
   });
 });

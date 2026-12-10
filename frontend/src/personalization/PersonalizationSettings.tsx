@@ -210,7 +210,7 @@ function PersonalizationSettings() {
             </fieldset>
 
             <fieldset className="personalization__group">
-              <legend>سطح توضیح</legend>
+              <legend>طول پاسخ</legend>
               <div className="personalization__segments">
                 {options.levels.map((level) => (
                   <label key={level.id} className={`personalization__segment${form.responseLevel === level.id ? ' is-selected' : ''}`}>

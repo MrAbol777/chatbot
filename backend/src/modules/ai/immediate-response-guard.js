@@ -7,8 +7,18 @@ const DEFERRED_WORK_PATTERNS = [
 ];
 
 const isDeferredWorkReply = (value) => {
-  const text = String(value || '').trim();
-  return Boolean(text) && DEFERRED_WORK_PATTERNS.some((pattern) => pattern.test(text));
+  let fence = '';
+  const prose = String(value || '').split(/\r?\n/).filter((line) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!fence) {
+      if (!marker) return true;
+      fence = marker[1];
+    } else if (marker && marker[1].startsWith(fence) && !marker[2].trim()) {
+      fence = '';
+    }
+    return false;
+  }).join('\n').trim();
+  return Boolean(prose) && DEFERRED_WORK_PATTERNS.some((pattern) => pattern.test(prose));
 };
 
 const buildImmediateCompletionMessages = (messages, rejectedReply) => {

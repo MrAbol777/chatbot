@@ -39,6 +39,19 @@ test('uploads UTF-8 document into the authenticated conversation', async () => {
   assert.match(writes[0].extracted.pages[0].text, /فارسی/);
 });
 
+test('preserves a Persian filename sent through multipart upload', async () => {
+  await withServer({ repository: { async create({ extracted }) {
+    return { documentId: 'f75adb8a-797c-483f-9106-a0b61b479211', name: extracted.name, pageCount: 1 };
+  } } }, async (origin) => {
+    const body = new FormData();
+    body.append('conversationId', conversationId);
+    body.append('file', new Blob(['متن فایل'], { type: 'text/plain' }), 'قرارداد-نرم‌افزار.txt');
+    const response = await fetch(`${origin}/api/uploads/documents`, { method: 'POST', body });
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).document.name, 'قرارداد-نرم‌افزار.txt');
+  });
+});
+
 test('foreign conversation is rejected before document parsing or storage', async () => {
   let writes = 0;
   await withServer({ access: 'foreign', repository: { create: async () => { writes += 1; } } }, async (origin) => {

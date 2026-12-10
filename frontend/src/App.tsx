@@ -681,7 +681,10 @@ function ChatApp() {
   const [isMobileKeyboardOpen, setIsMobileKeyboardOpen] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [attachments, setAttachments] = useState<ImageAttachment[]>([]);
+  const [chatCodeMode, setChatCodeMode] = useState(false);
   const [documentAttachments, setDocumentAttachments] = useState<DocumentAttachment[]>([]);
+  const pendingImageSelections = useRef(0);
+  const [documentUploadState, setDocumentUploadState] = useState<{ messageId: string; statuses: AttachmentStatus[] } | null>(null);
  const [isSending, setIsSending] = useState(false);
  const [waitingTextIndex, setWaitingTextIndex] = useState(0);
  const [isRecording, setIsRecording] = useState(false);
@@ -1584,6 +1587,7 @@ function ChatApp() {
     setInputValue('');
     setAttachments([]);
     setDocumentAttachments([]);
+    setDocumentUploadState(null);
     let cached: Conversation[] = [];
     try {
       const raw = currentId ? localStorage.getItem(conversationsKeyFor(currentId)) : null;
@@ -2622,6 +2626,7 @@ function ChatApp() {
     sendInFlightRef.current = true;
     // Web search applies to a plain text message only; the server prices it.
     const webSearchRequest = webSearch.requestFor(hasAttachments);
+    const codeMode = chatCodeMode && Boolean(content) && attachmentsAtSend.length === 0;
 
     const effectiveUserText = content || (documentsAtSend.length ? 'این فایل را خلاصه کن.' : 'لطفاً محتوای عکس را توضیح بده.');
     const nextPersonality = updatePersonalityFromMessage(normalizePersonality(profile.personality), effectiveUserText);
@@ -2659,6 +2664,9 @@ function ChatApp() {
     };
 
     const updatedMessages = [...currentConversation.messages, userMessage];
+    if (documentsAtSend.length && userMessage.id) {
+      setDocumentUploadState({ messageId: userMessage.id, statuses: documentsAtSend.map(() => 'pending') });
+    }
     updateConversation(currentConversation.id, (item) => ({
       ...item,
       messages: updatedMessages,
@@ -2744,13 +2752,19 @@ function ChatApp() {
 
       const uploadedDocuments = [] as Array<{ documentId: string; name: string; pageCount: number }>;
       const uploadedByAttachment = new Map<string, { documentId: string; name: string; pageCount: number }>();
-      for (const attachment of documentsAtSend) {
+      for (const [index, attachment] of documentsAtSend.entries()) {
+        setDocumentUploadState((current) => current && current.messageId === userMessage.id
+          ? { ...current, statuses: current.statuses.map((status, position) => position === index ? 'uploading' : status) }
+          : current);
         try {
           const document = attachment.document && attachment.conversationId === currentConversation.id
             ? attachment.document
             : await uploadChatDocument(attachment.file, currentConversation.id, sendSnapshot.userId);
           uploadedDocuments.push(document);
           uploadedByAttachment.set(attachment.id, document);
+          setDocumentUploadState((current) => current && current.messageId === userMessage.id
+            ? { ...current, statuses: current.statuses.map((status, position) => position === index ? 'uploaded' : status) }
+            : current);
         } catch (uploadError) {
           const reason = uploadError instanceof Error ? uploadError.message : 'بارگذاری فایل انجام نشد.';
           setDocumentAttachments((prev) => [
@@ -2764,10 +2778,12 @@ function ChatApp() {
           updateConversation(currentConversation.id, (item) => ({
             ...item, messages: item.messages.filter((entry) => entry.id !== userMessage.id)
           }));
+          setDocumentUploadState((current) => current?.messageId === userMessage.id ? null : current);
           notify.error(reason);
           return;
         }
       }
+      setDocumentUploadState((current) => current?.messageId === userMessage.id ? null : current);
       if (!isAuthSnapshotCurrent(sendSnapshot)) return;
       if (uploadedDocuments.length) {
         updateConversation(currentConversation.id, (item) => ({
@@ -2803,7 +2819,8 @@ function ChatApp() {
         })),
         conversationId: currentConversation.id,
         clientMessageId: userMessage.id || generateMessageId('user'),
-        ...(webSearchRequest ? { webSearch: webSearchRequest } : {})
+        ...(webSearchRequest ? { webSearch: webSearchRequest } : {}),
+        ...(codeMode ? { codeMode: true } : {})
       };
       const chatResult = await executeStreamingChat({
         payload: {
@@ -3023,6 +3040,7 @@ function ChatApp() {
         updatedAt: new Date().toISOString()
       }));
     } finally {
+      setDocumentUploadState((current) => current?.messageId === userMessage.id ? null : current);
       if (sentSuccessfully) {
         webSearch.consume();
         writeSessionValue(getChatDraftKey(''), '');
@@ -3052,13 +3070,7 @@ function ChatApp() {
     fileInputRef.current?.click();
   };
 
-  const handleAttachmentMenuToggle = () => {
-    setAttachmentMenuOpen((isOpen) => !isOpen);
-  };
-
-  const handleImageSelect = async (event: ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(event.target.files || []);
-    event.target.value = '';
+  const addChatImages = async (selectedFiles: File[]) => {
     if (selectedFiles.length === 0) {
       return;
     }
@@ -3067,52 +3079,61 @@ function ChatApp() {
       return;
     }
 
-    const next: ImageAttachment[] = [];
-    for (const selectedFile of selectedFiles) {
-      let file: File;
-      try {
-        // Large phone photos / HEIC are shrunk and re-encoded instead of rejected.
-        file = await prepareImageForUpload(selectedFile, { allowedTypes: allowedImageTypes, maxBytes: uploadMaxSizeBytes });
-      } catch (error) {
-        const reason = error instanceof PrepareImageError && error.code === 'TOO_LARGE'
-          ? `حجم ${selectedFile.name} بیشتر از ${new Intl.NumberFormat('fa-IR').format(uploadMaxSizeMb)} مگابایت است.`
-          : `${selectedFile.name}: ${error instanceof Error ? error.message : 'فرمت مجاز نیست.'}`;
-        notify.error(reason);
-        continue;
+    pendingImageSelections.current += 1;
+    try {
+      const next: ImageAttachment[] = [];
+      for (const selectedFile of selectedFiles) {
+        let file: File;
+        try {
+          // Large phone photos / HEIC are shrunk and re-encoded instead of rejected.
+          file = await prepareImageForUpload(selectedFile, { allowedTypes: allowedImageTypes, maxBytes: uploadMaxSizeBytes });
+        } catch (error) {
+          const reason = error instanceof PrepareImageError && error.code === 'TOO_LARGE'
+            ? `حجم ${selectedFile.name} بیشتر از ${new Intl.NumberFormat('fa-IR').format(uploadMaxSizeMb)} مگابایت است.`
+            : `${selectedFile.name}: ${error instanceof Error ? error.message : 'فرمت مجاز نیست.'}`;
+          notify.error(reason);
+          continue;
+        }
+        next.push({
+          id: `${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+          status: 'pending'
+        });
       }
-      next.push({
-        id: `${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-        file,
-        previewUrl: URL.createObjectURL(file),
-        status: 'pending'
-      });
-    }
 
-    if (next.length === 0) {
-      return;
-    }
-
-    setAttachments((prev) => {
-      const merged = [...prev, ...next];
-      if (merged.length > uploadMaxFiles) {
-        notify.warning(`حداکثر ${new Intl.NumberFormat('fa-IR').format(uploadMaxFiles)} عکس قابل انتخاب است. فقط ${new Intl.NumberFormat('fa-IR').format(uploadMaxFiles)} مورد اول نگه داشته شد.`);
+      if (next.length === 0) {
+        return;
       }
-      const limited = merged.slice(0, uploadMaxFiles);
-      const removed = merged.slice(uploadMaxFiles);
-      removed.forEach((item) => {
-        URL.revokeObjectURL(item.previewUrl);
-        attachmentUrlsRef.current.delete(item.previewUrl);
+
+      setAttachments((prev) => {
+        const merged = [...prev, ...next];
+        if (merged.length > uploadMaxFiles) {
+          notify.warning(`حداکثر ${new Intl.NumberFormat('fa-IR').format(uploadMaxFiles)} عکس قابل انتخاب است. فقط ${new Intl.NumberFormat('fa-IR').format(uploadMaxFiles)} مورد اول نگه داشته شد.`);
+        }
+        const limited = merged.slice(0, uploadMaxFiles);
+        const removed = merged.slice(uploadMaxFiles);
+        removed.forEach((item) => {
+          URL.revokeObjectURL(item.previewUrl);
+          attachmentUrlsRef.current.delete(item.previewUrl);
+        });
+        limited.forEach((item) => attachmentUrlsRef.current.add(item.previewUrl));
+        return limited;
       });
-      limited.forEach((item) => attachmentUrlsRef.current.add(item.previewUrl));
-      return limited;
-    });
+    } finally {
+      pendingImageSelections.current -= 1;
+    }
   };
 
-  const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleImageSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
     event.target.value = '';
+    return addChatImages(files);
+  };
+
+  const addChatDocuments = (files: File[]) => {
     if (!files.length) return;
-    if (attachments.length > 0) {
+    if (attachments.length > 0 || pendingImageSelections.current > 0) {
       notify.warning('فایل و تصویر را جداگانه بفرستید.');
       return;
     }
@@ -3132,6 +3153,23 @@ function ChatApp() {
       if (next.length > 3) notify.warning('در هر پیام حداکثر ۳ فایل بفرستید.');
       return next.slice(0, 3);
     });
+  };
+
+  const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    addChatDocuments(files);
+  };
+
+  const handleDroppedFiles = (files: File[]) => {
+    const images = files.filter((file) => file.type.startsWith('image/') || /\.(?:jpe?g|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i.test(file.name));
+    if (images.length > 0 && images.length !== files.length) {
+      notify.warning('فایل و تصویر را جداگانه بفرستید.');
+    } else if (images.length > 0) {
+      void addChatImages(images);
+    } else {
+      addChatDocuments(files);
+    }
   };
 
   const handleRemoveDocument = async (id: string) => {
@@ -3376,6 +3414,7 @@ function ChatApp() {
     setSidebarOpen(false);
     setInputValue('');
     setIsSending(false);
+    setDocumentUploadState(null);
     setIsRecording(false);
     setReturnToChatAfterAuth(false);
     setHasSavedAccount(Boolean(localStorage.getItem(PROFILES_KEY)));
@@ -3675,9 +3714,13 @@ function ChatApp() {
   const shouldShowSendAction = inputValue.trim().length > 0 || attachments.length > 0 || documentAttachments.length > 0;
   const canSendMessage = !isRecording && !isSending && shouldShowSendAction;
   const isEmptyConversation = currentView === 'chat' && !conversationLoadingId && !isSending && visibleMessages.length === 0;
+  const welcomeReady = Boolean(profile?.id) && conversationsOwnerId === String(profile?.id) &&
+    (conversations.length > 0 || hasHydratedRemoteConversations);
+  const isFirstChatVisit = welcomeReady && conversations.length === 0;
   const imagePromptLength = imageGenPrompt.trim().length;
   const canSubmitImagePrompt = imagePromptLength > 0 && !isGeneratingImage;
   const currentPathname = window.location.pathname;
+  const mobileConversationTitle = activeConversation?.title || (conversationLoadingId ? 'در حال بارگذاری گفتگو…' : 'گفت‌وگوی جدید');
 
   return (
     <div ref={chatShellRef} className={`app-shell chat-shell chat-workspace view-${currentView} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${isMobileKeyboardOpen ? 'is-keyboard-open' : ''} ${shouldShowSendAction || isRecording ? 'has-draft' : ''}`}>
@@ -3916,19 +3959,36 @@ function ChatApp() {
         {currentView === 'chat' ? (
           <>
             <h1 className="visually-hidden">گفتگو با دستیار هوش مصنوعی دانوآ</h1>
-            <button
-              ref={chatSidebarToggleRef}
-              type="button"
-              className="chat-sidebar-launcher"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="باز کردن پنل گفتگوها"
-              title="باز کردن پنل گفتگوها"
-              aria-expanded={sidebarOpen}
-              aria-controls="chat-history-sidebar"
-              aria-haspopup="dialog"
-            >
-              <Icon name="menu-two-line" size={20} aria-hidden="true" />
-            </button>
+            <header className="chat-mobile-header" aria-label="گفت‌وگوی جاری">
+              <button
+                ref={chatSidebarToggleRef}
+                type="button"
+                className="chat-sidebar-launcher"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="باز کردن پنل گفتگوها"
+                title="باز کردن پنل گفتگوها"
+                aria-expanded={sidebarOpen}
+                aria-controls="chat-history-sidebar"
+                aria-haspopup="dialog"
+              >
+                <Icon name="menu-two-line" size={20} aria-hidden="true" />
+              </button>
+              <div className="chat-mobile-header__title">
+                <span>دانوآ / گفت‌وگو</span>
+                <strong dir="auto" title={mobileConversationTitle}>
+                  {mobileConversationTitle}
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="chat-mobile-header__new"
+                onClick={() => void handleCreateConversation()}
+                aria-label="گفت‌وگوی جدید"
+                title="گفت‌وگوی جدید"
+              >
+                <Icon name="plus" size={20} aria-hidden="true" />
+              </button>
+            </header>
           </>
         ) : null}
 
@@ -4035,7 +4095,7 @@ function ChatApp() {
         ) : null}
         <Suspense fallback={<StudioRouteFallback />}>
           {currentView === 'support' ? <SupportCenter onBackToChat={() => navigateToView('chat')} /> : null}
-          {currentView === 'studio' ? <StudioPage onBackToHome={() => navigateToView('chat')} onOpenAnimation={openAnimationMaker} onOpenStory={openStoryMaker} onOpenCharacters={openCharacterMaker} onOpenStoryboard={openStoryboardMaker} onOpenImage={openImageStudioFromStudio} onOpenVideo={openVideoStudio} onOpenDirectVideo={openDirectSceneVideo} /> : null}
+          {currentView === 'studio' ? <StudioPage onBackToHome={() => navigateToView('chat')} onOpenAnimation={openAnimationMaker} onOpenStory={openStoryMaker} onOpenCharacters={openCharacterMaker} onOpenStoryboard={openStoryboardMaker} onOpenImage={openImageStudioFromStudio} onOpenVideo={openVideoStudio} onOpenDirectVideo={openDirectSceneVideo} walletBalance={noaWallet.wallet?.availableBalance ?? null} onOpenWallet={handleOpenNoaWallet} onOpenStoryWorkspace={openStoryWorkspace} /> : null}
           {currentView === 'animation' ? <AnimationMakerPage onBack={returnToStudio} onOpenCharacterMaker={openCharacterMakerFromStory} /> : null}
           {currentView === 'story' ? <StoryMakerPage onBack={returnToStudio} workspaceId={getStoryWorkspaceIdFromPath(currentPathname)} onOpenWorkspace={openStoryWorkspace} onOpenCharacterMaker={openCharacterMakerFromStory} /> : null}
           {currentView === 'characters' ? <CharacterMakerPage onBack={returnToStudio} onOpenStoryboard={openStoryboardMaker} /> : null}
@@ -4482,6 +4542,7 @@ function ChatApp() {
                 index={index}
                 isLastAssistant={message.role === 'assistant' && index === lastAssistantMessageIndex}
                 isSending={isSending}
+                documentUploadStatuses={documentUploadState && message.id === documentUploadState.messageId ? documentUploadState.statuses : undefined}
                 renderBotAvatar={renderBotAvatar}
                 onRetryStreamMessage={(msg) => void handleRetryStreamMessage(msg)}
                 onFeedback={handleMessageFeedback}
@@ -4500,12 +4561,13 @@ function ChatApp() {
               </div>
               <strong>در حال بارگذاری گفتگو...</strong>
             </div>
-          ) : (
+          ) : welcomeReady ? (
             <ChatWelcome
               key={welcomeRevision}
               name={profile?.name}
+              isFirstVisit={isFirstChatVisit}
             />
-          )}
+          ) : null}
 
           {isSending && !visibleMessages.some((message) => message.streamStatus === 'streaming') ? (
             <div className="message-row chatgpt-message-row assistant">
@@ -4543,6 +4605,7 @@ function ChatApp() {
           <ChatInputBar
             attachments={attachments}
             documentAttachments={documentAttachments}
+            isMobileKeyboardOpen={isMobileKeyboardOpen}
             onRemoveDocument={handleRemoveDocument}
             onRetryUpload={handleRetryUpload}
             onRemoveAttachment={handleRemoveImage}
@@ -4551,6 +4614,8 @@ function ChatApp() {
             shouldShowSendAction={shouldShowSendAction}
             canSendMessage={canSendMessage}
             inputValue={inputValue}
+            codeMode={chatCodeMode && attachments.length === 0}
+            onToggleCodeMode={() => setChatCodeMode((enabled) => !enabled)}
             onInputChange={setInputValue}
             onSendMessage={() => void handleSendMessage()}
             onStopResponse={handleStopResponse}
@@ -4559,7 +4624,7 @@ function ChatApp() {
             onCancelRecording={handleCancelRecording}
             isFinalizingRecording={isFinalizingRecording}
             attachmentMenuOpen={attachmentMenuOpen}
-            onToggleAttachmentMenu={handleAttachmentMenuToggle}
+            onAttachmentMenuOpenChange={setAttachmentMenuOpen}
             onPickImage={handlePickImageClick}
             onPickCamera={handlePickCameraClick}
             onPickFile={handlePickFileClick}
@@ -4569,18 +4634,13 @@ function ChatApp() {
             imageAccept={imageAccept}
             onImageSelect={handleImageSelect}
             onFileSelect={handleFileSelect}
+            onDropFiles={handleDroppedFiles}
             messageInputRef={messageInputRef}
             attachmentBoxRef={attachmentBoxRef}
             inputAreaRef={inputAreaRef}
             setIsMobileKeyboardOpen={setIsMobileKeyboardOpen}
             keyboardDismissedWhileFocusedRef={keyboardDismissedWhileFocusedRef}
-            showStarterTools={isEmptyConversation}
-            starterTools={[
-              { label: 'تصویر', title: 'ساخت تصویر', icon: 'studio-image', onClick: openImageStudioFromStudio },
-              { label: 'ویدیو', title: 'ساخت ویدیو', icon: 'studio-video', onClick: openVideoStudio },
-              { label: 'داستان', title: 'نوشتن داستان و سناریو', icon: 'story', onClick: openStoryMaker },
-              { label: 'شخصیت', title: 'شخصیت‌سازی', icon: 'user', onClick: openCharacterMaker }
-            ]}
+            showStarterTools={isEmptyConversation && welcomeReady && !shouldShowSendAction && !isRecording}
             onOpenStarterIdeas={openStarterIdeas}
             starterIdeasOpen={starterIdeasOpen}
             webSearch={webSearch.available ? {

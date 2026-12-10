@@ -13,8 +13,19 @@ const SUMMARY_CONTEXT_CHARS = 128_000;
 const fail = (code, message, statusCode = 400) => Object.assign(new Error(message), { code, statusCode });
 const cleanName = (name) => String(name || 'فایل').replace(/[\x00-\x1f\x7f<>\\/]/g, ' ').trim().slice(0, 180) || 'فایل';
 
+// Busboy (used by multer) decodes multipart filename parameters as Latin-1 by
+// default, while browsers send UTF-8 bytes. Preserve already decoded Unicode
+// and genuine Latin-1 names when the bytes are not valid UTF-8.
+const decodeUploadName = (name) => {
+  const raw = String(name || '');
+  if ([...raw].some((character) => character.codePointAt(0) > 0xff)) return raw;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(raw, 'latin1')); }
+  catch { return raw; }
+};
+const normalizeDocumentName = (name) => cleanName(decodeUploadName(name));
+
 function detectFormat(file) {
-  const name = cleanName(file?.originalname);
+  const name = normalizeDocumentName(file?.originalname);
   const extension = name.toLowerCase().match(/\.(pdf|txt|md)$/)?.[1];
   if (!extension) throw fail('DOCUMENT_TYPE_UNSUPPORTED', 'فقط PDF متنی، TXT و Markdown پشتیبانی می‌شوند.');
   const data = file?.buffer;
@@ -100,7 +111,7 @@ function buildDocumentContext(documents, question) {
   if (!documents.length) return { block: '', chars: 0, documents: [] };
   const entries = documents.flatMap((document) => document.pages.map((page) => ({
     id: document.documentId,
-    name: cleanName(document.name),
+    name: normalizeDocumentName(document.name),
     page: page.page,
     text: normalizedText(page.text)
   }))).filter((entry) => entry.text);
@@ -133,8 +144,8 @@ function buildDocumentContext(documents, question) {
     block: `<user_documents${truncated ? ' partial="true"' : ''}>\n${parts.join('\n\n')}\n</user_documents>`,
     chars: budget - remaining,
     truncated,
-    documents: documents.map(({ documentId, name, pageCount }) => ({ documentId, name, pageCount }))
+    documents: documents.map(({ documentId, name, pageCount }) => ({ documentId, name: normalizeDocumentName(name), pageCount }))
   };
 }
 
-module.exports = { MAX_PDF_BYTES, MAX_TEXT_BYTES, MAX_PAGES, MAX_DOCUMENTS_PER_TURN, extractDocument, buildDocumentContext, fail };
+module.exports = { MAX_PDF_BYTES, MAX_TEXT_BYTES, MAX_PAGES, MAX_DOCUMENTS_PER_TURN, extractDocument, buildDocumentContext, normalizeDocumentName, fail };

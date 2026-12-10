@@ -62,6 +62,7 @@ export interface ChatMessage {
     imageIds: string[];
     documentIds?: string[];
     attachedDocumentIds?: string[];
+    codeMode?: boolean;
     history: ChatMessage[];
     conversationId: string;
     clientMessageId: string;

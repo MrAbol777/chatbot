@@ -114,6 +114,7 @@ export type ChatStreamPayload = {
   imageIds?: string[];
   documentIds?: string[];
   attachedDocumentIds?: string[];
+  codeMode?: boolean;
   history?: ChatMessage[];
   profile: UserProfile;
   personality: PersonalityProfile;

@@ -1,3 +1,5 @@
 {
-  "ignore": ["data.json", "data/*.json"]
+  "watch": ["src/"],
+  "ext": "js,cjs,mjs,json",
+  "ignore": ["src/**/*.test.js", "src/**/*.test.cjs"]
 }

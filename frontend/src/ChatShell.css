@@ -400,9 +400,35 @@ html[data-color-mode] .chat-shell.view-chat .chat-followup-chip:focus-visible {
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-.chatgpt-codeblock__copy-btn:hover {
+.chatgpt-codeblock__copy-btn:hover:not(:disabled) {
   color: var(--cx-text);
   background: var(--cx-sunken);
+}
+
+.chatgpt-codeblock__copy-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.chatgpt-codeblock__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chatgpt-codeblock__status:not(:empty) {
+  display: block;
+  padding: 4px 14px;
+  color: var(--cx-text);
+  font-size: 0.75rem;
+  text-align: start;
+}
+
+.chatgpt-codeblock__copy-field {
+  position: fixed;
+  inset: 0 auto auto 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .chatgpt-codeblock__pre {
@@ -846,3 +872,92 @@ html[data-color-mode] .chat-shell.view-chat .danoa-disclaimer {
     transition-duration: 0.01ms !important;
   }
 }
+
+.chat-airplane-diagram {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--cx-border);
+  border-radius: 12px;
+  background: var(--cx-code-bg);
+  color: var(--cx-text);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.chat-airplane-diagram__views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+
+.chat-airplane-diagram__view {
+  min-width: 0;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--cx-sunken);
+}
+
+.chat-airplane-diagram__canvas {
+  position: relative;
+  height: 110px;
+  margin: 0 auto;
+  max-width: 246px;
+}
+
+.chat-airplane-diagram__plane {
+  position: absolute;
+  inset: 5px 16%;
+  background: var(--cx-muted);
+  clip-path: polygon(50% 0, 55% 11%, 55% 30%, 94% 63%, 94% 73%, 55% 54%, 55% 77%, 69% 90%, 69% 99%, 50% 92%, 31% 99%, 31% 90%, 45% 77%, 45% 54%, 6% 73%, 6% 63%, 45% 30%, 45% 11%);
+}
+
+.chat-airplane-diagram__axis {
+  position: absolute;
+  inset: 2px 50% 0 auto;
+  border-inline-start: 2px dashed var(--cx-text);
+}
+
+.chat-airplane-diagram__nose,
+.chat-airplane-diagram__tail {
+  position: absolute;
+  left: calc(50% + 13px);
+  top: 0;
+  color: var(--cx-text);
+  font-size: 0.75rem;
+}
+
+.chat-airplane-diagram__tail { top: auto; bottom: 0; }
+
+.chat-airplane-diagram__roll-plane {
+  position: absolute;
+  inset: 50% 13% auto;
+  height: 5px;
+  background: var(--cx-muted);
+  border-radius: 4px;
+  transform: translateY(-50%) rotate(-17deg);
+}
+
+.chat-airplane-diagram__roll-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--cx-text);
+  border-radius: 50%;
+  background: var(--cx-sunken);
+}
+
+.chat-airplane-diagram__rise,
+.chat-airplane-diagram__fall {
+  position: absolute;
+  top: 0;
+  right: 6%;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.chat-airplane-diagram__fall { top: auto; right: auto; bottom: 0; left: 6%; }
+
+.chat-airplane-diagram figcaption { margin-top: 8px; }

@@ -1,11 +1,12 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Icon from '../Icon';
 import { ChatMessage, ImageStudioHandoff } from '../../types';
-import { ImagePreviewState } from '../../types/chat.types';
-import { formatMessageTime, getDisplayContent } from '../../utils/chatMessages';
+import { ImagePreviewState, type AttachmentStatus } from '../../types/chat.types';
+import { formatMessageTime, getDisplayContent, withoutTeachingImageData } from '../../utils/chatMessages';
 import MessageImage from './MessageImage';
+import { TeachingFlow, TeachingImages } from './ChatTeachingVisuals';
 import InsufficientBalanceNotice from '../InsufficientBalanceNotice';
 import { WebSearchProgress, WebSearchSources } from './WebSearchSources';
 import { collectTextMap, rangeFor, setSpeakingHighlight } from './speechHighlight';
@@ -15,6 +16,7 @@ interface ChatMessageItemProps {
   index: number;
   isLastAssistant: boolean;
   isSending: boolean;
+  documentUploadStatuses?: AttachmentStatus[];
   renderBotAvatar: () => React.ReactNode;
   onRetryStreamMessage: (message: ChatMessage) => void;
   onFeedback: (message: ChatMessage, rating: 'up' | 'down' | null) => void;
@@ -26,42 +28,151 @@ interface ChatMessageItemProps {
   botMessageRef?: React.Ref<HTMLDivElement>;
 }
 
+const CODE_FILE_EXTENSIONS = new Map([
+  ['python', 'py'], ['py', 'py'], ['javascript', 'js'], ['js', 'js'],
+  ['typescript', 'ts'], ['ts', 'ts'], ['tsx', 'tsx'], ['jsx', 'jsx'],
+  ['html', 'html'], ['css', 'css'], ['json', 'json'], ['sql', 'sql'],
+  ['java', 'java'], ['cpp', 'cpp'], ['c', 'c'], ['go', 'go'], ['rust', 'rs'],
+  ['markdown', 'md'], ['md', 'md'], ['bash', 'sh'], ['shell', 'sh']
+]);
+
+async function copyCode(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // The selection fallback can work when clipboard permission is unavailable.
+  }
+  if (!document.execCommand) return false;
+
+  const previous = document.activeElement;
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.readOnly = true;
+  field.tabIndex = -1;
+  field.setAttribute('aria-hidden', 'true');
+  field.className = 'chatgpt-codeblock__copy-field';
+  document.body.append(field);
+  try {
+    field.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+  }
+}
+
+function downloadCode(text: string, language: string) {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  link.href = url;
+  link.download = `code.${CODE_FILE_EXTENSIONS.get(language.toLowerCase()) ?? 'txt'}`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function AirplaneRollDiagram() {
+  return (
+    <figure className="chat-airplane-diagram" dir="rtl">
+      <div className="chat-airplane-diagram__views" role="img" aria-label="نمای بالا، محور طولی از دماغه تا دم. نمای روبه‌رو در چرخش، یک بال بالا و بال دیگر پایین است.">
+        <div className="chat-airplane-diagram__view" aria-hidden="true">
+          <div className="chat-airplane-diagram__canvas" dir="ltr">
+            <span className="chat-airplane-diagram__plane" />
+            <span className="chat-airplane-diagram__axis" />
+            <span className="chat-airplane-diagram__nose">دماغه</span>
+            <span className="chat-airplane-diagram__tail">دم</span>
+          </div>
+          <span>نمای بالا · خط محور طولی</span>
+        </div>
+        <div className="chat-airplane-diagram__view" aria-hidden="true">
+          <div className="chat-airplane-diagram__canvas" dir="ltr">
+            <span className="chat-airplane-diagram__roll-plane" />
+            <span className="chat-airplane-diagram__roll-center" />
+            <span className="chat-airplane-diagram__rise">↑</span>
+            <span className="chat-airplane-diagram__fall">↓</span>
+          </div>
+          <span>نمای روبه‌رو · چرخش رول</span>
+        </div>
+      </div>
+      <figcaption>هواپیما دور محور طولی می‌چرخد و یک بال بالا می‌رود و بال دیگر پایین می‌آید.</figcaption>
+    </figure>
+  );
+}
+
+const ChatMathMarkdown = React.lazy(() => import('./ChatMathMarkdown'));
+const HAS_MATH = /\$\$|\$(?![\s$])[^$\r\n]+\$|^ {0,3}```math\b/m;
+
+const StreamingMarkdownContext = React.createContext(false);
+
 const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ children }) => {
   // Markdown's pre element identifies a block even when no language is given.
   const code = React.Children.toArray(children)[0];
   const codeProps = React.isValidElement<{ className?: string; children?: React.ReactNode }>(code) ? code.props : {};
   const className = codeProps.className;
   const codeContent = codeProps.children ?? children;
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual' | 'failed'>('idle');
+  const codeRef = useRef<HTMLElement>(null);
+  const resetCopyTimer = useRef<number>();
   const match = /language-([^\s]+)/.exec(className || '');
   const lang = match ? match[1] : '';
+  const isStreaming = useContext(StreamingMarkdownContext);
   const codeString = String(codeContent).replace(/\n$/, '');
+  const isAirplaneRollDiagram = lang === 'danoa-diagram' && codeString.trim() === 'airplane-roll';
 
-  const handleCopy = useCallback(() => {
-    // `navigator.clipboard` is undefined on plain-HTTP pages (e.g. phone testing on the LAN).
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(codeString);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+  useEffect(() => () => window.clearTimeout(resetCopyTimer.current), []);
+
+  const handleCopy = useCallback(async () => {
+    window.clearTimeout(resetCopyTimer.current);
+    const copied = await copyCode(codeString);
+    if (copied) {
+      setCopyStatus('copied');
+      resetCopyTimer.current = window.setTimeout(() => setCopyStatus('idle'), 2000);
+      return;
+    }
+    const selection = window.getSelection();
+    if (selection && codeRef.current) {
+      const range = document.createRange();
+      range.selectNodeContents(codeRef.current);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      setCopyStatus('manual');
+    } else {
+      setCopyStatus('failed');
     }
   }, [codeString]);
+  const copied = copyStatus === 'copied';
+
+  if (isAirplaneRollDiagram) return <AirplaneRollDiagram />;
+  if (lang === 'danoa-flow') return isStreaming ? null : <TeachingFlow content={codeString} />;
+  if (lang === 'danoa-images') return isStreaming ? null : <TeachingImages content={codeString} />;
+  if (lang === 'danoa-image-query') return null;
 
   return (
     <div className="chatgpt-codeblock" dir="ltr">
       <div className="chatgpt-codeblock__header">
         <span className="chatgpt-codeblock__lang">{lang || 'code'}</span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="chatgpt-codeblock__copy-btn"
-          aria-label={copied ? 'کپی شد' : 'کپی کد'}
-        >
-          <Icon name={copied ? 'check' : 'copy'} size={16} aria-hidden="true" />
-          <span>{copied ? 'کپی شد' : 'کپی کد'}</span>
-        </button>
+        <div className="chatgpt-codeblock__actions" dir="rtl">
+          <button type="button" onClick={handleCopy} className="chatgpt-codeblock__copy-btn">
+            <Icon name={copied ? 'check' : 'copy'} size={16} aria-hidden="true" />
+            <span>{copied ? 'کپی شد' : 'کپی کد'}</span>
+          </button>
+          <button type="button" onClick={() => downloadCode(codeString, lang)} disabled={isStreaming} className="chatgpt-codeblock__copy-btn">
+            <Icon name="download" size={16} aria-hidden="true" />
+            <span>دانلود کد</span>
+          </button>
+        </div>
       </div>
+      <span className={`chatgpt-codeblock__status ${copied ? 'visually-hidden' : ''}`} dir="rtl" role="status">
+        {copyStatus === 'manual' ? 'کد انتخاب شد. با میان‌بر کپی دستگاه آن را بردار.' : copyStatus === 'failed' ? 'کپی انجام نشد. کد را انتخاب و دستی کپی کن.' : copied ? 'کد کپی شد.' : ''}
+      </span>
       <pre className="chatgpt-codeblock__pre">
-        <code className={className}>
+        <code className={className} ref={codeRef}>
           {codeContent}
         </code>
       </pre>
@@ -73,6 +184,16 @@ const markdownComponents: Components = {
   pre: CodeBlockComponent,
   code: ({ className, children }) => <code className={`chatgpt-inline-code ${className || ''}`}>{children}</code>,
   table: ({ children }) => <div className="chat-markdown-table" tabIndex={0} role="region" aria-label="جدول پاسخ"><table>{children}</table></div>
+};
+
+// Older uploads may have persisted the browser's UTF-8 filename as Latin-1 text.
+const displayDocumentName = (name: string): string => {
+  if ([...name].some((character) => character.codePointAt(0)! > 0xff)) return name;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      Uint8Array.from([...name].map((character) => character.charCodeAt(0)))
+    );
+  } catch { return name; }
 };
 
 export function ChatReplyIdentity({ avatar, isWriting = false, isSearching = false }: { avatar: React.ReactNode; isWriting?: boolean; isSearching?: boolean }) {
@@ -90,6 +211,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   index: _index,
   isLastAssistant,
   isSending,
+  documentUploadStatuses,
   renderBotAvatar,
   onRetryStreamMessage,
   onFeedback,
@@ -112,7 +234,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
   const handleCopyContent = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.clipboard && displayContent) {
-      void navigator.clipboard.writeText(displayContent);
+      void navigator.clipboard.writeText(withoutTeachingImageData(displayContent));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     }
@@ -135,7 +257,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     // Read the rendered text (no markdown symbols) so the spoken word can be highlighted.
     const root = contentRef.current;
     const map = root ? collectTextMap(root) : null;
-    const spokenText = map?.text.trim() ? map.text : displayContent;
+    const spokenText = map?.text.trim() ? map.text : withoutTeachingImageData(displayContent);
     const utterance = new SpeechSynthesisUtterance(spokenText);
 
     // Keep the spoken word in view, until the reader scrolls by themselves.
@@ -207,12 +329,15 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           <ChatReplyIdentity avatar={renderBotAvatar()} isWriting={message.streamStatus === 'streaming'} isSearching={isSearching} />
           <div className="chat-reply__content" dir="auto" ref={contentRef}>
             {displayContent ? (
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={markdownComponents}
-              >
-                {displayContent}
-              </ReactMarkdown>
+              <StreamingMarkdownContext.Provider value={message.streamStatus === 'streaming'}>
+                {HAS_MATH.test(displayContent) ? (
+                  <React.Suspense fallback={<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>}>
+                    <ChatMathMarkdown text={displayContent} components={markdownComponents} />
+                  </React.Suspense>
+                ) : (
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>
+                )}
+              </StreamingMarkdownContext.Provider>
             ) : null}
             {isSearching ? <WebSearchProgress /> : null}
             {message.streamStatus === 'streaming' && !isSearching ? <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" /> : null}
@@ -361,13 +486,22 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           ) : null}
           {Array.isArray(message.documents) && message.documents.length > 0 ? (
             <div className="message-document-list" aria-label="فایل‌های این پیام">
-              {message.documents.map((document) => (
-                <div className="message-document" key={document.documentId || document.name}>
-                  <Icon name="file-text" size={18} aria-hidden="true" />
-                  <span dir="auto">{document.name}</span>
-                  <small>{document.pageCount > 1 ? `${document.pageCount} صفحه` : 'فایل متنی'}</small>
-                </div>
-              ))}
+              {message.documents.map((document, documentIndex) => {
+                const name = displayDocumentName(document.name);
+                const fileType = /\.(pdf|txt|md)$/i.exec(name)?.[1]?.toUpperCase() || 'FILE';
+                const uploadStatus = documentUploadStatuses?.[documentIndex];
+                return (
+                  <div className="message-document" key={document.documentId || document.name} title={name}>
+                    <span className="message-document__type" aria-hidden="true">{fileType}</span>
+                    <span className="message-document__info">
+                      <strong className="message-document__name" dir="auto">{name}</strong>
+                      {uploadStatus ? (
+                        <small role="status">{uploadStatus === 'uploading' ? 'در حال بارگذاری' : uploadStatus === 'pending' ? 'در صف بارگذاری' : 'بارگذاری شد'}</small>
+                      ) : document.pageCount > 1 ? <small>{document.pageCount} صفحه</small> : null}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           ) : null}
           <time className="message-time" dateTime={message.timestamp}>{formatMessageTime(message.timestamp)}</time>
