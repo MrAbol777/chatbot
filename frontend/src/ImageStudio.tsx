@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteGalleryImage, fetchProtectedImageBlobUrl, GalleryImage, getImageGenerationStatus, listGalleryImages, startImageEdit, startImageGeneration } from './services/imageGeneration';
 import { getImageToImageJob, ImageToImageJob, listImageToImageJobs, startImageToImage } from './services/imageToImage';
 import ImageViewer from './ImageViewer';
@@ -10,18 +10,19 @@ import { getInsufficientBalanceDetails, isInsufficientBalanceError, type Insuffi
 import { Button } from './design-system/components';
 import { currentImageStudioKey, normalizeImageStudioHandoff } from './services/imageStudioHandoff';
 import { getActiveStorageUser } from './accountScope';
+import { PUBLIC_ASSETS } from './config/publicAssets';
 import type { ImageStudioHandoff } from './types';
 import { acknowledgeImageStudioOperation, fingerprintImageStudioOperation, prepareImageStudioOperation, readPendingImageStudioOperations, type PendingImageStudioOperation } from './services/imageStudioOperation';
 import './ImageStudio.css';
 
 const ratios = [
-  { value: '1:1', label: 'مربع', description: 'برای پست و آواتار' },
-  { value: '9:16', label: 'عمودی', description: 'برای استوری و موبایل' },
-  { value: '16:9', label: 'افقی', description: 'برای بنر و نمایشگر' }
+  { value: '1:1', label: 'مربع', description: 'برای عکس پروفایل و پست' },
+  { value: '9:16', label: 'عمودی', description: 'برای صفحه‌ی گوشی' },
+  { value: '16:9', label: 'افقی', description: 'برای صفحه‌ی کامپیوتر' }
 ] as const;
-const promptIdeas = ['شهر خیالی در غروب', 'کاراکتر سه‌بعدی بامزه', 'پوستر رنگی و مینیمال'];
-const editIdeas = ['پس‌زمینه را سینمایی کن', 'نور را طبیعی‌تر کن', 'متن تصویر را تغییر بده'];
-const pendingText = ['دارم ایده‌ات رو آماده می‌کنم...', 'جزئیات تصویر در حال ساخته‌شدنه...', 'تقریباً آماده است...'];
+const promptIdeas = ['یه گربه‌ی فضانورد روی ماه', 'قلعه‌ی آبنباتی وسط ابرها', 'دایناسور مهربون توی جنگل'];
+const editIdeas = ['پس‌زمینه رو شب پرستاره کن', 'رنگ‌ها رو شادتر کن', 'یه کلاه بامزه اضافه کن'];
+const pendingText = ['دارم ایده‌ات رو آماده می‌کنم…', 'دارم تصویر رو می‌کشم…', 'تقریباً آماده است…'];
 const requestKey = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
 const MAX_REFERENCE_IMAGES = 4;
 const MAX_REFERENCE_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -137,10 +138,7 @@ export default function ImageStudio({
   const [imageToImagePriceNoa, setImageToImagePriceNoa] = useState('');
   const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
   const [requiredReferenceCount, setRequiredReferenceCount] = useState(savedSession.referenceFileCount || 0);
-  const [referencePickerOpen, setReferencePickerOpen] = useState(false);
-  const [imageSettingsOpen, setImageSettingsOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
-  const [sortOpen, setSortOpen] = useState(false);
   const [pendingOperations, setPendingOperations] = useState<PendingImageStudioOperation[]>(() => {
     try { return readPendingImageStudioOperations(); } catch { return []; }
   });
@@ -195,7 +193,6 @@ export default function ImageStudio({
       referenceUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       referenceUrlsRef.current = references.map((item) => item.previewUrl);
       setReferenceImages(references);
-      setReferencePickerOpen(true);
       setError('');
     }).catch(() => {
       if (active) setError('تصویر مرجع از گفتگو بارگذاری نشد. دوباره تلاش کن یا تصویر را خودت انتخاب کن.');
@@ -211,7 +208,7 @@ export default function ImageStudio({
     const input = promptInputRef.current;
     if (!input) return;
     input.style.height = 'auto';
-    input.style.height = `${Math.min(Math.max(input.scrollHeight, 164), 300)}px`;
+    input.style.height = `${Math.min(Math.max(input.scrollHeight, 96), 240)}px`;
   }, [prompt]);
 
   useEffect(() => () => {
@@ -348,7 +345,7 @@ export default function ImageStudio({
       setItems((old) => [optimistic, ...old.filter((item) => item.id !== taskId || item.source !== optimistic.source)]);
       setProgressItemKey({ id: optimistic.id, source: optimistic.source });
       referenceUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)); referenceUrlsRef.current = [];
-      setReferenceImages([]); setRequiredReferenceCount(0); setReferencePickerOpen(false); setTab('gallery'); setEditSource(null);
+      setReferenceImages([]); setRequiredReferenceCount(0); setTab('gallery'); setEditSource(null);
       setHandoff(undefined);
       if (optimistic.status === 'COMPLETED') void load();
     } catch (e) {
@@ -380,7 +377,14 @@ export default function ImageStudio({
     setTab('create');
   };
   const remove = async (item: GalleryImage) => { if (item.source === 'image-to-image') return; if (!confirm('این تصویر از گالری حذف شود؟')) return; try { await deleteGalleryImage(item.id); setItems((old) => old.filter((x) => x.id !== item.id)); setSelected(null); } catch (e) { setError(e instanceof Error ? e.message : 'حذف انجام نشد.'); } };
-  const download = async (item: GalleryImage) => { if (!item.imageUrl) return; const url = await fetchProtectedImageBlobUrl(item.imageUrl); const a = document.createElement('a'); a.href = url; a.download = `danoa-${item.id}.jpg`; a.click(); if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 0); };
+  const download = async (item: GalleryImage) => {
+    if (!item.imageUrl) return;
+    try {
+      const url = await fetchProtectedImageBlobUrl(item.imageUrl);
+      const a = document.createElement('a'); a.href = url; a.download = `danoa-${item.id}.jpg`; a.click();
+      if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch { setError('دانلود تصویر انجام نشد. دوباره امتحان کن.'); }
+  };
 
   const sortedItems = useMemo(() => {
     const list = [...items];
@@ -391,15 +395,6 @@ export default function ImageStudio({
     });
     return list;
   }, [items, sortOrder]);
-
-  const handleCardAction = useCallback((e: React.MouseEvent, item: GalleryImage, action: string) => {
-    e.stopPropagation();
-    if (action === 'view') setSelected(item);
-    else if (action === 'download') void download(item);
-    else if (action === 'edit' && item.source !== 'image-to-image') reuse(item, true);
-    else if (action === 'similar') reuse(item);
-    else if (action === 'delete') void remove(item);
-  }, [download, reuse, remove]);
 
   const addReferenceFiles = (files: FileList | File[]) => {
     const incoming = Array.from(files);
@@ -417,7 +412,7 @@ export default function ImageStudio({
     setEditSourceRestoreFailed(false);
     setEditSource(null);
     referenceUrlsRef.current.push(...accepted.map((item) => item.previewUrl));
-    setReferenceImages((current) => [...current, ...accepted]); setReferencePickerOpen(true); setError('');
+    setReferenceImages((current) => [...current, ...accepted]); setError('');
     setRequiredReferenceCount(Math.max(requiredReferenceCount, referenceImages.length + accepted.length));
   };
   const removeReferenceImage = (id: string) => {
@@ -434,181 +429,183 @@ export default function ImageStudio({
     setReferenceImages([]); setRequiredReferenceCount(0);
     setEditSource(null); setHandoff(undefined); setPrompt(''); setError('');
   };
-  const referencePicker = (compact = false) => <section className={`studio-reference-picker${compact ? ' compact' : ''}`} aria-label="تصویر مرجع">
-    {referenceImages.length === 0 ? <button type="button" className="studio-reference-picker__empty" onClick={() => referenceInputRef.current?.click()} disabled={busy}>
-      <span className="studio-reference-picker__empty-icon" aria-hidden="true"><Icon name="upload" size={18} /></span>
-      <span><strong>افزودن تصویر مرجع</strong><small>اختیاری · برای ویرایش یا ترکیب عکس با متن</small></span>
-      <span className="studio-reference-picker__empty-action" aria-hidden="true">افزودن</span>
-    </button> : <>
-      <button type="button" className="studio-reference-picker__summary" onClick={() => setReferencePickerOpen((open) => !open)} aria-expanded={referencePickerOpen}>
-        <span><strong>{referenceImages.length} تصویر مرجع</strong><small>برای ویرایش با تصویر آماده است</small></span><span className="studio-reference-picker__manage">{referencePickerOpen ? 'بستن' : 'مدیریت'}</span>
-      </button>
-      {referencePickerOpen && <div className="studio-reference-picker__content">
-        <p>تصویر اول مبنای ویرایش است؛ تا سه تصویر دیگر فقط مرجع‌اند.</p>
-<div className="studio-reference-grid">{referenceImages.map((item, index) => <figure key={item.id} className={index === 0 ? 'primary' : ''}><img src={item.previewUrl} alt={index === 0 ? 'تصویر اصلی' : `تصویر مرجع ${index + 1}`} /><figcaption>{index === 0 ? 'تصویر اصلی ۱' : `تصویر مرجع ${index + 1}`}</figcaption><button type="button" onClick={() => removeReferenceImage(item.id)} aria-label={`حذف تصویر ${index + 1}`}><Icon name="x-close" size={15} aria-hidden="true" /></button></figure>)}</div>
-        {referenceImages.length < MAX_REFERENCE_IMAGES && <button type="button" className="studio-reference-picker__add" onClick={() => referenceInputRef.current?.click()} disabled={busy}>＋ افزودن تصویر دیگر</button>}
-      </div>}
-    </>}
-  </section>;
-  const imageSettings = (compact = false) => <section className={`studio-settings-accordion${compact ? ' compact' : ''}`} aria-label="تنظیمات تصویر">
-    <button type="button" className="studio-settings-accordion__summary" onClick={() => setImageSettingsOpen((open) => !open)} aria-expanded={imageSettingsOpen} disabled={busy}>
-      <span className="studio-settings-accordion__title"><span className="studio-settings-icon" aria-hidden="true"><Icon name="settings" size={18} /></span><span><strong>تنظیمات تصویر</strong><small>نسبت و قاب خروجی</small></span></span>
-      <span className="studio-settings-accordion__value"><b>{ratios.find((item) => item.value === ratio)?.label}</b><small>{ratio}</small></span>
-      <span className={`studio-settings-accordion__chevron${imageSettingsOpen ? ' is-open' : ''}`} aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m7 10 5 5 5-5" /></svg></span>
-    </button>
-    {imageSettingsOpen && <div className="studio-settings-accordion__content">
-      <fieldset className="ratio-field">
-        <legend>نسبت تصویر</legend>
-        <div className="ratio-options" role="group" aria-label="انتخاب نسبت تصویر">
-          {ratios.map((option) => <button type="button" key={option.value} className={ratio === option.value ? 'active' : ''} aria-pressed={ratio === option.value} onClick={() => setRatio(option.value)} disabled={busy}>
-            <i className={`ratio-shape ratio-${option.value.replace(':', '-')}`} aria-hidden="true" />
-            <span>{option.label}</span><small>{option.value}</small>{ratio === option.value ? <Icon name="check" size="1em" aria-hidden="true" /> : null}
-          </button>)}
-        </div>
-      </fieldset>
-      <section className="studio-output-summary" aria-label="خلاصه خروجی"><span>خروجی انتخاب‌شده</span><strong>{ratios.find((item) => item.value === ratio)?.label} <em>{ratio}</em></strong><p>{ratios.find((item) => item.value === ratio)?.description}</p></section>
-    </div>}
-  </section>;
   const imageToImageActive = referenceImages.length > 0;
+  const editing = imageToImageActive || Boolean(editSource);
   const activePriceNoa = imageToImageActive ? imageToImagePriceNoa : imagePriceNoa;
   const promptLimit = imageToImageActive || editSource ? 3000 : handoff ? 4000 : 700;
+  const promptTooShort = prompt.trim().length > 0 && prompt.trim().length < 8;
+  const showCounter = prompt.length >= promptLimit * 0.8;
+  const needsReference = Boolean(handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length);
+  const submitDisabled = busy || referencesLoading || missingReferenceFiles || editSourceLoading || editSourceRestoreFailed || prompt.trim().length < 8 || needsReference;
+  const finishedCount = completeCount(items);
 
-  return <main className="studio" dir="rtl">
-    <div className="studio-shell">
-    <header className="studio-header">
-      <div className="studio-brand">
-        <span className="studio-brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="m12 2 1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2Z" /><path d="m18.5 15 .7 2.8L22 18.5l-2.8.7-.7 2.8-.7-2.8-2.8-.7 2.8-.7.7-2.8Z" /></svg>
-        </span>
-        <span className="studio-brand-copy">
-          <h1>استودیوی تصویر</h1>
-          <small>ایده‌ات را به تصویر تبدیل کن</small>
-        </span>
-      </div>
-      <Button type="button" variant="ghost" iconOnly className="studio-header-back" onClick={onBack} aria-label={backLabel} title={backLabel} startIcon={<svg className="studio-header-back__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6" /></svg>} />
-      <span className="studio-header-spacer" aria-hidden="true" />
-    </header>
-    <div className="studio-tabs" role="tablist" aria-label="بخش‌های استودیوی تصویر"><span className={`studio-tab-indicator ${tab === 'gallery' ? 'gallery' : ''}`} aria-hidden="true" /><button type="button" role="tab" aria-selected={tab === 'create'} className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>ساخت تصویر</button><button type="button" role="tab" aria-selected={tab === 'gallery'} className={tab === 'gallery' ? 'active' : ''} onClick={() => setTab('gallery')}>تصاویر من</button></div>
-{(error || (tab === 'gallery' && galleryError)) && <div className="studio-error" role="alert"><span className="studio-error-icon" aria-hidden="true"><Icon name="alert-triangle" size={18} /></span><span>{error || galleryError}</span><button type="button" onClick={() => { setError(''); setGalleryError(''); }} aria-label="بستن پیام"><Icon name="x-close" size="1em" /></button></div>}
-    {tab === 'create' ? <form className="studio-create" onSubmit={submit}>
-      {missingReferenceFiles && !referencesLoading && <section className="studio-chat-draft" aria-label="بازیابی تصاویر مرجع">
-        <Icon name="alert-triangle" size={20} aria-hidden="true" />
-        <div><strong>تصاویر مرجع را دوباره انتخاب کن</strong><p>برای پیگیری ارسال قبلی، همان تصاویر را با همان ترتیب انتخاب کن. ارسال بدون مرجع، ادامهٔ آن درخواست محسوب نمی‌شود.</p>
-          <button type="button" onClick={startFreshRequest}>شروع درخواست تازه</button>
-        </div>
-      </section>}
-      {editSourceLoading && <p role="status">در حال بازیابی تصویر مبدا ویرایش…</p>}
-      {editSourceRestoreFailed && <section className="studio-chat-draft" aria-label="تصویر مبدا در دسترس نیست">
-        <Icon name="alert-triangle" size={20} aria-hidden="true" />
-        <div><strong>تصویر مبدا ویرایش در دسترس نیست</strong><p>برای ادامه، تصویر مرجع را دوباره انتخاب کن. ساخت تصویر تازه با این متن خودکار شروع نمی‌شود.</p>
-          <button type="button" onClick={startFreshRequest}>شروع درخواست تازه</button>
-        </div>
-      </section>}
-      {pendingOperations.length > 0 && <section className="studio-chat-draft" role="status" aria-label="پیگیری درخواست قبلی">
-        <Icon name="alert-triangle" size={20} aria-hidden="true" />
-        <div><strong>نتیجهٔ یک ارسال قبلی هنوز مشخص نیست</strong>
-          <p>{pendingCurrentOperation
-            ? 'با ادامهٔ همین درخواست، ارسال قبلی بررسی می‌شود؛ شناسهٔ آن تغییر نمی‌کند.'
-            : 'برای پیگیری، متن و تنظیمات قبلی را نگه دار. ساخت با متن یا تصاویر متفاوت، یک عملیات جداگانه است.'}</p>
-          <button type="button" onClick={() => { setTab('gallery'); void load(); }}>بررسی تصاویر من</button>
-        </div>
-      </section>}
-      {handoff && <section className="studio-chat-draft" aria-label="درخواست منتقل‌شده از گفتگو">
-        <Icon name="chat-bubble" size={20} aria-hidden="true" />
-        <div><strong>{handoff.manual ? 'درخواست تصویرت را کامل بنویس' : 'ادامهٔ ایده‌ات از گفتگو'}</strong><p>{handoff.manual ? 'آماده‌سازی خودکار در دسترس نیست؛ متن کامل تصویر را اینجا بنویس و تنظیمات را بررسی کن.' : 'متن از گفتگو آمده؛ ویرایش کن و «ساخت تصویر» را بزن.'}</p>
-          {handoff.technical && <p>طرح مفهومی است؛ اتصالات مدار تأیید نشده‌اند.</p>}
-          {referencesLoading && <p role="status">در حال دریافت تصویر مرجع…</p>}
-          {!referencesLoading && handoff.referenceImageUrls.length > 0 && referenceImages.length === 0 && <button type="button" onClick={() => setReferenceRetry((value) => value + 1)}>تلاش دوباره برای دریافت مرجع</button>}
-        </div>
-      </section>}
-      <input ref={referenceInputRef} className="studio-reference-input" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { if (event.target.files) addReferenceFiles(event.target.files); event.currentTarget.value = ''; }} />
-      {editSource && <section className="studio-edit-workspace" aria-label="تصویر مبدا ویرایش">
-        <div className="studio-source-preview">{editSource.imageUrl && <ProtectedImage src={editSource.imageUrl} alt="تصویر مبدا ویرایش" />}<span aria-hidden="true">اصل</span></div>
-        <div className="studio-source-copy"><small>ویرایش تصویر</small><strong>یک نسخه‌ی تازه می‌سازیم</strong><p>تصویر اصلی بدون تغییر در گالری می‌ماند.</p></div>
-        <button type="button" onClick={() => { setEditSource(null); setPrompt(''); setTab('gallery'); }}>تغییر تصویر</button>
-      </section>}
-      <div className="studio-create-grid">
-        <section className="studio-prompt-card">
-          <div className="studio-prompt-block">
-            <label htmlFor="studio-prompt"><span>{imageToImageActive || editSource ? 'چه تغییری می‌خواهی؟' : 'چی توی ذهنت داری؟'}</span><small>{prompt.length}/{promptLimit.toLocaleString('fa-IR')}</small></label>
-            <p className="studio-field-help">ایده‌ات را کوتاه و روشن بنویس.</p>
-            <div className="studio-textarea-wrap"><Icon name="sparkle" size="1em" className="studio-input-spark" aria-hidden="true" /><textarea ref={promptInputRef} id="studio-prompt" value={prompt} onChange={(e) => { setPrompt(e.target.value.slice(0, promptLimit)); setError(''); }} placeholder="مثلاً یک کلبه‌ی شیشه‌ای وسط جنگل، نور صبح و حس آرام..." rows={5} disabled={busy} maxLength={promptLimit} /></div>
-            <div className="studio-mobile-create-controls">
-              {imageSettings(true)}
-              {referencePicker(true)}
-            </div>
-            <div className="studio-idea-section">
-              <span>برای شروع، یکی را انتخاب کن</span>
-              <div className="studio-ideas" aria-label="ایده‌های پیشنهادی" aria-describedby="studio-ideas-hint">
-                {(imageToImageActive || editSource ? editIdeas : promptIdeas).map((idea) => (
-                  <button
-                    type="button"
-                    key={idea}
-                    onClick={() => {
-                      setPrompt(idea);
-                      window.requestAnimationFrame(() => promptInputRef.current?.focus());
-                    }}
-                    disabled={busy}
-                  >
-                    {idea}
-                  </button>
-                ))}
-              </div>
-              <small id="studio-ideas-hint" className="studio-ideas-scroll-hint"><Icon name="chevron-left" size="1em" aria-hidden="true" /> برای دیدن ایده‌های بیشتر، ردیف را حرکت بده.</small>
-            </div>
-          </div>
-          <div className="studio-submit-dock">
-<button className="studio-submit" disabled={busy || referencesLoading || missingReferenceFiles || editSourceLoading || editSourceRestoreFailed || prompt.trim().length < 8 || Boolean(handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length)}><Icon name="sparkle" size={18} className="studio-submit-icon" aria-hidden="true" /><span>{busy ? 'در حال ارسال درخواست...' : pendingCurrentOperation ? 'بررسی و ادامهٔ همین درخواست' : imageToImageActive || editSource ? 'ویرایش با تصویر' : 'ساخت تصویر'}</span>{busy && <Icon name="spinner" size={17} className="studio-submit-spinner" aria-hidden="true" />}</button>
-            <small>{activePriceNoa ? `هزینه این عملیات ${formatDecimalFa(activePriceNoa)} نوآ است؛ قیمت از تنظیم زنده سامانه خوانده می‌شود.` : imageToImageActive ? 'قیمت ویرایش تصویر پیش از ثبت در سرور بررسی می‌شود.' : editSource ? 'تصویر اصلی شما بدون تغییر باقی می‌ماند.' : 'قیمت زنده پیش از ثبت در سرور بررسی می‌شود.'}</small>
-          </div>
-        </section>
-        <aside className="studio-settings-card" aria-label="تنظیمات تصویر">
-          {imageSettings()}
-          {referencePicker()}
-        </aside>
-      </div>
-     </form> : <section className="studio-gallery">
-      <div className="gallery-panel">
-        {loading ? <div className="gallery-grid">{Array.from({ length: 8 }).map((_, i) => <div className="image-card skeleton" key={i} />)}</div> : items.length === 0 ? <div className="studio-empty"><strong>هنوز تصویری نساختی</strong><button type="button" onClick={() => setTab('create')}>اولین تصویر را بساز</button></div> : <>
-          <div className="gallery-header">
-            <div className="gallery-header-info">
-              <h2>تصاویر من</h2>
-              <span className="gallery-count">{completeCount(items)} تصویر</span>
-            </div>
-            <div className={`gallery-sort${sortOpen ? ' open' : ''}`}>
-              <button
-                className="gallery-sort-trigger"
-                type="button"
-                onClick={() => setSortOpen((o) => !o)}
-                aria-haspopup="listbox"
-                aria-expanded={sortOpen}
-              >
-                <span>{sortOrder === 'newest' ? 'جدیدترین' : 'قدیمی‌ترین'}</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
-              </button>
-              {sortOpen && (
-                <div className="gallery-sort-dropdown" role="listbox" aria-label="مرتب‌سازی">
-                  <button type="button" className={sortOrder === 'newest' ? 'active' : ''} role="option" aria-selected={sortOrder === 'newest'} onClick={() => { setSortOrder('newest'); setSortOpen(false); }}>جدیدترین</button>
-                  <button type="button" className={sortOrder === 'oldest' ? 'active' : ''} role="option" aria-selected={sortOrder === 'oldest'} onClick={() => { setSortOrder('oldest'); setSortOpen(false); }}>قدیمی‌ترین</button>
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="gallery-grid">{sortedItems.map((item) => <button type="button" className={`image-card ${item.status.toLowerCase()}`} style={{ aspectRatio: item.aspectRatio.replace(':', '/') }} key={`${item.source || 'image-generation'}:${item.id}`} onClick={() => item.status === 'COMPLETED' ? setSelected(item) : item.status === 'ERROR' ? reuse(item, item.operation === 'edit') : undefined}>{item.status === 'COMPLETED' && item.imageUrl ? <>
-            <ProtectedImage src={item.imageUrl} alt={item.originalPrompt} />
-            <div className="card-overlay" aria-hidden="true">
-              <div className="card-overlay-actions">
-                <button type="button" onClick={(e) => handleCardAction(e, item, 'view')} aria-label="مشاهده تصویر">مشاهده</button>
-                <button type="button" onClick={(e) => handleCardAction(e, item, 'download')} aria-label="دانلود تصویر">دانلود</button>
-                {item.source !== 'image-to-image' && <><button type="button" onClick={(e) => handleCardAction(e, item, 'edit')} aria-label="ویرایش تصویر">ویرایش</button><button type="button" onClick={(e) => handleCardAction(e, item, 'similar')} aria-label="ساخت مشابه">مشابه</button><button type="button" onClick={(e) => handleCardAction(e, item, 'delete')} aria-label="حذف تصویر">حذف</button></>}
-              </div>
-            </div>
-          </> : <><span className="shimmer" /><strong>{item.status === 'ERROR' ? 'ساخت تصویر ناموفق بود' : pendingText[items.indexOf(item) % pendingText.length]}</strong>{item.status === 'ERROR' && <span>آماده‌سازی درخواست تازه</span>}</>}</button>)}</div>
-          {nextCursor !== null && <button className="load-more" type="button" onClick={() => void load(nextCursor)}>نمایش بیشتر</button>}
-        </>}
-      </div>
+  const selectTab = (next: 'create' | 'gallery') => { setTab(next); window.requestAnimationFrame(() => document.getElementById(`image-studio-tab-${next}`)?.focus()); };
+  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    selectTab(event.key === 'Home' ? 'create' : event.key === 'End' ? 'gallery' : tab === 'create' ? 'gallery' : 'create');
+  };
+
+  const notice = ({ label, tone = 'info', icon = 'alert-triangle', title, text, action, role }: {
+    label: string; tone?: 'info' | 'warning'; icon?: 'alert-triangle' | 'chat-bubble';
+    title: string; text?: ReactNode; action?: ReactNode; role?: 'status';
+  }) => <section className={`image-studio__notice image-studio__notice--${tone}`} aria-label={label} role={role}>
+    <span className="image-studio__notice-icon" aria-hidden="true"><Icon name={icon} size={18} /></span>
+    <div className="image-studio__notice-copy"><strong>{title}</strong>{text}{action}</div>
+  </section>;
+
+  const createPanel = <form className="image-studio__create" onSubmit={submit}>
+    <div className="image-studio__hero">
+      <h1><img src={PUBLIC_ASSETS.danoaMark} width={36} height={36} alt="" />{editing ? 'چه تغییری بدیم؟' : 'چه تصویری بسازیم؟'}</h1>
+      <p>{editing ? 'بنویس چی رو توی تصویر عوض کنیم.' : 'ایده‌ات رو بنویس، تصویرش رو ببین.'}</p>
+    </div>
+
+    {missingReferenceFiles && !referencesLoading && notice({
+      label: 'بازیابی تصاویر مرجع', tone: 'warning', title: 'تصاویر مرجع را دوباره انتخاب کن',
+      text: <p>همون عکس‌های قبلی رو به همون ترتیب دوباره اضافه کن تا درخواست قبلی ادامه پیدا کنه.</p>,
+      action: <button type="button" className="image-studio__notice-action" onClick={startFreshRequest}>شروع درخواست تازه</button>
+    })}
+    {editSourceLoading && <p className="image-studio__status" role="status"><Icon name="spinner" size={16} className="image-studio__spin" aria-hidden="true" />در حال بازیابی تصویر مبدا ویرایش…</p>}
+    {editSourceRestoreFailed && notice({
+      label: 'تصویر مبدا در دسترس نیست', tone: 'warning', title: 'تصویر مبدا ویرایش در دسترس نیست',
+      text: <p>برای ادامه، عکسی که می‌خوای ویرایش کنی رو دوباره اضافه کن.</p>,
+      action: <button type="button" className="image-studio__notice-action" onClick={startFreshRequest}>شروع درخواست تازه</button>
+    })}
+    {pendingOperations.length > 0 && notice({
+      label: 'پیگیری درخواست قبلی', tone: 'warning', role: 'status', title: 'نتیجه‌ی درخواست قبلی هنوز معلوم نیست',
+      text: <p>{pendingCurrentOperation ? 'با زدن دکمه‌ی پایین، همون درخواست قبلی بررسی می‌شه و دوباره هزینه نمی‌گیره.' : 'اگه متن یا عکس‌ها رو عوض کنی، یه درخواست تازه ساخته می‌شه.'}</p>,
+      action: <button type="button" className="image-studio__notice-action" onClick={() => { setTab('gallery'); void load(); }}>دیدن تصاویر من</button>
+    })}
+    {handoff && notice({
+      label: 'درخواست منتقل‌شده از گفتگو', icon: 'chat-bubble',
+      title: handoff.manual ? 'درخواست تصویرت را کامل بنویس' : 'ادامه‌ی ایده‌ات از گفتگو',
+      text: <>
+        <p>{handoff.manual ? 'متن کامل تصویری که می‌خوای رو اینجا بنویس.' : 'متن از گفتگو اومده؛ اگه خواستی عوضش کن و «ساخت تصویر» رو بزن.'}</p>
+        {handoff.technical && <p>این یه طرح مفهومیه؛ اتصال‌های مدار بررسی نشده‌اند.</p>}
+        {referencesLoading && <p role="status">در حال دریافت تصویر مرجع…</p>}
+      </>,
+      action: !referencesLoading && handoff.referenceImageUrls.length > 0 && referenceImages.length === 0
+        ? <button type="button" className="image-studio__notice-action" onClick={() => setReferenceRetry((value) => value + 1)}>تلاش دوباره برای دریافت مرجع</button>
+        : undefined
+    })}
+    {editSource && <section className="image-studio__notice image-studio__edit-source" aria-label="تصویر مبدا ویرایش">
+      <span className="image-studio__edit-thumb">{editSource.imageUrl && <ProtectedImage src={editSource.imageUrl} alt="تصویر مبدا ویرایش" />}</span>
+      <div className="image-studio__notice-copy"><strong>داری این تصویر رو ویرایش می‌کنی</strong><p>یه نسخه‌ی تازه ساخته می‌شه و عکس اصلی توی گالری می‌مونه.</p></div>
+      <button type="button" className="image-studio__notice-action" onClick={() => { setEditSource(null); setPrompt(''); setTab('gallery'); }}>تغییر تصویر</button>
     </section>}
-    <div className="studio-bottom-spacer" aria-hidden="true" />
+
+    <input ref={referenceInputRef} className="image-studio__file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple tabIndex={-1} aria-hidden="true" onChange={(event) => { if (event.target.files) addReferenceFiles(event.target.files); event.currentTarget.value = ''; }} />
+
+    <div className="image-studio__composer">
+      {referenceImages.length > 0 && <div className="image-studio__refs" role="group" aria-label="تصاویر مرجع">
+        {referenceImages.map((item, index) => <figure key={item.id} className="image-studio__ref">
+          <img src={item.previewUrl} alt={index === 0 ? 'تصویر اصلی' : `تصویر مرجع ${index + 1}`} />
+          {index === 0 && <figcaption>اصلی</figcaption>}
+          <button type="button" onClick={() => removeReferenceImage(item.id)} aria-label={`حذف تصویر ${index + 1}`} disabled={busy}><Icon name="x-close" size={14} aria-hidden="true" /></button>
+        </figure>)}
+      </div>}
+      <label htmlFor="studio-prompt" className="image-studio__sr-only">{editing ? 'چه تغییری می‌خواهی؟' : 'چی توی ذهنت داری؟'}</label>
+      <textarea ref={promptInputRef} id="studio-prompt" value={prompt} onChange={(e) => { setPrompt(e.target.value.slice(0, promptLimit)); setError(''); }} placeholder={editing ? 'مثلاً: آسمون رو صورتی کن و چند تا ستاره اضافه کن' : 'مثلاً: یه کلبه‌ی کوچیک وسط جنگل، صبح زود، با یه روباه بامزه'} rows={3} disabled={busy} maxLength={promptLimit} />
+      <div className="image-studio__composer-bar">
+        <button type="button" className="image-studio__attach" onClick={() => referenceInputRef.current?.click()} disabled={busy || referenceImages.length >= MAX_REFERENCE_IMAGES} aria-label="افزودن تصویر مرجع" title="افزودن عکس (حداکثر ۴ تا)">
+          <Icon name="attach-image" size={20} aria-hidden="true" /><span aria-hidden="true">افزودن عکس</span>
+        </button>
+        {showCounter && <small className="image-studio__counter" aria-live="polite">{prompt.length.toLocaleString('fa-IR')}/{promptLimit.toLocaleString('fa-IR')}</small>}
+        <button type="submit" className="image-studio__submit" disabled={submitDisabled}>
+          <Icon name={busy ? 'spinner' : 'sparkle'} size={18} className={busy ? 'image-studio__spin' : undefined} aria-hidden="true" />
+          <span>{busy ? 'در حال ارسال…' : pendingCurrentOperation ? 'بررسی و ادامهٔ همین درخواست' : editing ? 'ویرایش با تصویر' : 'ساخت تصویر'}</span>
+        </button>
+      </div>
+    </div>
+    {promptTooShort ? <p className="image-studio__hint">یه کم بیشتر توضیح بده تا تصویر بهتری بسازیم.</p>
+      : referenceImages.length > 1 ? <p className="image-studio__hint">عکس اول اصلیه؛ بقیه فقط برای الهام گرفتن‌اند.</p> : null}
+
+    <div className="image-studio__options">
+      <div className="image-studio__ratios" role="group" aria-label="قاب تصویر">
+        {ratios.map((option) => <button type="button" key={option.value} aria-pressed={ratio === option.value} title={option.description} onClick={() => setRatio(option.value)} disabled={busy}>
+          <i className={`image-studio__ratio-shape image-studio__ratio-shape--${option.value.replace(':', '-')}`} aria-hidden="true" />
+          <span>{option.label}</span>
+        </button>)}
+      </div>
+      {activePriceNoa ? <small className="image-studio__price"><Icon name="wallet" size={15} aria-hidden="true" />هزینه: {formatDecimalFa(activePriceNoa)} نوآ</small> : null}
+    </div>
+
+    {!prompt.trim() && <div className="image-studio__ideas" role="group" aria-label="ایده‌های پیشنهادی">
+      <span className="image-studio__ideas-label"><Icon name="lightbulb" size={16} aria-hidden="true" />ایده می‌خوای؟</span>
+      {(editing ? editIdeas : promptIdeas).map((idea) => <button type="button" key={idea} disabled={busy} onClick={() => { setPrompt(idea); window.requestAnimationFrame(() => promptInputRef.current?.focus()); }}>{idea}</button>)}
+    </div>}
+  </form>;
+
+  const galleryCard = (item: GalleryImage, index: number) => {
+    const key = `${item.source || 'image-generation'}:${item.id}`;
+    const style = { aspectRatio: item.aspectRatio.replace(':', '/') };
+    const alt = getUserFacingPrompt(item.originalPrompt) || 'تصویر ساخته‌شده';
+    if (item.status === 'COMPLETED' && item.imageUrl) {
+      return <article className="image-card completed" style={style} key={key}>
+        <button type="button" className="image-card__open" onClick={() => setSelected(item)} aria-label="مشاهده تصویر"><ProtectedImage src={item.imageUrl} alt={alt} /></button>
+        <div className="image-card__actions">
+          <button type="button" onClick={() => void download(item)} aria-label="دانلود تصویر" title="دانلود"><Icon name="download" size={18} aria-hidden="true" /></button>
+          {item.source !== 'image-to-image' && <>
+            <button type="button" onClick={() => reuse(item, true)} aria-label="ویرایش تصویر" title="ویرایش"><Icon name="edit" size={18} aria-hidden="true" /></button>
+            <button type="button" onClick={() => reuse(item)} aria-label="ساخت مشابه" title="ساخت مشابه"><Icon name="sparkles" size={18} aria-hidden="true" /></button>
+            <button type="button" className="image-card__delete" onClick={() => void remove(item)} aria-label="حذف تصویر" title="حذف"><Icon name="delete" size={18} aria-hidden="true" /></button>
+          </>}
+        </div>
+      </article>;
+    }
+    if (item.status === 'ERROR') {
+      return <button type="button" className="image-card error" style={style} key={key} onClick={() => reuse(item, item.operation === 'edit')}>
+        <span className="image-card__state-icon" aria-hidden="true"><Icon name="alert-triangle" size={20} /></span>
+        <strong>ساخت تصویر ناموفق بود</strong><span>آماده‌سازی درخواست تازه</span>
+      </button>;
+    }
+    return <button type="button" className={`image-card ${item.status.toLowerCase()}`} style={style} key={key} onClick={() => setProgressItemKey({ id: item.id, source: item.source })}>
+      <span className="shimmer" aria-hidden="true" />
+      <span className="image-card__state-icon" aria-hidden="true"><Icon name="spinner" size={20} className="image-studio__spin" /></span>
+      <strong>{pendingText[index % pendingText.length]}</strong><span>دیدن وضعیت</span>
+    </button>;
+  };
+
+  const galleryPanel = <section className="image-studio__gallery">
+    <div className="image-studio__gallery-head">
+      <h1>تصاویر من{finishedCount > 0 && <span className="image-studio__count">{finishedCount.toLocaleString('fa-IR')} تصویر</span>}</h1>
+      {items.length > 1 && <div className="image-studio__sort" role="group" aria-label="مرتب‌سازی">
+        <button type="button" aria-pressed={sortOrder === 'newest'} onClick={() => setSortOrder('newest')}>جدیدترین</button>
+        <button type="button" aria-pressed={sortOrder === 'oldest'} onClick={() => setSortOrder('oldest')}>قدیمی‌ترین</button>
+      </div>}
+    </div>
+    {loading ? <div className="image-studio__grid" aria-label="در حال بارگذاری تصاویر">{Array.from({ length: 8 }).map((_, i) => <div className="image-card skeleton" key={i} aria-hidden="true" />)}</div>
+      : items.length === 0 ? <div className="image-studio__empty">
+        <span className="image-studio__empty-icon" aria-hidden="true"><Icon name="studio-image" size={28} /></span>
+        <strong>هنوز تصویری نساختی</strong>
+        <p>اولین ایده‌ات رو بنویس تا تصویرش اینجا بیاد.</p>
+        <button type="button" className="image-studio__submit" onClick={() => setTab('create')}><Icon name="sparkle" size={18} aria-hidden="true" /><span>اولین تصویرت رو بساز</span></button>
+      </div>
+      : <>
+        <div className="image-studio__grid">{sortedItems.map(galleryCard)}</div>
+        {nextCursor !== null && <button className="image-studio__more" type="button" onClick={() => void load(nextCursor)}>نمایش بیشتر</button>}
+      </>}
+  </section>;
+
+  return <main className="image-studio" dir="rtl">
+    <div className="image-studio__shell">
+      <header className="image-studio__topbar">
+        <Button type="button" variant="ghost" iconOnly className="image-studio__back" onClick={onBack} aria-label={backLabel} title={backLabel} startIcon={<Icon name="chevron-right" size={20} />} />
+        <div className="image-studio__tabs" role="tablist" aria-label="بخش‌های استودیوی تصویر">
+          <button type="button" role="tab" id="image-studio-tab-create" aria-controls="image-studio-panel" aria-selected={tab === 'create'} tabIndex={tab === 'create' ? 0 : -1} onKeyDown={handleTabKey} onClick={() => setTab('create')}><Icon name="sparkle" size={16} aria-hidden="true" />ساخت تصویر</button>
+          <button type="button" role="tab" id="image-studio-tab-gallery" aria-controls="image-studio-panel" aria-selected={tab === 'gallery'} tabIndex={tab === 'gallery' ? 0 : -1} onKeyDown={handleTabKey} onClick={() => setTab('gallery')}><Icon name="gallery" size={16} aria-hidden="true" />تصاویر من</button>
+        </div>
+        <span className="image-studio__topbar-spacer" aria-hidden="true" />
+      </header>
+      {(error || (tab === 'gallery' && galleryError)) && <div className="image-studio__notice image-studio__notice--error" role="alert">
+        <span className="image-studio__notice-icon" aria-hidden="true"><Icon name="alert-triangle" size={18} /></span>
+        <p className="image-studio__notice-copy">{error || galleryError}</p>
+        <button type="button" className="image-studio__notice-close" onClick={() => { setError(''); setGalleryError(''); }} aria-label="بستن پیام"><Icon name="x-close" size={16} aria-hidden="true" /></button>
+      </div>}
+      <div id="image-studio-panel" role="tabpanel" aria-labelledby={`image-studio-tab-${tab}`}>
+        {tab === 'create' ? createPanel : galleryPanel}
+      </div>
+    </div>
     {selected && <ImageViewer item={selected} onClose={() => setSelected(null)} onDownload={download} />}
     {progressItem ? <ImageGenerationProgressModal
       item={progressItem}
@@ -616,6 +613,5 @@ export default function ImageStudio({
       onView={() => { setSelected(progressItem); setProgressItemKey(null); setTab('gallery'); }}
       onRetry={() => { const item = progressItem; setProgressItemKey(null); reuse(item, item.operation === 'edit'); }}
     /> : null}
-    </div>
   </main>;
 }
