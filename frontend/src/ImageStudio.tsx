@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, Fragment, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteGalleryImage, fetchProtectedImageBlobUrl, GalleryImage, getImageGenerationStatus, listGalleryImages, startImageEdit, startImageGeneration } from './services/imageGeneration';
 import { getImageToImageJob, ImageToImageJob, listImageToImageJobs, startImageToImage } from './services/imageToImage';
 import ImageViewer from './ImageViewer';
@@ -7,7 +7,7 @@ import Icon from './components/Icon';
 import { formatDecimalFa } from './noa/decimal';
 import { fetchNoaPublicConfig } from './noa/noa.service';
 import { getInsufficientBalanceDetails, isInsufficientBalanceError, type InsufficientBalanceDetails } from './noa/insufficientBalance';
-import { Button } from './design-system/components';
+import { Button, Dialog } from './design-system/components';
 import { currentImageStudioKey, normalizeImageStudioHandoff } from './services/imageStudioHandoff';
 import { getActiveStorageUser } from './accountScope';
 import { PUBLIC_ASSETS } from './config/publicAssets';
@@ -20,8 +20,25 @@ const ratios = [
   { value: '9:16', label: 'عمودی', description: 'برای صفحه‌ی گوشی' },
   { value: '16:9', label: 'افقی', description: 'برای صفحه‌ی کامپیوتر' }
 ] as const;
-const promptIdeas = ['یه گربه‌ی فضانورد روی ماه', 'قلعه‌ی آبنباتی وسط ابرها', 'دایناسور مهربون توی جنگل'];
-const editIdeas = ['پس‌زمینه رو شب پرستاره کن', 'رنگ‌ها رو شادتر کن', 'یه کلاه بامزه اضافه کن'];
+// Idea builder pieces: who + doing what + where + what style.
+const ideaParts = [
+  { key: 'character', question: 'قهرمان قصه کیه؟', options: ['یه پنگوئن کوچولو', 'یه گربه‌ی فضانورد', 'یه دایناسور مهربون', 'یه روباه بازیگوش', 'یه ربات بامزه', 'یه خرس عروسکی', 'یه اژدهای کوچولو', 'یه جوجه‌تیغی خندون', 'یه فیل صورتی', 'یه لاک‌پشت دانشمند'] },
+  { key: 'action', question: 'داره چی کار می‌کنه؟', options: ['داره کیک تولد می‌پزه', 'داره بادبادک هوا می‌کنه', 'داره کتاب قصه می‌خونه', 'داره اسکیت‌سواری می‌کنه', 'داره گل می‌کاره', 'داره نقاشی می‌کشه', 'داره بستنی می‌خوره', 'داره ستاره‌ها رو می‌شمره'] },
+  { key: 'place', question: 'کجاست؟', options: ['روی ابرها', 'وسط یه جنگل جادویی', 'کنار دریا', 'توی یه شهر آبنباتی', 'روی ماه', 'توی یه کتابخونه‌ی بزرگ', 'زیر بارون رنگی', 'بالای یه کوه برفی'] },
+  { key: 'style', question: 'نقاشی چه شکلی باشه؟', options: ['به سبک کارتونی', 'با رنگ‌های آبرنگی', 'شبیه عروسک خمیری', 'سه‌بعدی و براق', 'مثل نقاشی مدادرنگی'] }
+] as const;
+type IdeaPartKey = typeof ideaParts[number]['key'];
+type IdeaPicks = Record<IdeaPartKey, string>;
+const editIdeas = ['پس‌زمینه رو شب پرستاره کن', 'رنگ‌ها رو شادتر کن', 'یه کلاه بامزه اضافه کن', 'همه‌جا رو برفی کن', 'یه رنگین‌کمان به آسمون اضافه کن', 'تصویر رو شبیه نقاشی آبرنگی کن', 'چند تا بادکنک رنگی اضافه کن', 'هوا رو بهاری و آفتابی کن'];
+const pickOne = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+const randomIdeaPicks = (): IdeaPicks => Object.fromEntries(ideaParts.map((part) => [part.key, pickOne(part.options)])) as IdeaPicks;
+const composeIdea = (picks: IdeaPicks) => [
+  [picks.character, picks.action && `که ${picks.action}`].filter(Boolean).join(' '),
+  picks.place,
+  picks.style
+].filter(Boolean).join('، ');
+const makeIdea = () => composeIdea(randomIdeaPicks());
+const RECENT_IMAGE_COUNT = 4;
 const pendingText = ['دارم ایده‌ات رو آماده می‌کنم…', 'دارم تصویر رو می‌کشم…', 'تقریباً آماده است…'];
 const requestKey = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
 const MAX_REFERENCE_IMAGES = 4;
@@ -72,13 +89,13 @@ const getUserFacingPrompt = (prompt: string) => {
   return text;
 };
 
-function ProtectedImage({ src, alt }: { src: string; alt: string }) {
+function ProtectedImage({ src, alt, onFail }: { src: string; alt: string; onFail?: () => void }) {
   const [blobUrl, setBlobUrl] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true; let created = '';
     setFailed(false);
-    fetchProtectedImageBlobUrl(src).then((url) => { created = url; if (active) setBlobUrl(url); else if (url.startsWith('blob:')) URL.revokeObjectURL(url); }).catch(() => { if (active) setFailed(true); });
+    fetchProtectedImageBlobUrl(src).then((url) => { created = url; if (active) setBlobUrl(url); else if (url.startsWith('blob:')) URL.revokeObjectURL(url); }).catch(() => { if (active) { setFailed(true); onFail?.(); } });
     return () => { active = false; if (created && created.startsWith('blob:')) URL.revokeObjectURL(created); };
   }, [src]);
   if (blobUrl) return <img src={blobUrl} alt={alt} loading="lazy" />;
@@ -139,6 +156,14 @@ export default function ImageStudio({
   const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
   const [requiredReferenceCount, setRequiredReferenceCount] = useState(savedSession.referenceFileCount || 0);
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
+  const [ideaPickerOpen, setIdeaPickerOpen] = useState(false);
+  const [ideaPicks, setIdeaPicks] = useState<IdeaPicks>(randomIdeaPicks);
+  const [activePart, setActivePart] = useState<IdeaPartKey | null>('character');
+  const [ideaSpinning, setIdeaSpinning] = useState(false);
+  const spinTimerRef = useRef<number | null>(null);
+  const [editIdeaPick, setEditIdeaPick] = useState(editIdeas[0]);
+  const [placeholderIdea, setPlaceholderIdea] = useState(makeIdea);
+  const [brokenRecentIds, setBrokenRecentIds] = useState<string[]>([]);
   const [pendingOperations, setPendingOperations] = useState<PendingImageStudioOperation[]>(() => {
     try { return readPendingImageStudioOperations(); } catch { return []; }
   });
@@ -214,6 +239,13 @@ export default function ImageStudio({
   useEffect(() => () => {
     referenceUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
   }, []);
+
+  // While the box is empty, the placeholder shows a fresh example every few seconds.
+  useEffect(() => {
+    if (prompt || tab !== 'create') return;
+    const timer = window.setInterval(() => setPlaceholderIdea(makeIdea()), 4500);
+    return () => window.clearInterval(timer);
+  }, [prompt, tab]);
 
   const load = async (cursor = 0) => {
     try {
@@ -438,6 +470,44 @@ export default function ImageStudio({
   const needsReference = Boolean(handoff && (handoff.mode === 'edit' || handoff.referenceImageUrls.length > 0) && !referenceImages.length);
   const submitDisabled = busy || referencesLoading || missingReferenceFiles || editSourceLoading || editSourceRestoreFailed || prompt.trim().length < 8 || needsReference;
   const finishedCount = completeCount(items);
+  const recentImages = useMemo(() => items
+    .filter((item) => item.status === 'COMPLETED' && item.imageUrl && !brokenRecentIds.includes(item.id))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, RECENT_IMAGE_COUNT), [items, brokenRecentIds]);
+  const builtIdea = editing ? editIdeaPick : composeIdea(ideaPicks);
+  const stopSpin = () => { if (spinTimerRef.current !== null) window.clearInterval(spinTimerRef.current); spinTimerRef.current = null; setIdeaSpinning(false); };
+  useEffect(() => () => { if (spinTimerRef.current !== null) window.clearInterval(spinTimerRef.current); }, []);
+  const openIdeaPicker = () => {
+    if (!editing && !prompt.trim()) setIdeaPicks(randomIdeaPicks());
+    setActivePart(editing ? null : 'character');
+    setIdeaPickerOpen(true);
+  };
+  const closeIdeaPicker = () => { stopSpin(); setIdeaPickerOpen(false); };
+  // "Spin": the blanks flicker through options and stop one after another, like a slot machine.
+  const shuffleIdea = () => {
+    if (editing) { let next = editIdeaPick; while (next === editIdeaPick) next = pickOne(editIdeas); setEditIdeaPick(next); return; }
+    setActivePart(null);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setIdeaPicks(randomIdeaPicks()); return; }
+    stopSpin(); setIdeaSpinning(true);
+    let tick = 0;
+    spinTimerRef.current = window.setInterval(() => {
+      tick += 1;
+      setIdeaPicks((current) => Object.fromEntries(ideaParts.map((part, index) => [part.key, tick < 5 + index * 3 ? pickOne(part.options) : current[part.key]])) as IdeaPicks);
+      if (tick >= 5 + (ideaParts.length - 1) * 3) stopSpin();
+    }, 75);
+  };
+  // Choosing a piece fills that blank and moves on to the next one.
+  const choosePart = (key: IdeaPartKey, option: string) => {
+    setIdeaPicks((current) => ({ ...current, [key]: option }));
+    const index = ideaParts.findIndex((part) => part.key === key);
+    setActivePart(ideaParts[index + 1]?.key ?? null);
+  };
+  const activeIdeaPart = ideaParts.find((part) => part.key === activePart);
+  const useBuiltIdea = () => {
+    stopSpin(); setPrompt(builtIdea.slice(0, promptLimit)); setError(''); setIdeaPickerOpen(false);
+    window.requestAnimationFrame(() => promptInputRef.current?.focus());
+  };
+  const submitLabel = busy ? 'در حال ارسال…' : pendingCurrentOperation ? 'بررسی و ادامهٔ همین درخواست' : editing ? 'ویرایش با تصویر' : 'ساخت تصویر';
 
   const selectTab = (next: 'create' | 'gallery') => { setTab(next); window.requestAnimationFrame(() => document.getElementById(`image-studio-tab-${next}`)?.focus()); };
   const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -454,7 +524,7 @@ export default function ImageStudio({
     <div className="image-studio__notice-copy"><strong>{title}</strong>{text}{action}</div>
   </section>;
 
-  const createPanel = <form className="image-studio__create" onSubmit={submit}>
+  const createPanel = <div className="image-studio__create-wrap"><form className="image-studio__create" onSubmit={submit}>
     <div className="image-studio__hero">
       <h1><img src={PUBLIC_ASSETS.danoaMark} width={36} height={36} alt="" />{editing ? 'چه تغییری بدیم؟' : 'چه تصویری بسازیم؟'}</h1>
       <p>{editing ? 'بنویس چی رو توی تصویر عوض کنیم.' : 'ایده‌ات رو بنویس، تصویرش رو ببین.'}</p>
@@ -505,36 +575,47 @@ export default function ImageStudio({
         </figure>)}
       </div>}
       <label htmlFor="studio-prompt" className="image-studio__sr-only">{editing ? 'چه تغییری می‌خواهی؟' : 'چی توی ذهنت داری؟'}</label>
-      <textarea ref={promptInputRef} id="studio-prompt" value={prompt} onChange={(e) => { setPrompt(e.target.value.slice(0, promptLimit)); setError(''); }} placeholder={editing ? 'مثلاً: آسمون رو صورتی کن و چند تا ستاره اضافه کن' : 'مثلاً: یه کلبه‌ی کوچیک وسط جنگل، صبح زود، با یه روباه بامزه'} rows={3} disabled={busy} maxLength={promptLimit} />
+      <textarea ref={promptInputRef} id="studio-prompt" value={prompt} onChange={(e) => { setPrompt(e.target.value.slice(0, promptLimit)); setError(''); }} placeholder={editing ? 'مثلاً: آسمون رو صورتی کن و چند تا ستاره اضافه کن' : `مثلاً: ${placeholderIdea}`} rows={3} disabled={busy} maxLength={promptLimit} />
       <div className="image-studio__composer-bar">
         <button type="button" className="image-studio__attach" onClick={() => referenceInputRef.current?.click()} disabled={busy || referenceImages.length >= MAX_REFERENCE_IMAGES} aria-label="افزودن تصویر مرجع" title="افزودن عکس (حداکثر ۴ تا)">
           <Icon name="attach-image" size={20} aria-hidden="true" /><span aria-hidden="true">افزودن عکس</span>
         </button>
-        {showCounter && <small className="image-studio__counter" aria-live="polite">{prompt.length.toLocaleString('fa-IR')}/{promptLimit.toLocaleString('fa-IR')}</small>}
-        <button type="submit" className="image-studio__submit" disabled={submitDisabled}>
-          <Icon name={busy ? 'spinner' : 'sparkle'} size={18} className={busy ? 'image-studio__spin' : undefined} aria-hidden="true" />
-          <span>{busy ? 'در حال ارسال…' : pendingCurrentOperation ? 'بررسی و ادامهٔ همین درخواست' : editing ? 'ویرایش با تصویر' : 'ساخت تصویر'}</span>
+        <button type="button" className="image-studio__idea-btn" onClick={openIdeaPicker} disabled={busy} aria-haspopup="dialog" aria-label="ایده بده" title="ایده بده">
+          <Icon name="lightbulb" size={20} aria-hidden="true" />
         </button>
+        <div className="image-studio__ratios" role="group" aria-label="قاب تصویر">
+          {ratios.map((option) => <button type="button" key={option.value} aria-pressed={ratio === option.value} title={`${option.label} · ${option.description}`} onClick={() => setRatio(option.value)} disabled={busy}>
+            <i className={`image-studio__ratio-shape image-studio__ratio-shape--${option.value.replace(':', '-')}`} aria-hidden="true" />
+            <span className="image-studio__ratio-label">{option.label}</span>
+          </button>)}
+        </div>
+        {showCounter && <small className="image-studio__counter" aria-live="polite">{prompt.length.toLocaleString('fa-IR')}/{promptLimit.toLocaleString('fa-IR')}</small>}
+        <button type="submit" className="image-studio__submit" disabled={submitDisabled} aria-describedby={activePriceNoa ? 'image-studio-price' : undefined}>
+          <span className="image-studio__submit-main">
+            <Icon name={busy ? 'spinner' : 'sparkle'} size={18} className={busy ? 'image-studio__spin' : undefined} aria-hidden="true" />
+            <span>{submitLabel}</span>
+          </span>
+          {activePriceNoa && !busy ? <small className="image-studio__submit-price" aria-hidden="true">{formatDecimalFa(activePriceNoa)} نوآ</small> : null}
+        </button>
+        {activePriceNoa ? <span id="image-studio-price" className="image-studio__sr-only">هزینه {formatDecimalFa(activePriceNoa)} نوآ</span> : null}
       </div>
     </div>
     {promptTooShort ? <p className="image-studio__hint">یه کم بیشتر توضیح بده تا تصویر بهتری بسازیم.</p>
       : referenceImages.length > 1 ? <p className="image-studio__hint">عکس اول اصلیه؛ بقیه فقط برای الهام گرفتن‌اند.</p> : null}
 
-    <div className="image-studio__options">
-      <div className="image-studio__ratios" role="group" aria-label="قاب تصویر">
-        {ratios.map((option) => <button type="button" key={option.value} aria-pressed={ratio === option.value} title={option.description} onClick={() => setRatio(option.value)} disabled={busy}>
-          <i className={`image-studio__ratio-shape image-studio__ratio-shape--${option.value.replace(':', '-')}`} aria-hidden="true" />
-          <span>{option.label}</span>
+  </form>
+    {recentImages.length > 0 && <section className="image-studio__recent" aria-label="آخرین تصویرهات">
+      <div className="image-studio__recent-head">
+        <h2 className="image-studio__section-title">آخرین تصویرهات</h2>
+        <button type="button" className="image-studio__link" onClick={() => setTab('gallery')}>همه‌ی تصاویر<Icon name="chevron-left" size={16} aria-hidden="true" /></button>
+      </div>
+      <div className="image-studio__recent-grid">
+        {recentImages.map((item) => <button type="button" key={`${item.source || 'image-generation'}:${item.id}`} className="image-studio__recent-item" onClick={() => setSelected(item)} aria-label="مشاهده تصویر">
+          <ProtectedImage src={item.imageUrl!} alt={getUserFacingPrompt(item.originalPrompt) || 'تصویر ساخته‌شده'} onFail={() => setBrokenRecentIds((ids) => ids.includes(item.id) ? ids : [...ids, item.id])} />
         </button>)}
       </div>
-      {activePriceNoa ? <small className="image-studio__price"><Icon name="wallet" size={15} aria-hidden="true" />هزینه: {formatDecimalFa(activePriceNoa)} نوآ</small> : null}
-    </div>
-
-    {!prompt.trim() && <div className="image-studio__ideas" role="group" aria-label="ایده‌های پیشنهادی">
-      <span className="image-studio__ideas-label"><Icon name="lightbulb" size={16} aria-hidden="true" />ایده می‌خوای؟</span>
-      {(editing ? editIdeas : promptIdeas).map((idea) => <button type="button" key={idea} disabled={busy} onClick={() => { setPrompt(idea); window.requestAnimationFrame(() => promptInputRef.current?.focus()); }}>{idea}</button>)}
-    </div>}
-  </form>;
+    </section>}
+  </div>;
 
   const galleryCard = (item: GalleryImage, index: number) => {
     const key = `${item.source || 'image-generation'}:${item.id}`;
@@ -593,7 +674,7 @@ export default function ImageStudio({
         <Button type="button" variant="ghost" iconOnly className="image-studio__back" onClick={onBack} aria-label={backLabel} title={backLabel} startIcon={<Icon name="chevron-right" size={20} />} />
         <div className="image-studio__tabs" role="tablist" aria-label="بخش‌های استودیوی تصویر">
           <button type="button" role="tab" id="image-studio-tab-create" aria-controls="image-studio-panel" aria-selected={tab === 'create'} tabIndex={tab === 'create' ? 0 : -1} onKeyDown={handleTabKey} onClick={() => setTab('create')}><Icon name="sparkle" size={16} aria-hidden="true" />ساخت تصویر</button>
-          <button type="button" role="tab" id="image-studio-tab-gallery" aria-controls="image-studio-panel" aria-selected={tab === 'gallery'} tabIndex={tab === 'gallery' ? 0 : -1} onKeyDown={handleTabKey} onClick={() => setTab('gallery')}><Icon name="gallery" size={16} aria-hidden="true" />تصاویر من</button>
+          <button type="button" role="tab" id="image-studio-tab-gallery" aria-controls="image-studio-panel" aria-selected={tab === 'gallery'} tabIndex={tab === 'gallery' ? 0 : -1} onKeyDown={handleTabKey} onClick={() => setTab('gallery')}><Icon name="gallery" size={16} aria-hidden="true" />تصاویر من{finishedCount > 0 && <span className="image-studio__tab-count">{finishedCount.toLocaleString('fa-IR')}</span>}</button>
         </div>
         <span className="image-studio__topbar-spacer" aria-hidden="true" />
       </header>
@@ -606,6 +687,37 @@ export default function ImageStudio({
         {tab === 'create' ? createPanel : galleryPanel}
       </div>
     </div>
+    <Dialog open={ideaPickerOpen} title={editing ? 'یه تغییر انتخاب کن' : 'ایده‌ساز'} onClose={closeIdeaPicker} showFooter={false} panelClassName="image-idea-dialog" closeLabel="بستن ایده‌ساز">
+      <div className="image-idea" dir="rtl">
+        {editing ? <>
+          <div className="image-idea__card"><small>تغییری که می‌خوای</small><p className="image-idea__sentence">{editIdeaPick}</p></div>
+          <div className="image-idea__options">
+            <span className="image-idea__question">یکی رو انتخاب کن؛ بعداً می‌تونی متنش رو عوض کنی.</span>
+            <div className="image-idea__chips" role="group" aria-label="تغییرهای پیشنهادی">{editIdeas.map((idea) => <button type="button" key={idea} className="image-idea__chip" aria-pressed={editIdeaPick === idea} onClick={() => setEditIdeaPick(idea)}>{idea}</button>)}</div>
+          </div>
+        </> : <>
+          <div className={`image-idea__card${ideaSpinning ? ' is-spinning' : ''}`}>
+            <small>ایده‌ی تو</small>
+            <p className="image-idea__sentence" aria-live={ideaSpinning ? 'off' : 'polite'}>
+              {ideaParts.map((part, index) => <Fragment key={part.key}>
+                {index === 1 ? ' که ' : index > 1 ? '، ' : ''}
+                <button type="button" className="image-idea__blank" aria-pressed={activePart === part.key} aria-label={`${part.question} ${ideaPicks[part.key]}`} onClick={() => setActivePart(activePart === part.key ? null : part.key)} disabled={ideaSpinning}>
+                  {ideaPicks[part.key]}<Icon name="chevron-down" size={14} aria-hidden="true" />
+                </button>
+              </Fragment>)}
+            </p>
+          </div>
+          {activeIdeaPart ? <div className="image-idea__options">
+            <span className="image-idea__question"><b aria-hidden="true">{(ideaParts.indexOf(activeIdeaPart) + 1).toLocaleString('fa-IR')}/{ideaParts.length.toLocaleString('fa-IR')}</b>{activeIdeaPart.question}</span>
+            <div className="image-idea__chips" role="group" aria-label={activeIdeaPart.question}>{activeIdeaPart.options.map((option) => <button type="button" key={option} className="image-idea__chip" aria-pressed={ideaPicks[activeIdeaPart.key] === option} onClick={() => choosePart(activeIdeaPart.key, option)}>{option}</button>)}</div>
+          </div> : <p className="image-idea__hint"><Icon name="info-circle" size={16} aria-hidden="true" />روی هر تکه‌ی رنگی بزن تا عوضش کنی، یا «بچرخون» رو بزن.</p>}
+        </>}
+        <div className="image-idea__actions">
+          <button type="button" className="image-idea__shuffle" onClick={shuffleIdea} disabled={ideaSpinning}><Icon name="retry" size={18} className={ideaSpinning ? 'image-studio__spin' : undefined} aria-hidden="true" />بچرخون</button>
+          <button type="button" className="image-idea__use" onClick={useBuiltIdea} disabled={ideaSpinning || builtIdea.trim().length < 8}><Icon name="check" size={18} aria-hidden="true" />همینو بنویس</button>
+        </div>
+      </div>
+    </Dialog>
     {selected && <ImageViewer item={selected} onClose={() => setSelected(null)} onDownload={download} />}
     {progressItem ? <ImageGenerationProgressModal
       item={progressItem}
