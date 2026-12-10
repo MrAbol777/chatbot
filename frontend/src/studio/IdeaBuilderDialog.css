@@ -1,0 +1,218 @@
+/* Shared idea builder dialog (image and video studios), rendered in a portal. */
+/* ---------- Idea builder dialog (rendered in a portal) ---------- */
+.ds-dialog-panel.idea-builder-dialog {
+  width: min(560px, 100%);
+  padding: 20px;
+  border: 1px solid var(--chat-border);
+  border-radius: 24px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  box-shadow: var(--chat-overlay-shadow);
+  font-family: var(--chat-font);
+  direction: rtl;
+}
+.idea-builder-dialog .ds-dialog-header { margin-bottom: 14px; }
+.idea-builder-dialog .ds-dialog-header h2 { color: var(--chat-text); font: 700 1.125rem/1.5 var(--chat-font); }
+.idea-builder-dialog .ds-dialog-close {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  color: var(--chat-muted);
+  background: transparent;
+  box-shadow: none;
+}
+
+.idea-builder { display: grid; gap: 14px; }
+
+/* The sentence card: the idea itself, with each piece a tappable blank. */
+.idea-builder__card {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--chat-border);
+  border-radius: 18px;
+  background: var(--chat-canvas);
+}
+.idea-builder__card small {
+  color: var(--chat-muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.idea-builder__sentence {
+  margin: 0;
+  color: var(--chat-text);
+  font-size: 1.0625rem;
+  line-height: 2.3;
+}
+
+.idea-builder__blank {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 1px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-bottom: 2px dashed color-mix(in srgb, var(--chat-brand) 55%, transparent);
+  border-radius: 10px 10px 4px 4px;
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+  font: 700 1rem/1.9 var(--chat-font);
+  vertical-align: baseline;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.idea-builder__blank svg { opacity: .7; transition: transform .15s ease; }
+.idea-builder__blank[aria-pressed='true'] {
+  border-bottom-style: solid;
+  border-bottom-color: var(--chat-brand);
+  color: var(--chat-on-brand);
+  background: var(--chat-brand);
+}
+.idea-builder__blank[aria-pressed='true'] svg { transform: rotate(180deg); opacity: 1; }
+.idea-builder__blank:disabled { cursor: default; }
+.idea-builder__card.is-spinning .idea-builder__blank { animation: idea-builder-flicker .15s ease infinite alternate; }
+
+@keyframes idea-builder-flicker { to { opacity: .55; } }
+
+/* Options for the blank being edited */
+.idea-builder__options {
+  display: grid;
+  gap: 10px;
+  animation: idea-builder-in .18s ease both;
+}
+
+@keyframes idea-builder-in { from { opacity: 0; transform: translateY(-4px); } }
+
+.idea-builder__question {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--chat-text);
+  font-size: .875rem;
+  font-weight: 700;
+}
+.idea-builder__question b {
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+  font-size: .75rem;
+  line-height: 1.8;
+}
+
+.idea-builder__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.idea-builder__chip {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--chat-border);
+  border-radius: 999px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-surface);
+  font: 500 .875rem/1.5 var(--chat-font);
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+}
+.idea-builder__chip[aria-pressed='true'] {
+  border-color: var(--chat-brand);
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+  font-weight: 700;
+}
+
+.idea-builder__hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--chat-muted);
+  font-size: .8125rem;
+}
+
+.idea-builder__actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--chat-border);
+}
+
+.idea-builder__actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font: 700 .9375rem var(--chat-font);
+  cursor: pointer;
+}
+.idea-builder__shuffle {
+  border: 1px solid var(--chat-border);
+  color: var(--chat-text);
+  background: var(--chat-surface);
+}
+.idea-builder__shuffle:disabled { opacity: .6; cursor: default; }
+.idea-builder__use {
+  flex: 1;
+  border: 0;
+  color: var(--chat-on-brand);
+  background: var(--chat-brand);
+}
+.idea-builder__use:disabled {
+  color: color-mix(in srgb, var(--chat-brand) 62%, var(--chat-surface));
+  background: var(--chat-brand-soft);
+  cursor: default;
+}
+
+.idea-builder button:focus-visible,
+.idea-builder-dialog .ds-dialog-close:focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .idea-builder__blank[aria-pressed='false']:hover:not(:disabled) { background: color-mix(in srgb, var(--chat-brand) 18%, var(--chat-surface)); }
+  .idea-builder__chip[aria-pressed='false']:hover { border-color: color-mix(in srgb, var(--chat-brand) 45%, var(--chat-border)); color: var(--chat-text); }
+  .idea-builder__shuffle:hover:not(:disabled),
+  .idea-builder-dialog .ds-dialog-close:hover { background: var(--chat-hover); }
+  .idea-builder__use:hover:not(:disabled) { background: var(--chat-brand-hover); }
+}
+
+/* Phones: a bottom sheet instead of a centred window. */
+@media (max-width: 600px) {
+  .ds-dialog-overlay:has(> .idea-builder-dialog) { align-items: flex-end; padding: 0; }
+  .ds-dialog-panel.idea-builder-dialog {
+    width: 100%;
+    max-height: 90dvh;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+    animation: idea-builder-sheet .22s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .idea-builder__sentence { font-size: 1rem; }
+  .idea-builder__blank { font-size: .9375rem; }
+  .idea-builder__chip { min-height: 40px; }
+}
+
+.idea-builder__spin { animation: idea-builder-spin .9s linear infinite; }
+
+@keyframes idea-builder-spin { to { transform: rotate(360deg); } }
+@keyframes idea-builder-sheet { from { transform: translateY(24px); opacity: .6; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .idea-builder__options,
+  .ds-dialog-panel.idea-builder-dialog,
+  .idea-builder__card.is-spinning .idea-builder__blank,
+  .idea-builder__spin { animation: none; }
+  .idea-builder__chip,
+  .idea-builder__blank,
+  .idea-builder__blank svg { transition-duration: 0ms; }
+}

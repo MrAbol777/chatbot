@@ -1,0 +1,226 @@
+/* Build-status dialog shared by the image and video studios — same surfaces
+   and --chat-* tokens as the studio review and player dialogs. */
+.generation-progress__backdrop {
+  position: fixed;
+  z-index: var(--z-modal, 1000);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 45%);
+  animation: generation-progress-fade .16s ease both;
+}
+
+.generation-progress {
+  --gp-tone: var(--chat-brand);
+  --gp-tone-soft: var(--chat-brand-soft);
+  position: relative;
+  display: grid;
+  gap: 18px;
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  padding: 24px 20px 20px;
+  border: 1px solid var(--chat-border);
+  border-radius: 24px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  box-shadow: var(--chat-overlay-shadow);
+  font: 400 1rem/1.65 var(--chat-font);
+  animation: generation-progress-rise .2s cubic-bezier(.22, 1, .36, 1) both;
+}
+.generation-progress.is-success { --gp-tone: #15803d; --gp-tone-soft: #e7f6ec; }
+.generation-progress.is-error { --gp-tone: var(--chat-recording); --gp-tone-soft: var(--chat-recording-soft); }
+.generation-progress.is-warning { --gp-tone: #8a5a00; --gp-tone-soft: #fdf1dc; }
+html[data-color-mode='dark'] .generation-progress.is-success { --gp-tone: #6ee7a0; --gp-tone-soft: #1d3326; }
+html[data-color-mode='dark'] .generation-progress.is-warning { --gp-tone: #f0c060; --gp-tone-soft: #3a2f1d; }
+
+.generation-progress button { font-family: var(--chat-font); }
+
+.generation-progress__close {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: var(--chat-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Status hero: one big icon, title, one line of text */
+.generation-progress__hero {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  text-align: center;
+}
+.generation-progress__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 22px;
+  color: var(--gp-tone);
+  background: var(--gp-tone-soft);
+}
+.generation-progress__spin { animation: generation-progress-spin .9s linear infinite; }
+.generation-progress__hero h2 {
+  margin: 0;
+  color: var(--chat-text);
+  font: 700 1.25rem/1.5 var(--chat-font);
+}
+.generation-progress__hero p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--chat-text-secondary);
+  font-size: .9375rem;
+}
+.generation-progress__chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.generation-progress__chips > * {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--chat-sunken);
+  line-height: 28px;
+}
+.generation-progress__elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--chat-text-secondary);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Steps: the shared stepper, recoloured with chat tokens inside this dialog */
+.generation-progress__steps {
+  padding: 16px 10px 12px;
+  border: 1px solid var(--chat-border);
+  border-radius: 18px;
+  background: var(--chat-canvas);
+}
+.generation-progress .generation-step { gap: 7px; color: var(--chat-muted); }
+.generation-progress .generation-step__indicator {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--chat-border);
+  color: var(--chat-muted);
+  background: var(--chat-surface);
+  box-shadow: none;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.generation-progress .generation-step__indicator svg { width: 15px; height: 15px; }
+.generation-progress .generation-step__label { font-size: .75rem; font-weight: 500; }
+.generation-progress .generation-step__connector { top: 14px; background: var(--chat-border); }
+.generation-progress .generation-step__connector.is-complete { background: var(--gp-tone); }
+.generation-progress .generation-step--complete { color: var(--chat-text); }
+.generation-progress .generation-step--complete .generation-step__indicator {
+  border-color: var(--gp-tone);
+  color: var(--chat-surface);
+  background: var(--gp-tone);
+}
+.generation-progress :is(.generation-step--active, .generation-step--success, .generation-step--warning, .generation-step--error) { color: var(--chat-text); }
+.generation-progress :is(.generation-step--active, .generation-step--success, .generation-step--warning, .generation-step--error) .generation-step__indicator {
+  border-color: var(--gp-tone);
+  color: var(--gp-tone);
+  background: var(--gp-tone-soft);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gp-tone) 14%, transparent);
+}
+.generation-progress .generation-step--active .generation-step__label { font-weight: 700; }
+
+.generation-progress__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--chat-recording) 35%, var(--chat-border));
+  border-radius: 16px;
+  color: var(--chat-recording);
+  background: var(--chat-recording-soft);
+}
+.generation-progress__error div { display: grid; gap: 2px; }
+.generation-progress__error strong { font-size: .875rem; }
+.generation-progress__error span { color: var(--chat-text); font-size: .8125rem; line-height: 1.8; }
+
+.generation-progress__hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--chat-muted);
+  font-size: .8125rem;
+  line-height: 1.8;
+}
+.generation-progress__hint svg { flex-shrink: 0; margin-top: 3px; }
+
+.generation-progress__actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--chat-border);
+}
+.generation-progress__actions button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: .9375rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.generation-progress__primary { border: 0; color: var(--chat-on-brand); background: var(--chat-brand); }
+.generation-progress__secondary { flex: 0 0 auto !important; border: 1px solid var(--chat-border); color: var(--chat-text); background: var(--chat-surface); }
+
+.generation-progress button:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+
+@media (hover: hover) {
+  .generation-progress__close:hover,
+  .generation-progress__secondary:hover { color: var(--chat-text); background: var(--chat-hover); }
+  .generation-progress__primary:hover { background: var(--chat-brand-hover); }
+}
+
+@keyframes generation-progress-fade { from { opacity: 0; } }
+@keyframes generation-progress-rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes generation-progress-spin { to { transform: rotate(360deg); } }
+@keyframes generation-progress-sheet { from { opacity: .6; transform: translateY(24px); } }
+
+/* Phones: a bottom sheet like the other studio dialogs. */
+@media (max-width: 600px) {
+  .generation-progress__backdrop { place-items: end stretch; padding: 0; }
+  .generation-progress {
+    width: 100%;
+    max-height: 90dvh;
+    padding: 22px 16px max(16px, env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+    animation-name: generation-progress-sheet;
+  }
+  .generation-progress__steps { padding-inline: 4px; }
+  .generation-progress .generation-step__label { font-size: .6875rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .generation-progress__backdrop,
+  .generation-progress,
+  .generation-progress__spin { animation: none; }
+}

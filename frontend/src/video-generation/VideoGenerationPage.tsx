@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Button, InlineMessage } from '../design-system/components';
+import { Button, Dialog, InlineMessage } from '../design-system/components';
 import Icon from '../components/Icon';
+import { PUBLIC_ASSETS } from '../config/publicAssets';
 import { formatDecimalFa, multiplyDecimal } from '../noa/decimal';
 import { getInsufficientBalanceDetails, isInsufficientBalanceError, type InsufficientBalanceDetails } from '../noa/insufficientBalance';
 import { ACTIVE_GENERATION_HINT_KEY, POLL_DELAYS_MS } from './video-generation.constants';
-import VideoGenerationForm from './VideoGenerationForm';
+import VideoGenerationForm, { videoRatioLabel } from './VideoGenerationForm';
 import VideoGenerationGallery from './VideoGenerationGallery';
 import VideoGenerationProgressModal from './VideoGenerationProgressModal';
 import VideoGenerationStatus from './VideoGenerationStatus';
-import VideoStyleSelection from './VideoStyleSelection';
+import VideoGenerationPlayer from './VideoGenerationPlayer';
+import IdeaBuilderDialog, { type IdeaPart } from '../studio/IdeaBuilderDialog';
 import { videoGenerationService } from './video-generation.service';
 import type { VideoCapabilityOption, VideoGenerationDetail, VideoGenerationListItem, VideoInputMedia, VideoPromptProfile } from './video-generation.types';
 import { formatElapsed, isTerminalVideoStatus, newIdempotencyKey } from './video-generation.utils';
@@ -19,7 +21,13 @@ type Props = {
   localDemoEnabled?: boolean;
   onInsufficientBalance?: (details: InsufficientBalanceDetails) => void;
 };
-type CreateStep = 'style' | 'form' | 'review';
+// Idea builder pieces for video: who + doing what + where + how the camera moves.
+const videoIdeaParts: readonly IdeaPart[] = [
+  { key: 'character', joiner: '', question: 'قهرمان ویدیو کیه؟', options: ['یه پنگوئن کوچولو', 'یه گربه‌ی فضانورد', 'یه دایناسور مهربون', 'یه روباه بازیگوش', 'یه ربات بامزه', 'یه خرس عروسکی', 'یه اژدهای کوچولو', 'یه فیل صورتی'] },
+  { key: 'action', joiner: ' که ', question: 'داره چی کار می‌کنه؟', options: ['داره می‌رقصه', 'داره بادبادک هوا می‌کنه', 'داره اسکیت‌سواری می‌کنه', 'داره توی آب شیرجه می‌زنه', 'داره حباب درست می‌کنه', 'داره از تپه سُر می‌خوره', 'داره بالا و پایین می‌پره'] },
+  { key: 'place', joiner: '، ', question: 'کجاست؟', options: ['روی ابرها', 'وسط یه جنگل جادویی', 'کنار دریا', 'توی یه شهر آبنباتی', 'روی ماه', 'زیر بارون رنگی', 'بالای یه کوه برفی'] },
+  { key: 'camera', joiner: '، ', question: 'دوربین چطور حرکت کنه؟', options: ['دوربین آروم دورش می‌چرخه', 'دوربین آروم نزدیکش می‌شه', 'دوربین همراهش حرکت می‌کنه', 'دوربین از بالا نگاهش می‌کنه', 'دوربین آروم عقب می‌ره'] }
+];
 const ALLOWED_DURATIONS = Array.from({ length: 15 }, (_, index) => String(index + 1));
 const ALLOWED_RATIOS = ['9:16', '16:9', '1:1'];
 const ALLOWED_RESOLUTIONS = ['480p'];
@@ -37,7 +45,6 @@ const safelyReadHint = () => { try { return localStorage.getItem(ACTIVE_GENERATI
 const saveHint = (id?: string) => { try { if (id) localStorage.setItem(ACTIVE_GENERATION_HINT_KEY, id); else localStorage.removeItem(ACTIVE_GENERATION_HINT_KEY); } catch { /* Optional convenience only. */ } };
 const VIDEO_STUDIO_SESSION_KEY = 'danoa:video-studio-state';
 type VideoStudioSessionState = {
-  createStep: CreateStep;
   styleKey: string;
   prompt: string;
   aspectRatio: string;
@@ -47,7 +54,7 @@ type VideoStudioSessionState = {
   inputMediaFileName: string;
 };
 const readVideoStudioSession = (): VideoStudioSessionState => {
-  const fallback: VideoStudioSessionState = { createStep: 'style', styleKey: '', prompt: '', aspectRatio: '', duration: '', resolution: '', inputMedia: null, inputMediaFileName: '' };
+  const fallback: VideoStudioSessionState = { styleKey: '', prompt: '', aspectRatio: '', duration: '', resolution: '', inputMedia: null, inputMediaFileName: '' };
   try {
     const raw = sessionStorage.getItem(VIDEO_STUDIO_SESSION_KEY);
     if (!raw) return fallback;
@@ -56,7 +63,6 @@ const readVideoStudioSession = (): VideoStudioSessionState => {
       ? value.inputMedia
       : null;
     return {
-      createStep: value.createStep === 'form' || value.createStep === 'review' ? value.createStep : 'style',
       styleKey: typeof value.styleKey === 'string' ? value.styleKey : '',
       prompt: typeof value.prompt === 'string' ? value.prompt : '',
       aspectRatio: typeof value.aspectRatio === 'string' ? value.aspectRatio : '',
@@ -75,7 +81,9 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
   const [savedSession] = useState(readVideoStudioSession);
   const [featureEnabled, setFeatureEnabled] = useState(true);
   const [activeTab, setActiveTab] = useState<'create' | 'history'>('create');
-  const [createStep, setCreateStep] = useState<CreateStep>(savedSession.createStep);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [ideasOpen, setIdeasOpen] = useState(false);
+  const [playerOpen, setPlayerOpen] = useState(false);
   const [capability, setCapability] = useState<VideoCapabilityOption | null>(null);
   const [imageCapability, setImageCapability] = useState<VideoCapabilityOption | null>(null);
   const [profiles, setProfiles] = useState<VideoPromptProfile[]>([]);
@@ -116,7 +124,6 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
   useEffect(() => {
     try {
       sessionStorage.setItem(VIDEO_STUDIO_SESSION_KEY, JSON.stringify({
-        createStep,
         styleKey,
         prompt,
         aspectRatio,
@@ -126,7 +133,7 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
         inputMediaFileName
       } satisfies VideoStudioSessionState));
     } catch { /* Best effort only. */ }
-  }, [createStep, styleKey, prompt, aspectRatio, duration, resolution, inputMedia, inputMediaFileName]);
+  }, [styleKey, prompt, aspectRatio, duration, resolution, inputMedia, inputMediaFileName]);
 
   const loadOptions = useCallback(async () => {
     setOptionsLoading(true); setOptionsError('');
@@ -135,7 +142,7 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
       setUnitPriceNoa(data.pricing?.unitPriceNoa || '');
       const safeCapability = sanitizeCapability(data.capabilities?.['video.text_to_video']);
       const safeImageCapability = sanitizeCapability(data.capabilities?.['video.image_to_video']);
-      const publicProfiles = (data.promptProfiles || []).filter((profile) => ['cinematic', 'animation'].includes(profile.profileKey));
+      const publicProfiles = (data.promptProfiles || []).filter((profile) => ['cinematic', 'animation'].includes(profile.profileKey)).sort((a, b) => a.displayOrder - b.displayOrder);
       const routeIsUnavailable = data.readiness?.['video.text_to_video']?.available === false;
       const imageRouteIsUnavailable = data.readiness?.['video.image_to_video']?.available === false;
       const routeReady = capabilityReady(safeCapability, routeIsUnavailable, data.enabled !== false);
@@ -145,7 +152,8 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
       const effectiveCapability = routeReady ? safeCapability : demoReady ? LOCAL_DEMO_CAPABILITY : null;
       setRouteUnavailable(Boolean(routeIsUnavailable && !demoReady));
       setFeatureEnabled(profilesReady); setCapability(effectiveCapability); setImageCapability(imageRouteReady ? safeImageCapability : demoReady ? LOCAL_DEMO_CAPABILITY : null); setProfiles(publicProfiles); setLocalDemoMode(demoReady);
-      if (styleKey && !publicProfiles.some((profile) => profile.profileKey === styleKey)) setCreateStep('style');
+      // The first public style is preselected; a saved style is kept while it is still offered.
+      setStyleKey((current) => publicProfiles.some((profile) => profile.profileKey === current) ? current : publicProfiles[0]?.profileKey || '');
       if (effectiveCapability) {
         setDuration((value) => effectiveCapability.allowedDurations.includes(value) ? value : effectiveCapability.allowedDurations.includes('5') ? '5' : effectiveCapability.allowedDurations[0] || '');
         setAspectRatio((value) => effectiveCapability.allowedAspectRatios.includes(value) ? value : effectiveCapability.allowedAspectRatios.includes('9:16') ? '9:16' : effectiveCapability.allowedAspectRatios[0] || '');
@@ -226,7 +234,7 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
   const handleSubmit = async () => {
     const maxPromptLength = activeCapability?.maxPromptLength;
     if (!activeCapability || !selectedProfile || submitting || mediaUploading || submitInFlightRef.current || (lastSubmitAtRef.current && Date.now() - lastSubmitAtRef.current < 500) || prompt.trim().length < 3 || (maxPromptLength !== null && maxPromptLength !== undefined && prompt.length > maxPromptLength)) return;
-    if (localDemoMode) { setDemoComplete(true); return; }
+    if (localDemoMode) { setDemoComplete(true); setReviewOpen(false); return; }
     lastSubmitAtRef.current = Date.now() || 1; submitInFlightRef.current = true; setSubmitting(true); setDetailError('');
     try {
       const input = inputMedia
@@ -242,7 +250,7 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
         response = await videoGenerationService.createVideoGeneration(input, idempotencyKey.current);
       }
       window.dispatchEvent(new Event('noa:wallet-changed'));
-      idempotencyKey.current = newIdempotencyKey(); saveHint(response.generationId); clearVideoStudioSession(); await loadHistory(); await selectGeneration(response.generationId); handleMediaRemove(); setActiveTab('history'); setCreateStep('style'); setProgressModalOpen(true);
+      idempotencyKey.current = newIdempotencyKey(); saveHint(response.generationId); clearVideoStudioSession(); await loadHistory(); await selectGeneration(response.generationId); handleMediaRemove(); setPrompt(''); setReviewOpen(false); setActiveTab('history'); setProgressModalOpen(true);
     } catch (error) {
       if (isInsufficientBalanceError(error) && onInsufficientBalance) {
         onInsufficientBalance(getInsufficientBalanceDetails(error));
@@ -254,8 +262,8 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
         // stale duration/ratio/resolution before the user reviews the request again.
         idempotencyKey.current = newIdempotencyKey();
         await loadOptions();
-        setCreateStep('form');
-        setDetailError('تنظیمات مدل به‌روز شده است؛ گزینه‌های معتبر اعمال شدند. لطفاً درخواست را دوباره بازبینی کنید.');
+        setReviewOpen(false);
+        setDetailError('تنظیمات ساخت ویدیو به‌روز شد و گزینه‌های معتبر انتخاب شدند. دوباره بررسی کن و بساز.');
         return;
       }
       setDetailError(error instanceof Error ? error.message : 'درخواست ثبت نشد. تنظیمات و اینترنت را بررسی کنید و دوباره تلاش کنید.');
@@ -271,20 +279,85 @@ export default function VideoGenerationPage({ onBack, localDemoEnabled = import.
     window.requestAnimationFrame(() => document.getElementById(next === 'create' ? 'video-create-tab' : 'video-history-tab')?.focus());
   };
 
-  return <main className={`video-generation-page ${activeTab === 'create' && createStep === 'style' ? 'video-generation-page--style-selection' : ''}`} dir="rtl"><div className="video-generation-page__shell">
-    <header className="video-generation-page__header"><div className="video-generation-page__brand"><span className="video-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2Zm7 13 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" /></svg></span><span><h1>استودیوی ویدیو</h1><small>ایده‌ات را بنویس و ویدیوی تازه بساز</small></span></div><Button type="button" variant="ghost" iconOnly className="video-generation-page__back" onClick={onBack} aria-label="بازگشت به استودیو" title="بازگشت به استودیو" startIcon={<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6" /></svg>} /><span className="video-generation-page__header-spacer" aria-hidden="true" /></header>
-    <nav className="video-generation-tabs" role="tablist" aria-label="بخش‌های استودیوی ویدیو"><button id="video-create-tab" type="button" role="tab" aria-selected={activeTab === 'create'} aria-controls="video-create-panel" tabIndex={activeTab === 'create' ? 0 : -1} className={activeTab === 'create' ? 'is-active' : ''} onKeyDown={handleTabKey} onClick={() => setActiveTab('create')}>ساخت ویدیو</button><button id="video-history-tab" type="button" role="tab" aria-selected={activeTab === 'history'} aria-controls="video-history-panel" tabIndex={activeTab === 'history' ? 0 : -1} className={activeTab === 'history' ? 'is-active' : ''} onKeyDown={handleTabKey} onClick={() => setActiveTab('history')}>ویدیوهای من</button></nav>
-    <div id={activeTab === 'create' ? 'video-create-panel' : 'video-history-panel'} role="tabpanel" aria-labelledby={activeTab === 'create' ? 'video-create-tab' : 'video-history-tab'} className="video-generation-workspace">{detailError ? <InlineMessage variant="error" text={detailError} /> : null}{localDemoMode ? <InlineMessage variant={demoComplete ? 'success' : 'help'} text={demoComplete ? 'تست محلی با موفقیت کامل شد؛ هیچ درخواست خارجی ارسال نشد.' : 'حالت تست محلی فعال است؛ فرم و بازبینی قابل آزمایش‌اند و هیچ اعتبار یا API خارجی مصرف نمی‌شود.'} /> : null}
-      {activeTab === 'create' ? <>
-        {optionsLoading ? <p className="video-loading" role="status">در حال آماده‌سازی استودیو…</p> : optionsError ? <div className="video-form-message"><InlineMessage variant="error" text={optionsError} /><Button variant="secondary" onClick={() => void loadOptions()}>دریافت دوباره</Button></div> : !featureEnabled ? <InlineMessage variant="help" text="سبک‌های ساخت ویدیو هنوز آماده نیستند." /> : routeUnavailable ? <div className="video-form-message"><InlineMessage variant="warning" text="سرویس ساخت ویدیو فعلاً آماده نیست؛ هزینه‌ای از شما کم نمی‌شود. کمی بعد دوباره بررسی کنید." /><Button variant="secondary" onClick={() => void loadOptions()}>بررسی دوباره</Button></div> : createStep === 'style' ? <VideoStyleSelection profiles={profiles} selectedKey={styleKey} onSelect={change(setStyleKey)} onContinue={() => setCreateStep('form')} /> : createStep === 'form' && selectedProfile ? <VideoGenerationForm capability={activeCapability} profile={selectedProfile} featureEnabled={featureEnabled} loading={false} error="" onRetry={() => void loadOptions()} prompt={prompt} setPrompt={change(setPrompt)} aspectRatio={aspectRatio} setAspectRatio={change(setAspectRatio)} duration={duration} setDuration={change(setDuration)} resolution={resolution} setResolution={change(setResolution)} inputMedia={inputMedia} inputMediaFileName={inputMediaFileName} inputMediaPreviewUrl={inputMediaPreviewUrl} imageInputAvailable={Boolean(imageCapability)} mediaUploading={mediaUploading} mediaError={mediaError} onMediaSelect={(file) => void handleMediaSelect(file)} onMediaRemove={handleMediaRemove} submitting={submitting} onBack={() => setCreateStep('style')} onReview={() => setCreateStep('review')} /> : selectedProfile ? <section className="video-review" aria-labelledby="video-review-title"><span>مرحله ۳ از ۳</span><h2 id="video-review-title">بازبینی درخواست</h2><p className="video-ai-disclosure"><Icon name="sparkle" size="1em" aria-hidden="true" /> این ویدیو با هوش مصنوعی ساخته می‌شود.</p><dl><div><dt>روش ساخت</dt><dd>{inputMedia ? 'تصویر به ویدیو' : 'متن به ویدیو'}</dd></div>{inputMedia ? <div><dt>تصویر شروع</dt><dd>{inputMediaFileName || 'تصویر انتخاب‌شده'}</dd></div> : null}<div><dt>سبک</dt><dd>{selectedProfile.displayName}</dd></div><div><dt>ایده</dt><dd>{prompt}</dd></div><div><dt>خروجی</dt><dd>{duration} ثانیه · {resolution} · {aspectRatio}</dd></div><div><dt>هزینه</dt><dd>{localDemoMode ? 'بدون هزینه در تست محلی' : unitPriceNoa ? `${formatDecimalFa(multiplyDecimal(unitPriceNoa, duration))} نوآ` : 'در حال دریافت قیمت'}</dd></div></dl><p>{localDemoMode ? 'این بازبینی فقط برای تست رابط کاربری است و به Provider ارسال نمی‌شود.' : unitPriceNoa ? `قیمت هر ثانیه ${formatDecimalFa(unitPriceNoa)} نوآ است و هنگام ثبت نهایی محاسبه می‌شود.` : 'قیمت نهایی پیش از ثبت درخواست نمایش داده می‌شود.'}</p><div><Button variant="secondary" onClick={() => { setDemoComplete(false); setCreateStep('form'); }} disabled={submitting}>ویرایش</Button><Button onClick={() => void handleSubmit()} loading={submitting} disabled={submitting || mediaUploading || demoComplete}>{localDemoMode ? demoComplete ? 'تست تکمیل شد' : 'تکمیل تست محلی' : 'ساخت ویدیو'}</Button></div></section> : null}
-        {active ? <section className="video-active-status" aria-live="polite"><h2>آخرین درخواست</h2><VideoGenerationStatus status={active.status} live /><span className="video-active-status__elapsed">زمان سپری‌شده: {formatElapsed(active.created_at)}</span>{detailLoading ? <span className="video-loading">در حال دریافت جزئیات…</span> : null}<Button type="button" variant="secondary" onClick={() => setProgressModalOpen(true)}>نمایش وضعیت ساخت</Button></section> : null}
-      </> : <VideoGenerationGallery active={active} error={historyError} items={history} loading={historyLoading} onRetry={() => void loadHistory()} onSelect={(id) => void selectGeneration(id)} selectedId={active?.id} />}
+  const totalPrice = unitPriceNoa && duration ? multiplyDecimal(unitPriceNoa, duration) : null;
+  const totalPriceLabel = localDemoMode ? '' : totalPrice ? `${formatDecimalFa(totalPrice)} نوآ` : '';
+  const readyCount = history.filter((item) => item.status === 'succeeded').length;
+  const openGeneration = (id: string) => {
+    const item = history.find((entry) => entry.id === id);
+    void selectGeneration(id);
+    if (item && !isTerminalVideoStatus(item.status)) setProgressModalOpen(true);
+    else setPlayerOpen(true);
+  };
+  const activeRunning = active && !isTerminalVideoStatus(active.status);
+
+  return <main className="video-studio" dir="rtl"><div className="video-studio__shell">
+    <header className="video-studio__topbar">
+      <Button type="button" variant="ghost" iconOnly className="video-studio__back" onClick={onBack} aria-label="بازگشت به استودیو" title="بازگشت به استودیو" startIcon={<Icon name="chevron-right" size={20} />} />
+      <div className="video-studio__tabs" role="tablist" aria-label="بخش‌های استودیوی ویدیو">
+        <button id="video-create-tab" type="button" role="tab" aria-selected={activeTab === 'create'} aria-controls="video-create-panel" tabIndex={activeTab === 'create' ? 0 : -1} onKeyDown={handleTabKey} onClick={() => setActiveTab('create')}><Icon name="sparkle" size={16} aria-hidden="true" />ساخت ویدیو</button>
+        <button id="video-history-tab" type="button" role="tab" aria-selected={activeTab === 'history'} aria-controls="video-history-panel" tabIndex={activeTab === 'history' ? 0 : -1} onKeyDown={handleTabKey} onClick={() => setActiveTab('history')}><Icon name="studio-video" size={16} aria-hidden="true" />ویدیوهای من{readyCount > 0 && <span className="video-studio__tab-count" aria-hidden="true">{readyCount.toLocaleString('fa-IR')}</span>}</button>
+      </div>
+      <span className="video-studio__topbar-spacer" aria-hidden="true" />
+    </header>
+    <div id={activeTab === 'create' ? 'video-create-panel' : 'video-history-panel'} role="tabpanel" aria-labelledby={activeTab === 'create' ? 'video-create-tab' : 'video-history-tab'} className="video-studio__panel">
+      {activeTab === 'create' ? <div className="video-studio__create-wrap">
+        <div className="video-studio__hero">
+          <h1><img src={PUBLIC_ASSETS.danoaMark} width={36} height={36} alt="" />چه ویدیویی بسازیم؟</h1>
+          <p>{inputMedia || inputMediaPreviewUrl ? 'بنویس عکست چطور جون بگیره.' : 'ایده‌ات رو بنویس، ویدیوش رو ببین.'}</p>
+        </div>
+        {detailError ? <InlineMessage variant="error" text={detailError} /> : null}
+        {localDemoMode ? <InlineMessage variant={demoComplete ? 'success' : 'help'} text={demoComplete ? 'تست محلی با موفقیت کامل شد؛ هیچ درخواست خارجی ارسال نشد.' : 'حالت تست محلی فعال است؛ فرم و بازبینی قابل آزمایش‌اند و هیچ اعتبار یا API خارجی مصرف نمی‌شود.'} /> : null}
+        {routeUnavailable && !optionsLoading ? <div className="video-studio__state"><InlineMessage variant="warning" text="ساخت ویدیو فعلاً آماده نیست و هزینه‌ای از شما کم نمی‌شود. کمی بعد دوباره سر بزن." /><Button variant="secondary" onClick={() => void loadOptions()}>بررسی دوباره</Button></div> : <VideoGenerationForm
+          capability={activeCapability} profiles={profiles} styleKey={styleKey} setStyleKey={change(setStyleKey)}
+          featureEnabled={featureEnabled} loading={optionsLoading} error={optionsError} onRetry={() => void loadOptions()}
+          prompt={prompt} setPrompt={change(setPrompt)} aspectRatio={aspectRatio} setAspectRatio={change(setAspectRatio)} duration={duration} setDuration={change(setDuration)}
+          inputMedia={inputMedia} inputMediaFileName={inputMediaFileName} inputMediaPreviewUrl={inputMediaPreviewUrl} imageInputAvailable={Boolean(imageCapability)}
+          mediaUploading={mediaUploading} mediaError={mediaError} onMediaSelect={(file) => void handleMediaSelect(file)} onMediaRemove={handleMediaRemove}
+          submitting={submitting} totalPriceLabel={totalPriceLabel} onOpenIdeas={() => setIdeasOpen(true)} onReview={() => { setDemoComplete(false); setReviewOpen(true); }} />}
+        {active ? <section className="video-studio__latest" aria-live="polite" aria-label="آخرین درخواست">
+          <span className={`video-studio__latest-icon${activeRunning ? '' : ' is-done'}`} aria-hidden="true"><Icon name={activeRunning ? 'spinner' : 'studio-video'} size={20} className={activeRunning ? 'video-studio__spin' : undefined} /></span>
+          <div className="video-studio__latest-copy">
+            <strong>آخرین ویدیوت</strong>
+            <span><VideoGenerationStatus status={active.status} live />{activeRunning ? <small>{formatElapsed(active.created_at)}</small> : null}</span>
+          </div>
+          {detailLoading ? <span className="video-studio__muted">در حال دریافت…</span> : null}
+          <button type="button" className="video-studio__latest-action" onClick={() => activeRunning ? setProgressModalOpen(true) : setPlayerOpen(true)}>{activeRunning ? 'دیدن وضعیت' : 'دیدن ویدیو'}</button>
+        </section> : null}
+      </div> : <VideoGenerationGallery error={historyError} items={history} loading={historyLoading} onRetry={() => void loadHistory()} onSelect={openGeneration} onCreate={() => setActiveTab('create')} />}
     </div>
+
+    <Dialog open={reviewOpen && Boolean(selectedProfile)} title="بازبینی درخواست" onClose={() => setReviewOpen(false)} showFooter={false} panelClassName="video-studio-dialog" dismissible={!submitting} closeLabel="بستن بازبینی">
+      {selectedProfile ? <div className="video-review" dir="rtl">
+        <p className="video-review__disclosure"><Icon name="sparkle" size={16} aria-hidden="true" />این ویدیو با هوش مصنوعی ساخته می‌شود.</p>
+        <p className="video-review__idea">{prompt}</p>
+        <dl className="video-review__facts">
+          <div><dt>روش ساخت</dt><dd>{inputMedia ? 'تصویر به ویدیو' : 'متن به ویدیو'}</dd></div>
+          <div><dt>سبک</dt><dd>{selectedProfile.displayName}</dd></div>
+          <div><dt>خروجی</dt><dd>{duration} ثانیه · {resolution} · {videoRatioLabel(aspectRatio)}</dd></div>
+          <div><dt>هزینه</dt><dd>{localDemoMode ? 'بدون هزینه در تست محلی' : totalPrice ? `${formatDecimalFa(totalPrice)} نوآ` : 'هنگام ثبت محاسبه می‌شود'}</dd></div>
+        </dl>
+        {!localDemoMode && unitPriceNoa ? <p className="video-review__note">هر ثانیه {formatDecimalFa(unitPriceNoa)} نوآ؛ تا تأیید نکنی چیزی کم نمی‌شه.</p> : null}
+        <div className="video-review__actions">
+          <button type="button" className="video-review__secondary" onClick={() => setReviewOpen(false)} disabled={submitting}>ویرایش</button>
+          <button type="button" className="video-review__primary" onClick={() => void handleSubmit()} disabled={submitting || mediaUploading}>
+            <Icon name={submitting ? 'spinner' : 'sparkle'} size={18} className={submitting ? 'video-studio__spin' : undefined} aria-hidden="true" />
+            {localDemoMode ? 'تکمیل تست محلی' : submitting ? 'در حال ثبت…' : 'تأیید و ساخت ویدیو'}
+          </button>
+        </div>
+      </div> : null}
+    </Dialog>
+
+    <Dialog open={playerOpen && Boolean(active)} title="ویدیوی تو" onClose={() => setPlayerOpen(false)} showFooter={false} panelClassName="video-studio-dialog video-studio-dialog--player" closeLabel="بستن ویدیو">
+      <div dir="rtl">{detailLoading && !active ? <p className="video-studio__status" role="status">در حال دریافت…</p> : <VideoGenerationPlayer generation={active} />}</div>
+    </Dialog>
+
+    <IdeaBuilderDialog open={ideasOpen} title="ایده‌ساز" mode={{ kind: 'builder', parts: videoIdeaParts }} randomizeOnOpen={!prompt.trim()} onClose={() => setIdeasOpen(false)} onUse={(idea) => { change(setPrompt)(idea); setIdeasOpen(false); window.requestAnimationFrame(() => document.getElementById('video-prompt')?.focus()); }} />
+
     {progressModalOpen && active ? <VideoGenerationProgressModal
       generation={active}
       onClose={() => setProgressModalOpen(false)}
-      onView={() => { setProgressModalOpen(false); setActiveTab('history'); }}
-      onBackToForm={() => { setProgressModalOpen(false); setActiveTab('create'); setCreateStep('form'); }}
+      onView={() => { setProgressModalOpen(false); setActiveTab('history'); setPlayerOpen(true); }}
+      onBackToForm={() => { setProgressModalOpen(false); setActiveTab('create'); }}
     /> : null}
   </div></main>;
 }

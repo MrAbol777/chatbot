@@ -1,15 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { Button } from './design-system/components';
+import Icon from './components/Icon';
 import GenerationStepper from './components/generation/GenerationStepper';
 import type { GenerationStepperState } from './components/generation/GenerationStepper';
 import type { GalleryImage, ImageTaskStatus } from './services/imageGeneration';
-import './ImageGenerationProgressModal.css';
+import './components/generation/GenerationProgressDialog.css';
 
 const IMAGE_PROGRESS_STEPS = [
-  { id: 'submitted', label: 'درخواست ثبت شد' },
-  { id: 'queued', label: 'در صف پردازش' },
-  { id: 'processing', label: 'در حال ساخت' },
-  { id: 'ready', label: 'تصویر آماده است' }
+  { id: 'submitted', label: 'ثبت شد' },
+  { id: 'queued', label: 'توی صف' },
+  { id: 'processing', label: 'در حال کشیدن' },
+  { id: 'ready', label: 'آماده است' }
 ] as const;
 
 type ImageProgressPresentation = {
@@ -22,16 +22,16 @@ type ImageProgressPresentation = {
 export function getImageProgressPresentation(status: ImageTaskStatus): ImageProgressPresentation {
   switch (status) {
     case 'COMPLETED':
-      return { currentStep: 3, state: 'success', title: 'تصویر آماده است', description: 'ساخت تصویر با موفقیت تمام شد و خروجی نهایی آماده‌ی مشاهده است.' };
+      return { currentStep: 3, state: 'success', title: 'تصویر آماده است', description: 'تصویرت ساخته شد و آماده‌ی دیدنه.' };
     case 'ERROR':
-      return { currentStep: 2, state: 'error', title: 'ساخت تصویر ناموفق بود', description: 'در پردازش این درخواست مشکلی پیش آمد. جزئیات خطا را بررسی کنید و دوباره تلاش کنید.' };
+      return { currentStep: 2, state: 'error', title: 'ساخت تصویر ناموفق بود', description: 'یه مشکلی پیش اومد. می‌تونی دوباره امتحان کنی.' };
     case 'RUNNING':
-      return { currentStep: 2, state: 'active', title: 'جزئیات تصویر در حال ساخته‌شدنه...', description: 'موتور ساخت تصویر در حال پردازش ایده و آماده‌کردن خروجی است.' };
+      return { currentStep: 2, state: 'active', title: 'دارم تصویرت رو می‌کشم...', description: 'چند لحظه صبر کن؛ داره جزئیاتش کامل می‌شه.' };
     case 'WAITING':
-      return { currentStep: 1, state: 'active', title: 'در صف پردازش تصویر هستی...', description: 'درخواست ثبت شده و به‌زودی وارد مرحله‌ی ساخت می‌شود.' };
+      return { currentStep: 1, state: 'active', title: 'توی صف ساختی...', description: 'درخواستت ثبت شده و به‌زودی ساختش شروع می‌شه.' };
     case 'QUEUE':
     default:
-      return { currentStep: 1, state: 'active', title: 'دارم ایده‌ات رو آماده می‌کنم...', description: 'درخواستت ثبت شده و سامانه در حال آماده‌کردن ساخت تصویر است.' };
+      return { currentStep: 1, state: 'active', title: 'دارم ایده‌ات رو آماده می‌کنم...', description: 'درخواستت ثبت شد؛ الان شروع می‌کنیم.' };
   }
 }
 
@@ -87,36 +87,32 @@ export default function ImageGenerationProgressModal({ item, onClose, onView, on
     };
   }, [onClose]);
 
-  return <div className="image-progress-modal__backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={dialogRef} className="image-progress-modal" role="dialog" aria-modal="true" aria-labelledby="image-progress-title" aria-describedby="image-progress-description" dir="rtl">
-      <header className="image-progress-modal__header">
-        <div>
-          <span className="image-progress-modal__eyebrow">ساخت تصویر</span>
-          <h2 id="image-progress-title">{presentation.title}</h2>
-        </div>
-        <button ref={closeButtonRef} type="button" className="image-progress-modal__close" onClick={onClose} aria-label="بستن وضعیت ساخت" title="بستن">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-        </button>
-      </header>
+  const icon = presentation.state === 'success' ? 'check-circle' : presentation.state === 'error' ? 'alert-triangle' : 'spinner';
 
-      <p id="image-progress-description" className="image-progress-modal__description" aria-live="polite">{presentation.description}</p>
-      <GenerationStepper steps={IMAGE_PROGRESS_STEPS} currentStep={presentation.currentStep} state={presentation.state} ariaLabel="مراحل واقعی ساخت تصویر" />
+  return <div className="generation-progress__backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div ref={dialogRef} className={`generation-progress is-${presentation.state}`} role="dialog" aria-modal="true" aria-labelledby="image-progress-title" aria-describedby="image-progress-description" dir="rtl">
+      <button ref={closeButtonRef} type="button" className="generation-progress__close" onClick={onClose} aria-label="بستن وضعیت ساخت" title="بستن">
+        <Icon name="x-close" size={20} aria-hidden="true" />
+      </button>
 
-      <div className="image-progress-modal__status" aria-live="polite">
-        <span className={`image-progress-modal__status-badge image-progress-modal__status-badge--${item.status.toLowerCase()}`}>
-          {!terminal ? <i aria-hidden="true" /> : item.status === 'COMPLETED' ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7" /></svg> : <strong aria-hidden="true">!</strong>}
-          <span>{item.status === 'COMPLETED' ? 'تصویر آماده است' : item.status === 'ERROR' ? 'ساخت ناموفق بود' : 'در حال ساخت'}</span>
-        </span>
-        <span>زمان سپری‌شده: {formatImageElapsed(item.createdAt)}</span>
+      <div className="generation-progress__hero">
+        <span className="generation-progress__icon" aria-hidden="true"><Icon name={icon} size={30} className={icon === 'spinner' ? 'generation-progress__spin' : undefined} /></span>
+        <h2 id="image-progress-title">{presentation.title}</h2>
+        <p id="image-progress-description" aria-live="polite">{presentation.description}</p>
+        {!terminal ? <span className="generation-progress__chips"><span className="generation-progress__elapsed"><Icon name="clock" size={14} aria-hidden="true" />{formatImageElapsed(item.createdAt)}</span></span> : null}
       </div>
 
-      {item.error ? <div className="image-progress-modal__error" role="alert"><strong>جزئیات خطا</strong><span>{item.error}</span></div> : null}
-      {!terminal ? <p className="image-progress-modal__hint">می‌توانی این پنجره را ببندی؛ ساخت تصویر در پس‌زمینه ادامه پیدا می‌کند و کارت آن در «تصاویر من» به‌روزرسانی می‌شود.</p> : null}
+      <section className="generation-progress__steps" aria-label="روند ساخت تصویر">
+        <GenerationStepper compact steps={IMAGE_PROGRESS_STEPS} currentStep={presentation.currentStep} state={presentation.state} ariaLabel="مراحل واقعی ساخت تصویر" />
+      </section>
 
-      <footer className="image-progress-modal__actions">
-        {item.status === 'COMPLETED' ? <Button type="button" onClick={onView}>مشاهده تصویر</Button> : null}
-        {item.status === 'ERROR' ? <Button type="button" variant="secondary" onClick={onRetry}>تلاش دوباره</Button> : null}
-        <Button type="button" variant={item.status === 'COMPLETED' ? 'secondary' : 'primary'} onClick={onClose}>بستن</Button>
+      {item.error ? <div className="generation-progress__error" role="alert"><Icon name="alert-triangle" size={18} aria-hidden="true" /><div><strong>چی شد؟</strong><span>{item.error}</span></div></div> : null}
+      {!terminal ? <p className="generation-progress__hint"><Icon name="info-circle" size={16} aria-hidden="true" />می‌تونی این پنجره رو ببندی؛ ساخت ادامه پیدا می‌کنه و تصویر توی «تصاویر من» میاد.</p> : null}
+
+      <footer className="generation-progress__actions">
+        {item.status === 'COMPLETED' ? <button type="button" className="generation-progress__primary" onClick={onView}><Icon name="zoom-in" size={18} aria-hidden="true" />مشاهده تصویر</button> : null}
+        {item.status === 'ERROR' ? <button type="button" className="generation-progress__primary" onClick={onRetry}><Icon name="retry" size={18} aria-hidden="true" />تلاش دوباره</button> : null}
+        <button type="button" className={terminal ? 'generation-progress__secondary' : 'generation-progress__primary'} onClick={onClose}>{terminal ? 'بستن' : 'باشه'}</button>
       </footer>
     </div>
   </div>;
