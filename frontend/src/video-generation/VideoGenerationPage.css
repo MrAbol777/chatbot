@@ -650,6 +650,8 @@ html[data-color-mode='dark'] .video-status--succeeded { color: #6ee7a0; }
   direction: rtl;
 }
 .ds-dialog-panel.video-studio-dialog--player { width: min(760px, 100%); }
+/* Failure / empty state has one short line: keep the dialog compact. */
+.ds-dialog-panel.video-studio-dialog--player:has(.video-player--empty) { width: min(480px, 100%); }
 .video-studio-dialog .ds-dialog-header { margin-bottom: 14px; }
 .video-studio-dialog .ds-dialog-header h2 { color: var(--chat-text); font: 700 1.125rem/1.5 var(--chat-font); }
 .video-studio-dialog .ds-dialog-close {
@@ -813,3 +815,13 @@ html[data-color-mode='dark'] .video-status--succeeded { color: #6ee7a0; }
   .video-card,
   .video-card__play { transition-duration: 0ms; }
 }
+
+/* Checked on phones (same fixes as the image studio). */
+@media (max-width: 700px) {
+  .video-studio__create-wrap { margin: 0 auto auto; padding-top: 4px; }
+}
+@media (max-width: 420px) {
+  .video-studio__composer-bar .video-studio__submit { flex: 1 0 100%; order: 10; margin-inline-start: 0; }
+}
+
+html[data-color-mode] .video-studio .video-studio__back.ds-button { color: var(--chat-text-secondary); background: var(--chat-surface); border-color: var(--chat-border); }

@@ -31,6 +31,8 @@ type Props = {
   walletBalance?: string | null;
   onOpenWallet?: () => void;
   onOpenStoryWorkspace?: (id: string) => void;
+  /** The child's name from the profile, for the greeting. */
+  childName?: string | null;
 };
 
 type RecentItem = {
@@ -46,9 +48,18 @@ type RecentItem = {
 const KIND_LABEL: Record<RecentItem['kind'], string> = { image: 'آخرین تصویر', video: 'آخرین ویدیو', story: 'آخرین داستان' };
 const KIND_ICON: Record<RecentItem['kind'], IconName> = { image: 'studio-image', video: 'studio-video', story: 'book' };
 const RUNNING_VIDEO = new Set(['queued', 'routing', 'submitting', 'submitted', 'processing', 'storing']);
+// Big balances in short form ("۷٫۹ میلیارد") instead of cutting digits off.
+const formatBalance = (value: string) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) && Math.abs(amount) >= 100_000
+    ? new Intl.NumberFormat('fa-IR', { notation: 'compact', maximumFractionDigits: 1 }).format(amount)
+    : formatDecimalFa(value, 1);
+};
 const newest = <T,>(items: T[], date: (item: T) => string) => [...items].sort((a, b) => new Date(date(b)).getTime() - new Date(date(a)).getTime())[0];
 
-export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory, onOpenCharacters, onOpenStoryboard, onOpenImage, onOpenVideo, onOpenDirectVideo, walletBalance = null, onOpenWallet, onOpenStoryWorkspace }: Props) {
+export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory, onOpenCharacters, onOpenStoryboard, onOpenImage, onOpenVideo, onOpenDirectVideo, walletBalance = null, onOpenWallet, onOpenStoryWorkspace, childName }: Props) {
+  // Only the first word keeps the greeting short ("سلام سارا!").
+  const firstName = String(childName || '').trim().split(/\s+/)[0] || '';
   const openTool: Record<StudioTool['id'], () => void> = {
     image: onOpenImage,
     video: onOpenVideo,
@@ -115,15 +126,15 @@ export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory,
           title="بازگشت به چت"
           startIcon={<Icon name="chevron-right" size={20} />}
         />
-        {walletBalance !== null && walletBalance !== undefined ? <button type="button" className="studio-hub__wallet" onClick={onOpenWallet} aria-label={`موجودی ${formatDecimalFa(walletBalance)} نوآ؛ رفتن به کیف پول`} title="کیف پول نوآ">
+        {walletBalance !== null && walletBalance !== undefined ? <button type="button" className="studio-hub__wallet" onClick={onOpenWallet} aria-label={`موجودی ${formatBalance(walletBalance)} نوآ؛ رفتن به کیف پول`} title="کیف پول نوآ">
           <Icon name="wallet" size={18} aria-hidden="true" />
-          <span>{formatDecimalFa(walletBalance)} <small>نوآ</small></span>
+          <span className="studio-hub__wallet-amount">{formatBalance(walletBalance)}</span><small>نوآ</small>
         </button> : null}
       </header>
       <div className="studio-hub__launcher">
         <h1 className="studio-hub__title">
           <img src={PUBLIC_ASSETS.danoaMark} width={40} height={40} alt="" />
-          چی دوست داری بسازی؟
+          {firstName ? <span>سلام <bdi>{firstName}</bdi>! <span className="studio-hub__title-question">امروز چی بسازیم؟</span></span> : 'چی دوست داری بسازی؟'}
         </h1>
         <ul className="studio-hub__tools" aria-label="ابزارهای استودیو">
           {tools.map((tool) => (

@@ -5,14 +5,16 @@ function StoryLandscape() {
   return (
     <svg viewBox="0 0 280 148" fill="none" preserveAspectRatio="xMidYMid slice" focusable="false">
       <rect width="280" height="148" fill="#ede9f6" />
-      <circle cx="225" cy="36" r="19" fill="#f9f3d8" />
+      <circle className="studio-hub__moon" cx="225" cy="36" r="19" fill="#f9f3d8" />
       <path d="M0 123C52 77 78 83 133 118c49-39 91-32 147-9v39H0Z" fill="#c9d2c2" />
       <path d="M0 138c66-15 101-21 148 1 48-12 90-15 132-7v16H0Z" fill="#a8b8a0" />
       <path d="M41 41h15m-7-7v14m128-22h8m-4-4v8" stroke="#b7a4d8" strokeWidth="2" strokeLinecap="round" />
-      <path d="m73 108 2-26m-8 1c-21-9-18-40 6-40s28 31 7 40Z" fill="#c5a8e7" />
-      <path d="M73 43c-12 8-15 22-6 40m7-40c12 8 15 22 6 40" stroke="#a88acb" strokeWidth="1.5" />
-      <path d="M66 89h16l-3 14h-10Z" fill="#b99575" />
-      <path d="m68 82 2 7m9-7-1 7" stroke="#896e5b" strokeWidth="1.5" />
+      <g className="studio-hub__balloon">
+        <path d="m73 108 2-26m-8 1c-21-9-18-40 6-40s28 31 7 40Z" fill="#c5a8e7" />
+        <path d="M73 43c-12 8-15 22-6 40m7-40c12 8 15 22 6 40" stroke="#a88acb" strokeWidth="1.5" />
+        <path d="M66 89h16l-3 14h-10Z" fill="#b99575" />
+        <path d="m68 82 2 7m9-7-1 7" stroke="#896e5b" strokeWidth="1.5" />
+      </g>
       <ellipse cx="173" cy="129" rx="24" ry="4" fill="#8f9e86" />
       <path d="M169 112c15-10 30-5 28 5-1 8-17 8-23 3" fill="#c77f4d" />
       <path d="m173 120 16-1c7-2 8-5 5-8-1 6-8 6-15 7Z" fill="#fff2da" />

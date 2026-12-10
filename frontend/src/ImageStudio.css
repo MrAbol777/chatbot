@@ -930,3 +930,14 @@ html[data-color-mode='dark'] .image-studio {
   .image-studio *,
   .image-card__actions { transition-duration: 0ms; }
 }
+
+/* Checked on phones: the submit gets its own full-width row on narrow screens
+   (it no longer drops to a lonely second line), and content starts near the top. */
+@media (max-width: 700px) {
+  .image-studio__create-wrap { margin: 0 auto auto; padding-top: 4px; }
+}
+@media (max-width: 420px) {
+  .image-studio__composer-bar .image-studio__submit { flex: 1 0 100%; order: 10; margin-inline-start: 0; }
+}
+
+html[data-color-mode] .image-studio .image-studio__back.ds-button { color: var(--chat-text-secondary); background: var(--chat-surface); border-color: var(--chat-border); }

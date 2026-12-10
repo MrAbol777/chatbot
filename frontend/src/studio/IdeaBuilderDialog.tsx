@@ -99,12 +99,18 @@ export default function IdeaBuilderDialog({ open, title, mode, randomizeOnOpen, 
         <div className={`idea-builder__card${spinning ? ' is-spinning' : ''}`}>
           <small>ایده‌ی تو</small>
           <p className="idea-builder__sentence" aria-live={spinning ? 'off' : 'polite'}>
-            {parts.map((part, index) => <Fragment key={part.key}>
-              {index ? part.joiner : ''}
+            {parts.map((part, index) => {
+              // A joiner like "، " belongs to the piece before it: the comma is glued on with a
+              // word joiner (U+2060) so a wrapped line never starts with "،".
+              const commaJoiner = part.joiner.startsWith('،');
+              const glueNextComma = parts[index + 1]?.joiner.startsWith('،');
+              return <Fragment key={part.key}>
+              {index ? (commaJoiner ? part.joiner.slice(1) : part.joiner) : ''}
               <button type="button" className="idea-builder__blank" aria-pressed={activeKey === part.key} aria-label={`${part.question} ${picks[part.key]}`} onClick={() => setActiveKey(activeKey === part.key ? null : part.key)} disabled={spinning}>
                 {picks[part.key]}<Icon name="chevron-down" size={14} aria-hidden="true" />
-              </button>
-            </Fragment>)}
+              </button>{glueNextComma ? '\u2060،' : ''}
+            </Fragment>;
+            })}
           </p>
         </div>
         {activePart ? <div className="idea-builder__options" key={activePart.key}>

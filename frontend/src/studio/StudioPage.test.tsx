@@ -61,6 +61,15 @@ describe('StudioPage', () => {
     expect(props.onOpenImage).toHaveBeenCalledOnce();
   });
 
+  it('greets the child by first name, or asks the plain question without a name', () => {
+    const { rerender } = render(<StudioPage {...handlers()} childName="  سارا  محمدی " />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('سلام سارا! امروز چی بسازیم؟');
+    rerender(<StudioPage {...handlers()} childName="" />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('چی دوست داری بسازی؟');
+    rerender(<StudioPage {...handlers()} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('چی دوست داری بسازی؟');
+  });
+
   it('keeps the other cards when one source fails', async () => {
     api.images.mockRejectedValue(new Error('offline'));
     api.stories.mockResolvedValue([{ id: 'story-1', title: 'روباه و ماه', idea: 'روباه', status: 'completed', createdAt: '2026-12-08T10:00:00Z', updatedAt: '2026-12-08T10:00:00Z' }]);

@@ -324,6 +324,48 @@ html[data-color-mode='dark'] .studio-hub__film-timeline i:nth-child(n+4) { backg
   outline-offset: 3px;
 }
 
+/* Greeting: "سلام سارا! امروز چی بسازیم؟" — the question stays quieter. */
+.studio-hub__title-question { color: var(--chat-text-secondary); font-weight: 500; }
+
+/* ---------- Living cards: a small, gentle motion on hover / focus / touch ---------- */
+.studio-hub__balloon,
+.studio-hub__moon,
+.studio-hub__sheet-star {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio-hub__balloon,
+  .studio-hub__moon,
+  .studio-hub__play-mark,
+  .studio-hub__story-sheet { transition: transform .5s cubic-bezier(.22, 1, .36, 1), filter .5s ease; }
+
+  .studio-hub__tool:is(:hover, :focus-visible, :active) .studio-hub__balloon { animation: studio-hub-float 2.4s ease-in-out infinite; }
+  .studio-hub__tool:is(:hover, :focus-visible, :active) .studio-hub__moon { filter: drop-shadow(0 0 6px rgb(249 243 216 / 90%)); transform: scale(1.08); }
+  .studio-hub__tool:is(:hover, :focus-visible, :active) .studio-hub__play-mark { animation: studio-hub-pulse 1.2s ease-in-out infinite; }
+  .studio-hub__tool:is(:hover, :focus-visible, :active) .studio-hub__film-timeline::after { animation: studio-hub-scrub 2.4s linear infinite; }
+  .studio-hub__tool:is(:hover, :focus-visible, :active) .studio-hub__story-sheet { transform: rotate(0deg) translateY(-2px); }
+  .studio-hub__tool:is(:hover, :focus-visible, :active) .studio-hub__sheet-star { animation: studio-hub-twinkle 1.4s ease-in-out infinite; }
+}
+
+@keyframes studio-hub-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-9px) rotate(-3deg); }
+}
+@keyframes studio-hub-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 1px 5px rgb(32 20 46 / 10%), 0 0 0 0 rgb(141 106 183 / 35%); }
+  50% { transform: scale(1.1); box-shadow: 0 1px 5px rgb(32 20 46 / 10%), 0 0 0 8px rgb(141 106 183 / 0%); }
+}
+@keyframes studio-hub-scrub {
+  from { left: 6%; }
+  to { left: 94%; }
+}
+@keyframes studio-hub-twinkle {
+  0%, 100% { transform: rotate(12deg) scale(1); opacity: 1; }
+  50% { transform: rotate(40deg) scale(1.25); opacity: .7; }
+}
+
 /* ---------- Small screens ---------- */
 @media (max-width: 700px) {
   .studio-hub {
@@ -387,3 +429,15 @@ html[data-color-mode='dark'] .studio-hub__film-timeline i:nth-child(n+4) { backg
   .studio-hub__tool:hover { transform: none; }
   .studio-hub__spin { animation: none; }
 }
+
+/* Checked on phones: long balances stay inside the chip; the greeting puts the
+   logo above two centred lines instead of beside them. */
+.studio-hub__wallet { max-width: min(220px, 55vw); }
+.studio-hub__wallet-amount { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) {
+  .studio-hub__title { flex-direction: column; gap: 6px; }
+  .studio-hub__title-question { display: block; }
+}
+
+/* Back button: keep the chat surface in dark mode (an older dark button rule is stronger). */
+html[data-color-mode] .studio-hub .studio-hub__back.ds-button { color: var(--chat-text-secondary); background: var(--chat-surface); border-color: var(--chat-border); }

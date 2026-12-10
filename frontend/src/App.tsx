@@ -4095,7 +4095,7 @@ function ChatApp() {
         ) : null}
         <Suspense fallback={<StudioRouteFallback />}>
           {currentView === 'support' ? <SupportCenter onBackToChat={() => navigateToView('chat')} /> : null}
-          {currentView === 'studio' ? <StudioPage onBackToHome={() => navigateToView('chat')} onOpenAnimation={openAnimationMaker} onOpenStory={openStoryMaker} onOpenCharacters={openCharacterMaker} onOpenStoryboard={openStoryboardMaker} onOpenImage={openImageStudioFromStudio} onOpenVideo={openVideoStudio} onOpenDirectVideo={openDirectSceneVideo} walletBalance={noaWallet.wallet?.availableBalance ?? null} onOpenWallet={handleOpenNoaWallet} onOpenStoryWorkspace={openStoryWorkspace} /> : null}
+          {currentView === 'studio' ? <StudioPage onBackToHome={() => navigateToView('chat')} onOpenAnimation={openAnimationMaker} onOpenStory={openStoryMaker} onOpenCharacters={openCharacterMaker} onOpenStoryboard={openStoryboardMaker} onOpenImage={openImageStudioFromStudio} onOpenVideo={openVideoStudio} onOpenDirectVideo={openDirectSceneVideo} walletBalance={noaWallet.wallet?.availableBalance ?? null} onOpenWallet={handleOpenNoaWallet} onOpenStoryWorkspace={openStoryWorkspace} childName={profile?.name} /> : null}
           {currentView === 'animation' ? <AnimationMakerPage onBack={returnToStudio} onOpenCharacterMaker={openCharacterMakerFromStory} /> : null}
           {currentView === 'story' ? <StoryMakerPage onBack={returnToStudio} workspaceId={getStoryWorkspaceIdFromPath(currentPathname)} onOpenWorkspace={openStoryWorkspace} onOpenCharacterMaker={openCharacterMakerFromStory} /> : null}
           {currentView === 'characters' ? <CharacterMakerPage onBack={returnToStudio} onOpenStoryboard={openStoryboardMaker} /> : null}

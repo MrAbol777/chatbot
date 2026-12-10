@@ -1021,3 +1021,11 @@ html[data-color-mode='dark'] .story-studio__processing-icon.is-success { color: 
   .story-studio *,
   .story-studio-dialog * { transition-duration: 0ms !important; }
 }
+
+/* Checked on phones: content starts near the top; a lone third fact spans the row. */
+@media (max-width: 700px) {
+  .story-studio__create-wrap { margin: 0 auto auto; padding-top: 4px; }
+  .story-studio__facts div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+html[data-color-mode] .story-studio .story-studio__back.ds-button { color: var(--chat-text-secondary); background: var(--chat-surface); border-color: var(--chat-border); }

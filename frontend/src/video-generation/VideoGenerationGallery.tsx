@@ -15,6 +15,8 @@ type Props = {
 
 const faNumber = (value: number | string) => Number(value).toLocaleString('fa-IR');
 const FAILED = new Set(['failed', 'cancelled', 'expired', 'provider_status_unknown']);
+// Prompts from the storyboard tool can start with Markdown ("# Title", "**…**").
+const cleanTitle = (text: string | undefined) => promptPreview(text).replace(/^[#>*\-\s]+/, '').replace(/\*\*|__|`/g, '').trim() || promptPreview(text);
 
 export default function VideoGenerationGallery({ error, items, loading, onRetry, onSelect, onCreate }: Props) {
   const readyCount = items.filter((item) => item.status === 'succeeded').length;
@@ -40,7 +42,7 @@ export default function VideoGenerationGallery({ error, items, loading, onRetry,
             <span className="video-card__play"><Icon name={running ? 'spinner' : failed ? 'alert-triangle' : 'studio-video'} size={22} className={running ? 'video-studio__spin' : undefined} /></span>
           </span>
           <span className="video-card__body">
-            <strong className="video-card__prompt">{promptPreview(item.prompt)}</strong>
+            <strong className="video-card__prompt">{cleanTitle(item.prompt)}</strong>
             <span className="video-card__meta"><VideoGenerationStatus status={item.status} /></span>
             <span className="video-card__meta">{meta}{meta ? ' · ' : ''}<time dateTime={item.created_at}>{formatVideoDate(item.created_at)}</time></span>
           </span>
