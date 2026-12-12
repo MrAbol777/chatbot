@@ -56,4 +56,61 @@ describe('Image Studio idea builder', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(textbox).toHaveValue('یه درخت بزرگ پر از سیب');
   });
+
+  it('toggles quick style presets cleanly in the prompt without auto-submitting', async () => {
+    const user = userEvent.setup();
+    render(<ImageStudio onBack={vi.fn()} />);
+    const textbox = screen.getByRole('textbox', { name: /چی توی ذهنت داری/ });
+    await user.type(textbox, 'یک فیل صورتی');
+
+    const watercolor = screen.getByRole('button', { name: 'آبرنگی' });
+    const clay = screen.getByRole('button', { name: 'خمیری' });
+
+    await user.click(watercolor);
+    expect(watercolor).toHaveAttribute('aria-pressed', 'true');
+    expect(textbox).toHaveValue('یک فیل صورتی، با رنگ‌های آبرنگی لطیف');
+
+    await user.click(clay);
+    expect(watercolor).toHaveAttribute('aria-pressed', 'false');
+    expect(clay).toHaveAttribute('aria-pressed', 'true');
+    expect(textbox).toHaveValue('یک فیل صورتی، شبیه عروسک خمیری دست‌ساز');
+
+    await user.click(clay);
+    expect(clay).toHaveAttribute('aria-pressed', 'false');
+    expect(textbox).toHaveValue('یک فیل صورتی');
+    expect(api.start).not.toHaveBeenCalled();
+  });
+
+  it('requires a subject when only a style chip is chosen, and clears the prompt with one tap', async () => {
+    const user = userEvent.setup();
+    render(<ImageStudio onBack={vi.fn()} />);
+
+    const submit = screen.getByRole('button', { name: 'ساخت تصویر' });
+    const watercolor = screen.getByRole('button', { name: 'آبرنگی' });
+    const textbox = screen.getByRole('textbox', { name: /چی توی ذهنت داری/ });
+
+    await user.click(watercolor);
+    expect(watercolor).toHaveAttribute('aria-pressed', 'true');
+    expect(submit).toBeDisabled();
+    expect(screen.getByText('حالا موضوع تصویرت رو هم بنویس تا با این سبک بسازیم.')).toBeInTheDocument();
+
+    await user.type(textbox, 'یک خانه جنگلی کوچک');
+    expect(submit).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'پاک کردن متن' }));
+    expect(textbox).toHaveValue('');
+    expect(submit).toBeDisabled();
+  });
+
+  it('fills the prompt when tapping a visual inspiration card without auto-submitting', async () => {
+    const user = userEvent.setup();
+    render(<ImageStudio onBack={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: /روباه و بالن شبانه/ }));
+    expect(screen.getByRole('textbox', { name: /چی توی ذهنت داری/ })).toHaveValue(
+      'یک روباه کوچولوی مهربان روی تپه سبز که به یک بالن بنفش درخشان در آسمان پرستاره نگاه می‌کند، به سبک انیمیشن سه‌بعدی براق'
+    );
+    expect(screen.getByRole('button', { name: 'ساخت تصویر' })).toBeEnabled();
+    expect(api.start).not.toHaveBeenCalled();
+  });
 });

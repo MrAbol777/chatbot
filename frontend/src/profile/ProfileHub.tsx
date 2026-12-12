@@ -1,6 +1,7 @@
 import {
-  Children, isValidElement, KeyboardEvent, ReactElement, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState
+  Children, isValidElement, KeyboardEvent, ReactElement, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties
 } from 'react';
+import Icon from '../components/Icon';
 import './ProfileHub.css';
 
 type PanelProps = { id: string; label: string; order?: number; icon?: ReactNode; children: ReactNode };
@@ -83,7 +84,12 @@ function ProfileHub({ name, age, phone, balanceLabel, onOpenWallet, avatarColor,
 
   return (
     <div className="profile-hub">
-      <section className="profile-hub__hero" aria-label="خلاصه حساب" hidden={Boolean(active && heroHiddenOn.includes(active.id))}>
+      <section
+        className="profile-hub__hero"
+        aria-label="خلاصه حساب"
+        hidden={Boolean(active && heroHiddenOn.includes(active.id))}
+        style={avatarColor ? ({ '--hero-accent': avatarColor } as CSSProperties) : undefined}
+      >
         <div className={`profile-hub__avatar${avatarColor ? ' has-color' : ''}`} aria-hidden="true" style={avatarColor ? { background: avatarColor } : undefined}>{initial}</div>
         <div className="profile-hub__identity">
           <h2>{name || 'کاربر دانوآ'}</h2>
@@ -94,8 +100,13 @@ function ProfileHub({ name, age, phone, balanceLabel, onOpenWallet, avatarColor,
         </div>
         {balanceLabel ? (
           <button type="button" className="profile-hub__balance" onClick={onOpenWallet} disabled={!onOpenWallet} title="کیف پول نوآ">
-            <span className="profile-hub__balance-label">موجودی نوآ</span>
-            <strong>{balanceLabel}</strong>
+            <span className="profile-hub__balance-icon" aria-hidden="true">
+              <Icon name="wallet" size={18} />
+            </span>
+            <span className="profile-hub__balance-copy">
+              <span className="profile-hub__balance-label">موجودی نوآ</span>
+              <strong>{balanceLabel}</strong>
+            </span>
           </button>
         ) : null}
       </section>

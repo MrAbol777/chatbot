@@ -4,24 +4,28 @@
 
 /* Account card */
 .profile-hub__hero {
+  --hero-accent: var(--chat-brand);
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px 18px;
-  border: 1px solid var(--chat-border);
-  border-radius: 20px;
-  background: var(--chat-surface);
+  gap: 16px;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: 22px;
+  background: radial-gradient(360px 180px at 92% 0%, color-mix(in srgb, var(--hero-accent) 18%, transparent), transparent 72%), var(--chat-surface);
 }
 .profile-hub__avatar {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 56px;
-  height: 56px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
   color: var(--chat-brand);
   background: var(--chat-brand-soft);
-  font-size: 1.5rem;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--hero-accent) 32%, transparent);
+  font-size: 1.55rem;
   font-weight: 700;
 }
 .profile-hub__identity { flex: 1; min-width: 0; }
@@ -30,84 +34,121 @@
 .profile-hub__meta li + li::before { margin-inline-end: 10px; opacity: .5; content: "•"; }
 
 .profile-hub__balance {
-  display: grid;
-  gap: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   flex: 0 0 auto;
-  min-height: 48px;
-  padding: 6px 16px;
-  border: 1px solid var(--chat-border);
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 0;
   border-radius: 16px;
   color: var(--chat-text);
-  background: var(--chat-canvas);
+  background: color-mix(in srgb, var(--chat-canvas) 78%, transparent);
   font-family: var(--chat-font);
-  text-align: center;
+  text-align: start;
   cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease;
 }
+.profile-hub__balance-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+}
+.profile-hub__balance-copy { display: grid; gap: 1px; }
 .profile-hub__balance-label { color: var(--chat-muted); font-size: .75rem; }
 .profile-hub__balance strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
 .profile-hub__balance:disabled { cursor: default; }
 
 /* Tabs: a side list on wide screens, a segmented bar on phones. */
-.profile-hub__body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; align-items: start; }
+.profile-hub__body { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 16px; align-items: start; }
 .profile-hub__tabs {
   position: sticky;
   top: 12px;
   display: grid;
   gap: 4px;
-  padding: 6px;
-  border: 1px solid var(--chat-border);
-  border-radius: 18px;
+  padding: 8px;
+  border: 0;
+  border-radius: 20px;
   background: var(--chat-chrome);
 }
 .profile-hub__tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 13px;
   color: var(--chat-text-secondary);
   background: transparent;
   font: 500 .9375rem/1.4 var(--chat-font);
   text-align: start;
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
-.profile-hub__tab.is-active { color: var(--chat-text); background: var(--chat-surface); box-shadow: var(--chat-shadow); font-weight: 700; }
+.profile-hub__tab.is-active { color: var(--chat-brand); background: var(--chat-selected); box-shadow: none; font-weight: 700; }
 .profile-hub__tab.is-active .profile-hub__tab-icon { color: var(--chat-brand); }
 .profile-hub__tab-icon { display: grid; place-items: center; width: 20px; height: 20px; }
 
 .profile-hub__panel {
   min-width: 0;
   padding: clamp(16px, 2.4vw, 24px);
-  border: 1px solid var(--chat-border);
-  border-radius: 20px;
+  border: 0;
+  border-radius: 22px;
   background: var(--chat-surface);
   animation: profile-hub-in .18s ease-out;
 }
 @keyframes profile-hub-in { from { opacity: 0; transform: translateY(4px); } }
 
+html[data-color-mode='light'] :is(.profile-hub__hero, .profile-hub__panel) {
+  box-shadow: 0 4px 20px rgb(24 14 48 / 5%);
+}
+
 .profile-hub :is(.profile-hub__balance, .profile-hub__tab, .profile-hub__panel):focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+
+@media (min-width: 821px) {
+  .profile-hub__tab.is-active::before {
+    position: absolute;
+    inset-inline-start: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--chat-brand);
+    content: '';
+    pointer-events: none;
+  }
+}
 
 @media (hover: hover) {
   .profile-hub__tab:not(.is-active):hover { color: var(--chat-text); background: var(--chat-hover); }
-  .profile-hub__balance:hover:not(:disabled) { border-color: color-mix(in srgb, var(--chat-brand) 45%, var(--chat-border)); }
+  .profile-hub__balance:hover:not(:disabled) { background: var(--chat-canvas); transform: translateY(-1px); }
 }
 
 @media (max-width: 820px) {
   .profile-hub__body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .profile-hub__tabs { position: static; display: flex; gap: 2px; padding: 4px; border-radius: 14px; }
+  .profile-hub__tabs { position: static; display: flex; gap: 4px; padding: 6px; border-radius: 16px; }
   .profile-hub__tab { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 52px; padding: 4px 2px; font-size: .75rem; text-align: center; white-space: nowrap; }
   .profile-hub__tab > span:last-child { overflow: hidden; max-width: 100%; text-overflow: ellipsis; }
 }
 
 @media (max-width: 520px) {
-  .profile-hub__hero { flex-wrap: wrap; padding: 14px; gap: 12px; }
-  .profile-hub__avatar { width: 48px; height: 48px; font-size: 1.25rem; }
-  .profile-hub__balance { flex: 1 1 100%; grid-auto-flow: column; justify-content: space-between; align-items: center; text-align: start; }
+  .profile-hub__hero { flex-wrap: wrap; padding: 16px; gap: 12px; }
+  .profile-hub__avatar { width: 52px; height: 52px; font-size: 1.35rem; }
+  .profile-hub__balance { flex: 1 1 100%; justify-content: flex-start; }
 }
 
-@media (prefers-reduced-motion: reduce) { .profile-hub__panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .profile-hub__panel { animation: none; }
+  .profile-hub__balance, .profile-hub__tab { transition: none; }
+}
 
 /* Avatar tinted with the colour the child picked for their card. */
 .profile-hub__avatar.has-color { color: #fff; }

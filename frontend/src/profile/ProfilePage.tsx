@@ -94,7 +94,17 @@ export default function ProfilePage(props: Props) {
     <main className="profile-studio" dir="rtl">
       <div className="profile-studio__shell">
         <header className="profile-studio__topbar">
-          <Button type="button" variant="ghost" iconOnly className="profile-studio__back" onClick={props.onBack} aria-label="بازگشت به گفتگوها" title="بازگشت" startIcon={<Icon name="chevron-right" size={20} />} />
+          <Button
+            type="button"
+            variant="ghost"
+            className="profile-studio__back"
+            onClick={props.onBack}
+            aria-label="بازگشت به گفتگوها"
+            title="بازگشت"
+            startIcon={<Icon name="chevron-right" size={18} />}
+          >
+            <span className="profile-studio__back-label">بازگشت</span>
+          </Button>
           <h1>پروفایل من</h1>
           <div className="profile-studio__topbar-end">{props.notifications}</div>
         </header>
@@ -105,7 +115,7 @@ export default function ProfilePage(props: Props) {
               <section aria-labelledby="profile-made-title">
                 <h3 id="profile-made-title" className="profile-studio__section-title">تا حالا ساختی</h3>
                 <ul className="profile-studio__stats">
-                  {stats.map((stat) => <li key={stat.key}>
+                  {stats.map((stat) => <li key={stat.key} data-stat={stat.key} className={stat.value === '۰' || stat.value === '0' ? 'is-zero' : 'is-nonzero'}>
                     <span className="profile-studio__stat-icon" aria-hidden="true"><Icon name={stat.icon} size={20} /></span>
                     <strong><bdi dir="ltr">{stat.value}</bdi></strong>
                     <span>{stat.label}</span>
@@ -115,12 +125,12 @@ export default function ProfilePage(props: Props) {
               <section aria-labelledby="profile-shortcuts-title">
                 <h3 id="profile-shortcuts-title" className="profile-studio__section-title">میان‌بر</h3>
                 <div className="profile-studio__shortcuts">
-                  <button type="button" className="profile-studio__shortcut" onClick={props.onOpenWallet}>
+                  <button type="button" className="profile-studio__shortcut profile-studio__shortcut--wallet" onClick={props.onOpenWallet}>
                     <span className="profile-studio__shortcut-icon" aria-hidden="true"><Icon name="wallet" size={22} /></span>
                     <span className="profile-studio__shortcut-copy"><strong>افزایش نوآ</strong><small>موجودی و خرید نوآ</small></span>
                     <Icon name="chevron-left" size={18} className="profile-studio__shortcut-arrow" aria-hidden="true" />
                   </button>
-                  <button type="button" className="profile-studio__shortcut" onClick={props.onOpenStudio}>
+                  <button type="button" className="profile-studio__shortcut profile-studio__shortcut--studio" onClick={props.onOpenStudio}>
                     <span className="profile-studio__shortcut-icon" aria-hidden="true"><Icon name="sparkle" size={22} /></span>
                     <span className="profile-studio__shortcut-copy"><strong>استودیو</strong><small>تصویر، ویدیو و داستان بساز</small></span>
                     <Icon name="chevron-left" size={18} className="profile-studio__shortcut-arrow" aria-hidden="true" />

@@ -173,13 +173,26 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         </button>
         <button
           type="button"
-          className="workspace-sidebar__action"
+          className="workspace-sidebar__action workspace-sidebar__studio"
           onClick={onOpenStudio}
           title="استودیو؛ ساخت تصویر، ویدیو، داستان و شخصیت"
           aria-label="استودیو و ابزارها"
         >
-          <Icon name="grid" size={20} aria-hidden="true" />
-          <span>استودیو و ابزارها</span>
+          <span className="workspace-sidebar__studio-icon" aria-hidden="true">
+            <Icon name="sparkles" size={16} />
+          </span>
+          <span className="workspace-sidebar__studio-copy">
+            <span className="workspace-sidebar__studio-title">استودیو و ابزارها</span>
+            <small className="workspace-sidebar__studio-sub" aria-hidden="true">
+              تصویر · ویدیو · داستان
+            </small>
+          </span>
+          <Icon
+            name="chevron-left"
+            size={14}
+            className="workspace-sidebar__studio-arrow"
+            aria-hidden="true"
+          />
         </button>
       </nav>
 
@@ -282,30 +295,31 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           {noaBalance ? <small className="workspace-sidebar__balance" dir="rtl">{compactBalance}</small> : null}
         </button>
 
-        <button
-          type="button"
-          className="workspace-sidebar__action"
-          onClick={onOpenSupport}
-          title="مرکز پشتیبانی"
-          aria-label="مرکز پشتیبانی"
-        >
-          <Icon name="headset" size={20} aria-hidden="true" />
-          <span>مرکز پشتیبانی</span>
-        </button>
+        <div className="workspace-sidebar__account-row">
+          <button
+            type="button"
+            className="workspace-sidebar__action workspace-sidebar__profile"
+            onClick={onOpenSettings}
+            title={`${profile?.name || 'پروفایل من'}؛ تنظیمات حساب کاربری`}
+            aria-label="تنظیمات حساب کاربری"
+          >
+            <span className="workspace-sidebar__avatar" aria-hidden="true">
+              {String(profile?.name || 'د').trim().charAt(0)}
+            </span>
+            <span className="workspace-sidebar__profile-name"><bdi dir="auto">{profile?.name || 'پروفایل من'}</bdi></span>
+            <Icon name="settings" size={18} className="workspace-sidebar__settings" aria-hidden="true" />
+          </button>
 
-        <button
-          type="button"
-          className="workspace-sidebar__action workspace-sidebar__profile"
-          onClick={onOpenSettings}
-          title={`${profile?.name || 'پروفایل من'}؛ تنظیمات حساب کاربری`}
-          aria-label="تنظیمات حساب کاربری"
-        >
-          <span className="workspace-sidebar__avatar" aria-hidden="true">
-            {String(profile?.name || 'د').trim().charAt(0)}
-          </span>
-          <span className="workspace-sidebar__profile-name"><bdi dir="auto">{profile?.name || 'پروفایل من'}</bdi></span>
-          <Icon name="settings" size={20} className="workspace-sidebar__settings" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            className="workspace-sidebar__support-btn"
+            onClick={onOpenSupport}
+            aria-label="مرکز پشتیبانی"
+            title="مرکز پشتیبانی"
+          >
+            <Icon name="headset" size={17} aria-hidden="true" />
+          </button>
+        </div>
       </nav>
       {children}
     </aside>

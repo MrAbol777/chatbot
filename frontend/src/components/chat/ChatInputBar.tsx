@@ -8,6 +8,15 @@ import { WEB_SEARCH_LEVEL_COPY } from '../../services/webSearch';
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
 const COMPOSER_MENU_ITEM_SELECTOR = ':is([role="menuitem"], [role="menuitemcheckbox"])';
 const MENU_VIEWPORT_GUTTER = 16;
+const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+
+const toPersianDigits = (value: string) => value.replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)] || digit);
+
+const formatRecordingTimerFa = (totalSeconds: number) => {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return toPersianDigits(`${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`);
+};
 
 export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
   id: 'image' | 'camera' | 'file';
@@ -136,6 +145,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const isComposingRef = React.useRef(false);
   const [fileOverComposer, setFileOverComposer] = React.useState(false);
   const [filesExpanded, setFilesExpanded] = React.useState(false);
+  const [recordingSeconds, setRecordingSeconds] = React.useState(0);
   const [searchLevelMenuOpen, setSearchLevelMenuOpen] = React.useState(false);
   const [isTouchDevice, setIsTouchDevice] = React.useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -163,6 +173,18 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       textarea.setSelectionRange(end, end);
     });
   };
+
+  React.useEffect(() => {
+    if (!isRecording) {
+      setRecordingSeconds(0);
+      return undefined;
+    }
+    if (isFinalizingRecording) return undefined;
+    const intervalId = window.setInterval(() => {
+      setRecordingSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [isRecording, isFinalizingRecording]);
 
   React.useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
@@ -438,7 +460,13 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                       onSendMessage();
                     }
                   }}
-                  placeholder={isRecording ? 'در حال گوش دادن… صحبت کن' : 'پیامت را بنویس…'}
+                  placeholder={
+                    isRecording
+                      ? isFinalizingRecording
+                        ? 'در حال تبدیل صدا به متن…'
+                        : 'صحبت کن، صدات اینجا نوشته می‌شه…'
+                      : 'پیامت را بنویس…'
+                  }
                   aria-label="نوشتن پیام"
                 />
               </div>
@@ -633,20 +661,52 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                   {codeMode ? <Icon name="check" size={13} className="chat-composer__mode-check" aria-hidden="true" /> : null}
                 </button>
               </div>
-            ) : <span />}
+            ) : (
+              <div className={`chat-recording-dock ${isFinalizingRecording ? 'is-finalizing' : ''}`} role="status" aria-live="polite">
+                <span className="chat-recording-dock__dot" aria-hidden="true" />
+                <span className="chat-recording-dock__bars" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="chat-recording-dock__label">
+                  {isFinalizingRecording ? 'در حال تبدیل به متن…' : 'در حال گوش دادن'}
+                </span>
+                <span className="chat-recording-dock__timer" dir="ltr">
+                  {formatRecordingTimerFa(recordingSeconds)}
+                </span>
+              </div>
+            )}
 
             {/* Recording confirms a transcript into the draft; sending stays explicit. */}
             <div className="composer-actions danoa-composer-actions chatgpt-composer-actions">
               {isRecording ? (
                 <div className={`chatgpt-recording-actions ${isFinalizingRecording ? 'is-finalizing' : ''}`} aria-busy={isFinalizingRecording}>
-                  <span className="chatgpt-recording-pulse" aria-hidden="true" />
-                  <span className="visually-hidden" role="status">{isFinalizingRecording ? 'در حال تبدیل صدا به متن' : 'در حال ضبط صدا'}</span>
-                  <button className="confirm-btn chatgpt-confirm-btn" type="button" onClick={onConfirmRecording} disabled={isFinalizingRecording} aria-label="تأیید ورودی صوتی">
-                    {isFinalizingRecording ? <span className="chatgpt-btn-spinner" aria-hidden="true" /> : null}
-                    تأیید
+                  <button
+                    className="cancel-btn chatgpt-cancel-btn"
+                    type="button"
+                    onClick={onCancelRecording}
+                    disabled={isFinalizingRecording}
+                    aria-label="لغو ضبط صدا"
+                  >
+                    <Icon name="x-close" size={16} aria-hidden="true" />
+                    <span>لغو</span>
                   </button>
-                  <button className="cancel-btn chatgpt-cancel-btn" type="button" onClick={onCancelRecording} disabled={isFinalizingRecording} aria-label="لغو ضبط صدا">
-                    لغو
+                  <button
+                    className="confirm-btn chatgpt-confirm-btn"
+                    type="button"
+                    onClick={onConfirmRecording}
+                    disabled={isFinalizingRecording}
+                    aria-label="تأیید ورودی صوتی"
+                  >
+                    {isFinalizingRecording ? (
+                      <span className="chatgpt-btn-spinner" aria-hidden="true" />
+                    ) : (
+                      <Icon name="check" size={16} aria-hidden="true" />
+                    )}
+                    <span>{isFinalizingRecording ? 'تبدیل…' : 'تأیید'}</span>
                   </button>
                 </div>
               ) : isSending ? (
