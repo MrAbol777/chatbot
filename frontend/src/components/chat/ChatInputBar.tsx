@@ -174,6 +174,16 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     });
   };
 
+  // On desktop the cursor is ready in the message box when the chat opens. Touch
+  // devices are left alone, so their keyboard does not jump up by itself.
+  React.useEffect(() => {
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(pointer: fine)').matches) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    messageInputRef.current?.focus({ preventScroll: true });
+  }, [messageInputRef]);
+
   React.useEffect(() => {
     if (!isRecording) {
       setRecordingSeconds(0);
