@@ -88,7 +88,7 @@ describe('StudioPage', () => {
     await user.click(screen.getByRole('button', { name: /گربه فضانورد روی ماه/ }));
     expect(props.onOpenImage).toHaveBeenCalledOnce();
 
-    await user.click(screen.getByRole('button', { name: /پنگوئن اسکیت‌سوار روی ابرها/ }));
+    await user.click(screen.getByRole('button', { name: /پنگوئن روی ابرها/ }));
     expect(props.onOpenVideo).toHaveBeenCalledOnce();
     expect(window.sessionStorage.getItem('danoa:video-studio-state')).toContain('پنگوئن کوچولو');
 

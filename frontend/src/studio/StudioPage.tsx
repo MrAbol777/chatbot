@@ -37,7 +37,7 @@ const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
   {
     id: 'insp-penguin',
     kind: 'video',
-    label: 'پنگوئن اسکیت‌سوار روی ابرها',
+    label: 'پنگوئن روی ابرها',
     kindLabel: 'ویدیو',
     prompt: 'یک پنگوئن کوچولو که روی ابرهای نرم اسکیت‌سواری می‌کند، نور طلایی غروب و حرکت آرام دوربین'
   },
@@ -51,7 +51,7 @@ const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
   {
     id: 'insp-candy',
     kind: 'image',
-    label: 'شهر آبنباتی زیر بارون رنگی',
+    label: 'شهر آبنباتی رنگارنگ',
     kindLabel: 'تصویر',
     prompt: 'یک شهر خیالی ساخته شده از آبنبات و کیک زیر باران رنگین‌کمانی، پر از نورهای جادویی، سبک کتاب قصه'
   }
