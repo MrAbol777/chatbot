@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatMessageItem } from './ChatMessageItem';
@@ -198,4 +198,23 @@ it('shows a distinct status for each file while a sent message uploads', () => {
 
   expect(screen.getByText('بارگذاری شد')).toBeInTheDocument();
   expect(screen.getByText('در حال بارگذاری')).toBeInTheDocument();
+});
+
+it('offers "عمیق‌تر بگرد" under a web answer that was not already the deepest', () => {
+  const onSearchDeeper = vi.fn();
+  const message = {
+    role: 'assistant' as const, content: 'پایتخت فرانسه پاریسه.', timestamp: '2026-12-12T12:00:00Z', streamStatus: 'completed' as const,
+    webSearch: { level: 'low' as const, queries: ['پایتخت فرانسه'], sources: [] }
+  };
+  const props = {
+    index: 1, isLastAssistant: true, isSending: false, renderBotAvatar: () => null,
+    onRetryStreamMessage: vi.fn(), onFeedback: vi.fn(), onOpenStudio: vi.fn(),
+    onOpenNoaWallet: vi.fn(), onSendMessage: vi.fn(), onOpenImagePreview: vi.fn(), onSearchDeeper
+  };
+  const { rerender } = render(<ChatMessageItem message={message} {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'عمیق‌تر بگرد' }));
+  expect(onSearchDeeper).toHaveBeenCalledWith(message);
+
+  rerender(<ChatMessageItem message={{ ...message, webSearch: { ...message.webSearch, level: 'high' as const } }} {...props} />);
+  expect(screen.queryByRole('button', { name: 'عمیق‌تر بگرد' })).toBeNull();
 });

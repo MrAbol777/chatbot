@@ -26,6 +26,7 @@ import NoaPage from './noa/NoaPage';
 import { fetchPendingNoaNotifications } from './noa/noa.service';
 import { useNoaWallet } from './noa/useNoaWallet';
 import { useWebSearch } from './services/useWebSearch';
+import type { WebSearchLevel } from './services/webSearch';
 import type { InsufficientBalanceDetails } from './noa/insufficientBalance';
 import {
   authNoticeMessage,
@@ -2663,7 +2664,7 @@ function ChatApp() {
     }
   };
 
-  const handleSendMessage = async (value?: string) => {
+  const handleSendMessage = async (value?: string, override?: { webSearchLevel?: WebSearchLevel }) => {
     if (!profile || isSending || sendInFlightRef.current) {
       return;
     }
@@ -2686,7 +2687,11 @@ function ChatApp() {
     if (!sendSnapshot) return;
     sendInFlightRef.current = true;
     // Web search applies to a plain text message only; the server prices it.
-    const webSearchRequest = webSearch.requestFor(hasAttachments);
+    // "عمیق‌تر بگرد" asks with a given depth even if search is switched off, when it is on offer.
+    const overrideLevel = override?.webSearchLevel;
+    const webSearchRequest = overrideLevel && !hasAttachments && webSearch.options.levels.some((item) => item.level === overrideLevel)
+      ? { level: overrideLevel }
+      : webSearch.requestFor(hasAttachments);
     const codeMode = chatCodeMode && Boolean(content) && attachmentsAtSend.length === 0;
 
     const effectiveUserText = content || (documentsAtSend.length ? 'این فایل را خلاصه کن.' : 'لطفاً محتوای عکس را توضیح بده.');
@@ -4503,6 +4508,10 @@ function ChatApp() {
                 onOpenStudio={openImageStudioFromChat}
                 onOpenNoaWallet={handleOpenNoaWallet}
                 onSendMessage={(val) => void handleSendMessage(val)}
+                onSearchDeeper={webSearch.options.levels.some((item) => item.level === 'high') ? (msg) => {
+                  const asked = visibleMessages.slice(0, visibleMessages.indexOf(msg)).reverse().find((item) => item.role === 'user')?.content?.trim();
+                  if (asked) void handleSendMessage(asked, { webSearchLevel: 'high' });
+                } : undefined}
                 onOpenImagePreview={setImagePreview}
               />
             ))

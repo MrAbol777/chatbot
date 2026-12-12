@@ -3,7 +3,7 @@ import Icon, { type IconName } from '../Icon';
 import ImageAttachmentList from './ImageAttachmentList';
 import { ImageAttachment, DocumentAttachment } from '../../types/chat.types';
 import { type WebSearchControlProps } from './WebSearchControl';
-import SearchDepthPicker from './SearchDepthPicker';
+import { WEB_SEARCH_DEPTH_ZONES } from './SearchDepthPicker';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
 const COMPOSER_MENU_ITEM_SELECTOR = ':is([role="menuitem"], [role="menuitemcheckbox"])';
@@ -146,7 +146,8 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const [fileOverComposer, setFileOverComposer] = React.useState(false);
   const [filesExpanded, setFilesExpanded] = React.useState(false);
   const [recordingSeconds, setRecordingSeconds] = React.useState(0);
-  const [searchLevelMenuOpen, setSearchLevelMenuOpen] = React.useState(false);
+  // Bumped on each depth change so the little "where am I" bubble replays.
+  const [depthFlash, setDepthFlash] = React.useState(0);
   const [isTouchDevice, setIsTouchDevice] = React.useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(pointer: coarse)').matches
@@ -154,8 +155,6 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   );
   const searchPillRef = React.useRef<HTMLDivElement>(null);
   const searchLevelTriggerRef = React.useRef<HTMLButtonElement>(null);
-  const searchLevelItemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
-  const searchLevelMenuId = React.useId();
   const filesSummaryRef = React.useRef<HTMLButtonElement>(null);
   const filesCollapseRef = React.useRef<HTMLButtonElement>(null);
   const codeModeUnavailable = attachments.length > 0;
@@ -218,47 +217,19 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   }, [isMobileKeyboardOpen, documentAttachments.length]);
 
   React.useEffect(() => {
-    if (!webSearch?.on || Boolean(webSearch?.disabledReason) || attachmentMenuOpen || isRecording) {
-      setSearchLevelMenuOpen(false);
-    }
-  }, [webSearch?.on, webSearch?.disabledReason, attachmentMenuOpen, isRecording]);
+    if (!depthFlash) return undefined;
+    const timer = window.setTimeout(() => setDepthFlash(0), 1400);
+    return () => window.clearTimeout(timer);
+  }, [depthFlash]);
 
-  React.useEffect(() => {
-    if (!searchLevelMenuOpen) return undefined;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!searchPillRef.current?.contains(event.target as Node)) {
-        setSearchLevelMenuOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [searchLevelMenuOpen]);
-
-  React.useEffect(() => {
-    if (!searchLevelMenuOpen || !webSearch) return;
-    const selectedIndex = Math.max(0, webSearch.options.levels.findIndex((item) => item.level === webSearch.level));
-    searchLevelItemRefs.current[selectedIndex]?.focus();
-  }, [searchLevelMenuOpen, webSearch?.level, webSearch?.options.levels]);
-
-  const handleSearchLevelKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const levels = webSearch?.options.levels || [];
-    if (!levels.length || !['Escape', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.key === 'Escape') {
-      setSearchLevelMenuOpen(false);
-      searchLevelTriggerRef.current?.focus();
-      return;
-    }
-    const index = searchLevelItemRefs.current.findIndex((node) => node === document.activeElement);
-    let next = index;
-    if (event.key === 'ArrowDown') next = (index + 1) % levels.length;
-    else if (event.key === 'ArrowUp') next = (index - 1 + levels.length) % levels.length;
-    else if (event.key === 'Home') next = 0;
-    else next = levels.length - 1;
-    searchLevelItemRefs.current[next]?.focus();
+  // One tap goes one step deeper (and back to the top after the deepest).
+  const cycleSearchDepth = () => {
+    if (!webSearch || webSearch.disabledReason) return;
+    const levels = webSearch.options.levels;
+    if (levels.length < 2) return;
+    const index = Math.max(0, levels.findIndex((item) => item.level === webSearch.level));
+    webSearch.onSelectLevel(levels[(index + 1) % levels.length].level);
+    setDepthFlash(Date.now());
   };
 
   React.useLayoutEffect(() => {
@@ -499,7 +470,6 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                       aria-expanded={attachmentMenuOpen}
                       aria-controls={attachmentMenuOpen ? ATTACHMENT_MENU_ID : undefined}
                       onClick={() => {
-                        setSearchLevelMenuOpen(false);
                         onAttachmentMenuOpenChange(!attachmentMenuOpen);
                       }}
                     >
@@ -571,7 +541,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                 {webSearch ? (
                   <div
                     ref={searchPillRef}
-                    className={`chat-composer__search-pill ${webSearch.on ? 'is-active' : ''} ${searchLevelMenuOpen ? 'is-menu-open' : ''}`}
+                    className={`chat-composer__search-pill ${webSearch.on ? 'is-active' : ''}`}
                   >
                     <button
                       type="button"
@@ -584,7 +554,6 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                           webSearch.onBlockedClick?.(webSearch.disabledReason);
                           return;
                         }
-                        setSearchLevelMenuOpen(false);
                         webSearch.onToggle(!webSearch.on);
                       }}
                     >
@@ -597,36 +566,22 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                         <button
                           ref={searchLevelTriggerRef}
                           type="button"
-                          className="chat-composer__search-level-trigger"
-                          aria-haspopup="menu"
-                          aria-expanded={searchLevelMenuOpen}
-                          aria-controls={searchLevelMenuOpen ? searchLevelMenuId : undefined}
-                          aria-label={`سطح جستجو: ${currentSearchLevel.label}`}
+                          className={`chat-composer__search-level-trigger depth-cycle depth-cycle--${currentSearchLevel.level}`}
+                          aria-label={`عمق جستجو: ${currentSearchLevel.label}. بزن تا عمیق‌تر بشه`}
+                          title="بزن تا عمیق‌تر بگرده"
                           disabled={Boolean(webSearch.disabledReason)}
-                          onClick={() => {
-                            if (attachmentMenuOpen) onAttachmentMenuOpenChange(false);
-                            setSearchLevelMenuOpen((open) => !open);
-                          }}
+                          onClick={cycleSearchDepth}
                         >
                           <i className="depth-gauge" data-depth={currentSearchLevel.level} aria-hidden="true"><b /><b /><b /></i>
                           <span>{currentSearchLevel.label}</span>
-                          <Icon name="chevron-down" size={12} className="chat-composer__search-chevron" aria-hidden="true" />
                         </button>
+                        {depthFlash ? (
+                          <span key={depthFlash} className="depth-cycle__bubble" role="status">
+                            <strong>{currentSearchLevel.label}</strong>
+                            <small>{WEB_SEARCH_DEPTH_ZONES[currentSearchLevel.level]}</small>
+                          </span>
+                        ) : null}
                       </>
-                    ) : null}
-                    {searchLevelMenuOpen && webSearch.on ? (
-                      <SearchDepthPicker
-                        id={searchLevelMenuId}
-                        levels={webSearch.options.levels}
-                        value={webSearch.level}
-                        itemRefs={searchLevelItemRefs}
-                        onSelect={webSearch.onSelectLevel}
-                        onCommit={() => {
-                          setSearchLevelMenuOpen(false);
-                          searchLevelTriggerRef.current?.focus();
-                        }}
-                        onKeyDown={handleSearchLevelKeyDown}
-                      />
                     ) : null}
                   </div>
                 ) : null}
@@ -676,9 +631,9 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                     onClick={onCancelRecording}
                     disabled={isFinalizingRecording}
                     aria-label="لغو ضبط صدا"
+                    title="لغو ضبط صدا"
                   >
                     <Icon name="x-close" size={16} aria-hidden="true" />
-                    <span>لغو</span>
                   </button>
                   <button
                     className="confirm-btn chatgpt-confirm-btn"
@@ -690,7 +645,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                     {isFinalizingRecording ? (
                       <span className="chatgpt-btn-spinner" aria-hidden="true" />
                     ) : (
-                      <Icon name="check" size={16} aria-hidden="true" />
+                      <Icon name="check" size={15} aria-hidden="true" />
                     )}
                     <span>{isFinalizingRecording ? 'تبدیل…' : 'تأیید'}</span>
                   </button>

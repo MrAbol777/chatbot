@@ -224,7 +224,7 @@ describe('chat composer modes', () => {
     }
   });
 
-  it('exposes quick mode toggles and search-depth popover on the composer toolbar', () => {
+  it('exposes quick mode toggles and a one-tap search depth on the composer toolbar', () => {
     const onToggleCodeMode = vi.fn();
     const onWebToggle = vi.fn();
     const onSelectLevel = vi.fn();
@@ -257,40 +257,20 @@ describe('chat composer modes', () => {
     const webChip = screen.getByRole('button', { name: 'جستجوی عمیق' });
     expect(webChip).toHaveAttribute('aria-pressed', 'true');
 
-    const levelTrigger = screen.getByRole('button', { name: 'سطح جستجو: متوسط' });
-    expect(levelTrigger).toHaveAttribute('aria-haspopup', 'menu');
-    expect(levelTrigger).toHaveAttribute('aria-expanded', 'false');
+    // One tap goes one step deeper; there is no menu to open.
+    const levelTrigger = screen.getByRole('button', { name: /عمق جستجو: متوسط/ });
+    expect(levelTrigger).not.toHaveAttribute('aria-haspopup');
     fireEvent.click(levelTrigger);
-
-    expect(levelTrigger).toHaveAttribute('aria-expanded', 'true');
-    const levelMenu = screen.getByRole('menu', { name: 'عمق جستجوی وب' });
-    expect(within(levelMenu).getByText('کوتاه و سریع')).toBeInTheDocument();
-    expect(within(levelMenu).getByText('متعادل')).toBeInTheDocument();
-    expect(within(levelMenu).getByText('دقیق‌تر، کمی کندتر')).toBeInTheDocument();
-
-    const activeOption = within(levelMenu).getByRole('menuitemradio', { name: /متوسط/ });
-    expect(activeOption).toHaveAttribute('aria-checked', 'true');
-    expect(activeOption).toHaveFocus();
-
-    fireEvent.keyDown(activeOption, { key: 'Escape' });
+    expect(onSelectLevel).toHaveBeenCalledWith('high');
+    // The level is owned by the parent (a mock here), so the bubble names the current one.
+    expect(screen.getByText('زیر آب')).toBeInTheDocument();
     expect(screen.queryByRole('menu', { name: 'عمق جستجوی وب' })).not.toBeInTheDocument();
-    expect(levelTrigger).toHaveFocus();
-
-    fireEvent.click(levelTrigger);
-    const lowOption = within(screen.getByRole('menu', { name: 'عمق جستجوی وب' })).getByRole(
-      'menuitemradio',
-      { name: /سریع/ }
-    );
-    fireEvent.click(lowOption);
-    expect(onSelectLevel).toHaveBeenCalledWith('low');
-    expect(screen.queryByRole('menu', { name: 'عمق جستجوی وب' })).not.toBeInTheDocument();
-    expect(levelTrigger).toHaveFocus();
 
     unmount();
     renderInput({
       attachmentMenuOpen: false,
       webSearch: { ...webSearch, on: false }
     });
-    expect(screen.queryByRole('button', { name: /سطح جستجو/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /عمق جستجو/ })).not.toBeInTheDocument();
   });
 });
