@@ -1886,3 +1886,42 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-card .danoa-com
   }
   html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-composer__search-level-trigger .chat-composer__search-chevron { width: 12px; height: 12px; }
 }
+
+/* ---------- Phones: header is only two floating buttons ----------
+   No bar, no title, no rule: the menu and new-chat buttons float as soft glass
+   circles over the page. The title stays for screen readers. */
+@media (max-width: 767px) {
+  .chat-workspace .chat-mobile-header {
+    min-height: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 4px;
+    border-bottom: 0;
+    background: linear-gradient(to bottom, var(--chat-canvas) 55%, transparent);
+    pointer-events: none;
+  }
+  .chat-workspace .chat-mobile-header > * { pointer-events: auto; }
+  .chat-workspace .chat-mobile-header__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .chat-workspace .chat-mobile-header { justify-content: space-between; }
+  .chat-workspace .chat-sidebar-launcher,
+  .chat-workspace .chat-mobile-header__new {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border: 1px solid color-mix(in srgb, var(--chat-border) 70%, transparent);
+    color: var(--chat-text);
+    background: color-mix(in srgb, var(--chat-surface) 82%, transparent);
+    box-shadow: 0 4px 14px rgba(20, 12, 40, .08);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  .chat-workspace .chat-mobile-header__new { color: var(--chat-text); }
+  .chat-workspace .chat-mobile-header :is(.chat-sidebar-launcher, .chat-mobile-header__new):active {
+    transform: scale(.94);
+  }
+}

@@ -12,13 +12,15 @@ describe('useWebSearch', () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
 
-  it('is off until the user switches it on, and then stays on after messages are sent', async () => {
+  it('is on by default, and stays on after messages are sent', async () => {
     mockOffer();
     const { result } = renderHook(() => useWebSearch(true));
     await waitFor(() => expect(result.current.available).toBe(true));
-    expect(result.current.on).toBe(false);
-    expect(result.current.requestFor(false)).toBeUndefined();
+    expect(result.current.on).toBe(true);
+    expect(result.current.requestFor(false)).toEqual({ level: 'low' });
 
+    act(() => result.current.setOn(false));
+    expect(result.current.requestFor(false)).toBeUndefined();
     act(() => result.current.setOn(true));
     expect(result.current.on).toBe(true);
     expect(result.current.requestFor(false)).toEqual({ level: 'low' });
@@ -74,17 +76,17 @@ describe('useWebSearch', () => {
     expect(result.current.on).toBe(true);
   });
 
-  it('is switched off for good when the user signs out', async () => {
+  it('forgets the choice when the user signs out, so the next person gets the default', async () => {
     mockOffer();
     const { result, rerender } = renderHook(({ signedIn }) => useWebSearch(signedIn), { initialProps: { signedIn: true } });
     await waitFor(() => expect(result.current.available).toBe(true));
-    act(() => result.current.setOn(true));
+    act(() => result.current.setOn(false));
 
     rerender({ signedIn: false });
     await waitFor(() => expect(result.current.available).toBe(false));
-    expect(window.localStorage.getItem('danoa.webSearch.on')).toBe('0');
+    expect(window.localStorage.getItem('danoa.webSearch.on')).toBeNull();
     rerender({ signedIn: true });
     await waitFor(() => expect(result.current.available).toBe(true));
-    expect(result.current.on).toBe(false);
+    expect(result.current.on).toBe(true);
   });
 });

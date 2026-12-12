@@ -51,11 +51,24 @@ export const readSavedWebSearchLevel = (): WebSearchLevel => {
 
 const ON_STORAGE_KEY = 'danoa.webSearch.on';
 
+/** Search is on for someone who never chose; an explicit choice is remembered. */
+export const DEFAULT_WEB_SEARCH_ON = true;
+
 export const readSavedWebSearchOn = (): boolean => {
   try {
-    return window.localStorage.getItem(ON_STORAGE_KEY) === '1';
+    const saved = window.localStorage.getItem(ON_STORAGE_KEY);
+    return saved === null ? DEFAULT_WEB_SEARCH_ON : saved === '1';
   } catch {
-    return false;
+    return DEFAULT_WEB_SEARCH_ON;
+  }
+};
+
+/** Forget the choice, so the next person gets the default. */
+export const clearSavedWebSearchOn = () => {
+  try {
+    window.localStorage.removeItem(ON_STORAGE_KEY);
+  } catch {
+    /* nothing was saved */
   }
 };
 

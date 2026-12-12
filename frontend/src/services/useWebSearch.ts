@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  DEFAULT_WEB_SEARCH_ON,
   NO_WEB_SEARCH,
+  clearSavedWebSearchOn,
   fetchWebSearchOptions,
   pickWebSearchLevel,
   readSavedWebSearchLevel,
@@ -37,9 +39,9 @@ export function useWebSearch(signedIn: boolean) {
   useEffect(() => {
     if (!signedIn) {
       setOptions(NO_WEB_SEARCH);
-      // The next person on a shared device must not inherit a switch left on.
-      setWantedOn(false);
-      saveWebSearchOn(false);
+      // The next person on a shared device must not inherit a previous choice.
+      setWantedOn(DEFAULT_WEB_SEARCH_ON);
+      clearSavedWebSearchOn();
       return undefined;
     }
     const controller = new AbortController();
