@@ -1,0 +1,164 @@
+/* The search-depth dive. The sea keeps its own colours in both themes. */
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-composer__level-popover.depth-picker,
+.depth-picker {
+  width: min(292px, calc(100vw - 32px));
+  padding: 6px;
+  gap: 4px;
+  border-radius: 18px;
+  animation: depth-rise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.depth-picker__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px;
+}
+
+.depth-picker__head strong { font-size: 0.8rem; font-weight: 700; }
+.depth-picker__head small { font-size: 0.68rem; opacity: 0.6; }
+
+.depth-picker__sea {
+  --layer: 58px;
+  position: relative;
+  display: grid;
+  grid-auto-rows: var(--layer);
+  overflow: hidden;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #1d8fd1 0%, #2559b8 36%, #2b2f86 68%, #14113f 100%);
+  color: #fff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.depth-picker__sea:active { cursor: grabbing; }
+
+.depth-picker__wave {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9px;
+  background: radial-gradient(circle at 12px -3px, rgba(255, 255, 255, 0.6) 9px, transparent 10px) repeat-x 0 0 / 24px 9px;
+  animation: depth-wave 2.6s linear infinite;
+  pointer-events: none;
+}
+
+.depth-picker__rail {
+  position: absolute;
+  top: calc(var(--layer) / 2);
+  bottom: calc(var(--layer) / 2);
+  left: 27px;
+  border-left: 2px dashed rgba(255, 255, 255, 0.3);
+  pointer-events: none;
+}
+
+.depth-picker__diver {
+  position: absolute;
+  left: 12px;
+  top: calc(var(--layer) * var(--depth-index) + var(--layer) / 2 - 16px);
+  width: 32px;
+  height: 32px;
+  transition: top 0.48s cubic-bezier(0.34, 1.45, 0.5, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.depth-picker__diver b {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #fff;
+  color: #4c2fc4;
+  box-shadow: 0 0 16px rgba(160, 220, 255, 0.85);
+  animation: depth-bob 2.2s ease-in-out infinite;
+}
+
+/* Sonar rings around the diver. */
+.depth-picker__diver i {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+  animation: depth-sonar 2s ease-out infinite;
+}
+
+.depth-picker__diver i + i { animation-delay: 1s; }
+
+.depth-picker__diver em {
+  position: absolute;
+  bottom: 70%;
+  left: 40%;
+  width: 6px;
+  height: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  opacity: 0;
+  animation: depth-bubble 1.8s ease-in infinite;
+}
+
+.depth-picker__diver em:nth-of-type(2) { left: 68%; width: 4px; height: 4px; animation-delay: 0.6s; }
+.depth-picker__diver em:nth-of-type(3) { left: 16%; width: 5px; height: 5px; animation-delay: 1.2s; }
+
+.depth-picker__sea .depth-picker__layer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: var(--layer);
+  margin: 0;
+  padding: 0 12px 0 52px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: inherit;
+  transition: background-color 0.2s;
+}
+
+.depth-picker__sea .depth-picker__layer:hover { background: rgba(255, 255, 255, 0.09); }
+.depth-picker__sea .depth-picker__layer.is-selected { background: rgba(255, 255, 255, 0.16); }
+.depth-picker__sea .depth-picker__layer:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+
+.depth-picker__copy { display: grid; gap: 1px; }
+.depth-picker__copy strong { font-size: 0.86rem; font-weight: 700; line-height: 1.4; }
+.depth-picker__copy small { font-size: 0.7rem; line-height: 1.4; opacity: 0.8; }
+
+.depth-picker__zone {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.64rem;
+  opacity: 0.55;
+  transition: opacity 0.2s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+
+.depth-picker__layer.is-selected .depth-picker__zone { opacity: 1; transform: scale(1.1); }
+
+/* Three little bars on the composer pill: how deep the current level goes. */
+.depth-gauge { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
+.depth-gauge b { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.28; transition: opacity 0.2s; }
+.depth-gauge b:nth-child(1) { height: 5px; }
+.depth-gauge b:nth-child(2) { height: 8px; }
+.depth-gauge b:nth-child(3) { height: 11px; }
+.depth-gauge[data-depth='low'] b:nth-child(-n + 1),
+.depth-gauge[data-depth='medium'] b:nth-child(-n + 2),
+.depth-gauge[data-depth='high'] b { opacity: 1; }
+
+@keyframes depth-rise { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+@keyframes depth-wave { to { background-position: 24px 0; } }
+@keyframes depth-bob { 50% { transform: translateY(-3px); } }
+@keyframes depth-sonar { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.9); opacity: 0; } }
+@keyframes depth-bubble { 20% { opacity: 1; } to { transform: translateY(-22px); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .depth-picker,
+  .depth-picker * { animation: none !important; transition: none !important; }
+}

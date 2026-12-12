@@ -3,7 +3,7 @@ import Icon, { type IconName } from '../Icon';
 import ImageAttachmentList from './ImageAttachmentList';
 import { ImageAttachment, DocumentAttachment } from '../../types/chat.types';
 import { type WebSearchControlProps } from './WebSearchControl';
-import { WEB_SEARCH_LEVEL_COPY } from '../../services/webSearch';
+import SearchDepthPicker from './SearchDepthPicker';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
 const COMPOSER_MENU_ITEM_SELECTOR = ':is([role="menuitem"], [role="menuitemcheckbox"])';
@@ -608,49 +608,25 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                             setSearchLevelMenuOpen((open) => !open);
                           }}
                         >
+                          <i className="depth-gauge" data-depth={currentSearchLevel.level} aria-hidden="true"><b /><b /><b /></i>
                           <span>{currentSearchLevel.label}</span>
                           <Icon name="chevron-down" size={12} className="chat-composer__search-chevron" aria-hidden="true" />
                         </button>
                       </>
                     ) : null}
                     {searchLevelMenuOpen && webSearch.on ? (
-                      <div
+                      <SearchDepthPicker
                         id={searchLevelMenuId}
-                        className="chat-composer__level-popover"
-                        role="menu"
-                        aria-label="عمق جستجوی وب"
+                        levels={webSearch.options.levels}
+                        value={webSearch.level}
+                        itemRefs={searchLevelItemRefs}
+                        onSelect={webSearch.onSelectLevel}
+                        onCommit={() => {
+                          setSearchLevelMenuOpen(false);
+                          searchLevelTriggerRef.current?.focus();
+                        }}
                         onKeyDown={handleSearchLevelKeyDown}
-                      >
-                        <div className="chat-composer__level-popover-head">عمق جستجو</div>
-                        {webSearch.options.levels.map((item, index) => {
-                          const copy = WEB_SEARCH_LEVEL_COPY[item.level];
-                          const selected = item.level === webSearch.level;
-                          return (
-                            <button
-                              key={item.level}
-                              ref={(node) => { searchLevelItemRefs.current[index] = node; }}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={selected}
-                              className={`chat-composer__level-option ${selected ? 'is-selected' : ''}`}
-                              tabIndex={-1}
-                              onClick={() => {
-                                webSearch.onSelectLevel(item.level);
-                                setSearchLevelMenuOpen(false);
-                                searchLevelTriggerRef.current?.focus();
-                              }}
-                            >
-                              <span className="chat-composer__level-option-copy">
-                                <strong>{copy.label}</strong>
-                                <small>{copy.hint}</small>
-                              </span>
-                              <span className="chat-composer__level-option-check" aria-hidden="true">
-                                {selected ? <Icon name="check" size={15} /> : null}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      />
                     ) : null}
                   </div>
                 ) : null}
