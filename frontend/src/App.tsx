@@ -95,6 +95,7 @@ import {
 } from './authTransition';
 import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
+import { ChatThinking } from './components/chat/ChatThinking';
 import { useChatScrollAnchor } from './components/chat/useChatScrollAnchor';
 import { ChatInputBar } from './components/chat/ChatInputBar';
 import { ChatWelcome } from './components/chat/ChatWelcome';
@@ -4527,12 +4528,7 @@ function ChatApp() {
               <div className="bubble markdown-body chatgpt-assistant-body">
                 <ChatReplyIdentity avatar={renderBotAvatar()} isWriting />
                 <div className="chat-reply__content" dir="auto">
-                  <span>{WAITING_MESSAGES[waitingTextIndex]}</span>
-                  <span className="typing-dots" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
+                  <ChatThinking label={`${WAITING_MESSAGES[waitingTextIndex]}…`} />
                 </div>
               </div>
             </div>

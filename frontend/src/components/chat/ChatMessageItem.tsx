@@ -10,6 +10,9 @@ import { TeachingFlow, TeachingImages } from './ChatTeachingVisuals';
 import InsufficientBalanceNotice from '../InsufficientBalanceNotice';
 import { WebSearchProgress, WebSearchSources } from './WebSearchSources';
 import { collectTextMap, rangeFor, setSpeakingHighlight } from './speechHighlight';
+import { buildExplainLineMessage, buildFollowupChips, codeLanguageLabel } from './followupChips';
+import { ChatThinking } from './ChatThinking';
+import './ChatMessageExtras.css';
 
 interface ChatMessageItemProps {
   message: ChatMessage;
@@ -110,6 +113,13 @@ const HAS_MATH = /\$\$|\$(?![\s$])[^$\r\n]+\$|^ {0,3}```math\b/m;
 
 const StreamingMarkdownContext = React.createContext(false);
 
+/** Lets a code line ask Danoa to explain it. Absent while the answer is still streaming. */
+interface CodeLineActions {
+  onAskLine: (line: string) => void;
+  disabled: boolean;
+}
+const CodeLineActionsContext = React.createContext<CodeLineActions | null>(null);
+
 const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ children }) => {
   // Markdown's pre element identifies a block even when no language is given.
   const code = React.Children.toArray(children)[0];
@@ -122,6 +132,8 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
   const match = /language-([^\s]+)/.exec(className || '');
   const lang = match ? match[1] : '';
   const isStreaming = useContext(StreamingMarkdownContext);
+  const lineActions = useContext(CodeLineActionsContext);
+  const [activeLine, setActiveLine] = useState<number | null>(null);
   const codeString = String(codeContent).replace(/\n$/, '');
   const isAirplaneRollDiagram = lang === 'danoa-diagram' && codeString.trim() === 'airplane-roll';
 
@@ -153,12 +165,14 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
   if (lang === 'danoa-images') return isStreaming ? null : <TeachingImages content={codeString} />;
   if (lang === 'danoa-image-query') return null;
 
+  const canAskLine = Boolean(lineActions) && !isStreaming && typeof codeContent === 'string';
+
   return (
-    <div className="chatgpt-codeblock" dir="ltr">
+    <div className={`chatgpt-codeblock ${copied ? 'is-copied' : ''}`} dir="ltr">
       <div className="chatgpt-codeblock__header">
-        <span className="chatgpt-codeblock__lang">{lang || 'code'}</span>
+        <span className="chatgpt-codeblock__lang" dir="rtl" title={lang || 'code'}>{codeLanguageLabel(lang)}</span>
         <div className="chatgpt-codeblock__actions" dir="rtl">
-          <button type="button" onClick={handleCopy} className="chatgpt-codeblock__copy-btn">
+          <button type="button" onClick={handleCopy} className={`chatgpt-codeblock__copy-btn ${copied ? 'is-copied' : ''}`}>
             <Icon name={copied ? 'check' : 'copy'} size={16} aria-hidden="true" />
             <span>{copied ? 'کپی شد' : 'کپی کد'}</span>
           </button>
@@ -172,8 +186,32 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
         {copyStatus === 'manual' ? 'کد انتخاب شد. با میان‌بر کپی دستگاه آن را بردار.' : copyStatus === 'failed' ? 'کپی انجام نشد. کد را انتخاب و دستی کپی کن.' : copied ? 'کد کپی شد.' : ''}
       </span>
       <pre className="chatgpt-codeblock__pre">
-        <code className={className} ref={codeRef}>
-          {codeContent}
+        <code className={`${className || ''} chatgpt-code-lines`.trim()} ref={codeRef}>
+          {typeof codeContent === 'string' ? codeString.split('\n').map((line, lineIndex) => (
+            <span
+              key={lineIndex}
+              className={`code-line ${activeLine === lineIndex ? 'is-active' : ''}`}
+              onClick={canAskLine && line.trim() ? () => setActiveLine((current) => current === lineIndex ? null : lineIndex) : undefined}
+            >
+              <span className="code-line__text">{`${line}\n`}</span>
+              {canAskLine && line.trim() ? (
+                <button
+                  type="button"
+                  className="code-line__ask"
+                  data-label="این خط چی کار می‌کنه؟"
+                  aria-label="این خط چی کار می‌کنه؟"
+                  disabled={lineActions?.disabled}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setActiveLine(null);
+                    lineActions?.onAskLine(line);
+                  }}
+                >
+                  <Icon name="question" size={14} aria-hidden="true" />
+                </button>
+              ) : null}
+            </span>
+          )) : codeContent}
         </code>
       </pre>
     </div>
@@ -231,6 +269,17 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   // model searches is only known when it answers, so this says it is working,
   // never that it is searching.
   const isSearching = message.streamStatus === 'streaming' && message.streamPhase === 'working' && !displayContent;
+
+  const isStreamingNow = message.streamStatus === 'streaming';
+  const isWritingCode = isStreamingNow && displayContent.includes('```');
+  const lineActions = React.useMemo<CodeLineActions | null>(
+    () => (isAssistant && !isStreamingNow ? { onAskLine: (line: string) => onSendMessage(buildExplainLineMessage(line)), disabled: isSending } : null),
+    [isAssistant, isStreamingNow, isSending, onSendMessage]
+  );
+  const showNextChips = isAssistant && isLastAssistant && (!message.streamStatus || message.streamStatus === 'completed')
+    && Boolean(displayContent.trim()) && !message.imageStudioRedirect && !message.billingError
+    && !message.followups?.length; // Server suggestions already offer the next step.
+  const nextChips = React.useMemo(() => (showNextChips ? buildFollowupChips(displayContent) : []), [showNextChips, displayContent]);
 
   const handleCopyContent = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.clipboard && displayContent) {
@@ -330,17 +379,25 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           <div className="chat-reply__content" dir="auto" ref={contentRef}>
             {displayContent ? (
               <StreamingMarkdownContext.Provider value={message.streamStatus === 'streaming'}>
-                {HAS_MATH.test(displayContent) ? (
-                  <React.Suspense fallback={<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>}>
-                    <ChatMathMarkdown text={displayContent} components={markdownComponents} />
-                  </React.Suspense>
-                ) : (
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>
-                )}
+                <CodeLineActionsContext.Provider value={lineActions}>
+                  {HAS_MATH.test(displayContent) ? (
+                    <React.Suspense fallback={<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>}>
+                      <ChatMathMarkdown text={displayContent} components={markdownComponents} />
+                    </React.Suspense>
+                  ) : (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>
+                  )}
+                </CodeLineActionsContext.Provider>
               </StreamingMarkdownContext.Provider>
             ) : null}
             {isSearching ? <WebSearchProgress /> : null}
-            {message.streamStatus === 'streaming' && !isSearching ? <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" /> : null}
+            {isStreamingNow && !isSearching ? (
+              isWritingCode ? (
+                <ChatThinking label="دارم کد می‌نویسم…" className="chat-thinking--inline" />
+              ) : (
+                <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" />
+              )
+            ) : null}
           </div>
           {message.webSearch && message.streamStatus !== 'streaming' ? <WebSearchSources webSearch={message.webSearch} /> : null}
           {message.streamStatus === 'failed' ? (
@@ -463,6 +520,27 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   {text}
                 </button>
               ))}
+            </div>
+          ) : null}
+
+          {nextChips.length ? (
+            <div className="chat-next" role="group" aria-labelledby={`chat-next-title-${message.id ?? message.timestamp}`}>
+              <span className="chat-next__title" id={`chat-next-title-${message.id ?? message.timestamp}`}>بعدش چی؟</span>
+              <div className="chat-next__chips">
+                {nextChips.map((chip, chipIndex) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    className="chat-next__chip"
+                    style={{ ['--chip-i' as string]: chipIndex }}
+                    disabled={isSending}
+                    onClick={() => onSendMessage(chip.label)}
+                  >
+                    <span className="chat-next__chip-icon" aria-hidden="true"><Icon name={chip.icon} size={14} /></span>
+                    <span>{chip.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : null}
 

@@ -42,7 +42,56 @@ describe('chat markdown rendering', () => {
     expect(container.querySelectorAll('.chatgpt-codeblock')).toHaveLength(2);
     expect(container.querySelectorAll('pre')).toHaveLength(2);
     expect(container.querySelector('pre pre')).toBeNull();
-    expect(container.querySelector('.chatgpt-codeblock__lang')).toHaveTextContent('javascript');
+    const lang = container.querySelector('.chatgpt-codeblock__lang');
+    expect(lang).toHaveTextContent('کد جاوااسکریپت');
+    expect(lang).toHaveAttribute('title', 'javascript');
+  });
+
+  it('offers quick follow-up chips under the last answer and sends one as a message', async () => {
+    const user = userEvent.setup();
+    const onSendMessage = vi.fn();
+    render(<ChatMessageItem
+      message={{ role: 'assistant', content: 'مثال:\n```python\n# انتخاب یک عدد\nprint(1)\n```\nمی‌خوای ادامه بدیم؟', timestamp: '2026-10-25T12:00:00Z', streamStatus: 'completed' }}
+      index={0} isLastAssistant isSending={false} renderBotAvatar={() => null}
+      onRetryStreamMessage={vi.fn()} onFeedback={vi.fn()} onOpenStudio={vi.fn()}
+      onOpenNoaWallet={vi.fn()} onSendMessage={onSendMessage} onOpenImagePreview={vi.fn()}
+    />);
+    const group = screen.getByRole('group', { name: 'بعدش چی؟' });
+    const labels = within(group).getAllByRole('button').map((button) => button.textContent);
+    expect(labels).toEqual(['آره!', 'نه، یه چیز دیگه', 'خط‌به‌خط توضیح بده', 'یه تمرین بده', 'باحال‌ترش کن']);
+    await user.click(within(group).getByRole('button', { name: 'یه تمرین بده' }));
+    expect(onSendMessage).toHaveBeenCalledWith('یه تمرین بده');
+  });
+
+  it('hides follow-up chips while streaming, for older answers and while sending', () => {
+    const base = { role: 'assistant' as const, content: 'سلام!', timestamp: '2026-10-25T12:00:00Z' };
+    const props = {
+      index: 0, renderBotAvatar: () => null, onRetryStreamMessage: vi.fn(), onFeedback: vi.fn(), onOpenStudio: vi.fn(),
+      onOpenNoaWallet: vi.fn(), onSendMessage: vi.fn(), onOpenImagePreview: vi.fn()
+    };
+    const { rerender } = render(<ChatMessageItem {...props} message={{ ...base, streamStatus: 'streaming' }} isLastAssistant isSending />);
+    expect(screen.queryByRole('group', { name: 'بعدش چی؟' })).toBeNull();
+    rerender(<ChatMessageItem {...props} message={{ ...base, streamStatus: 'completed' }} isLastAssistant={false} isSending={false} />);
+    expect(screen.queryByRole('group', { name: 'بعدش چی؟' })).toBeNull();
+    rerender(<ChatMessageItem {...props} message={{ ...base, streamStatus: 'failed' }} isLastAssistant isSending={false} />);
+    expect(screen.queryByRole('group', { name: 'بعدش چی؟' })).toBeNull();
+    rerender(<ChatMessageItem {...props} message={{ ...base, streamStatus: 'completed' }} isLastAssistant isSending />);
+    expect(within(screen.getByRole('group', { name: 'بعدش چی؟' })).getAllByRole('button').every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  it('asks Danoa to explain a single code line without changing what copy sends', async () => {
+    const user = userEvent.setup();
+    const onSendMessage = vi.fn();
+    render(<ChatMessageItem
+      message={{ role: 'assistant', content: '```python\nx = 1\nprint(x)\n```', timestamp: '2026-10-25T12:00:00Z', streamStatus: 'completed' }}
+      index={0} isLastAssistant={false} isSending={false} renderBotAvatar={() => null}
+      onRetryStreamMessage={vi.fn()} onFeedback={vi.fn()} onOpenStudio={vi.fn()}
+      onOpenNoaWallet={vi.fn()} onSendMessage={onSendMessage} onOpenImagePreview={vi.fn()}
+    />);
+    const asks = screen.getAllByRole('button', { name: 'این خط چی کار می‌کنه؟' });
+    expect(asks).toHaveLength(2);
+    await user.click(asks[1]);
+    expect(onSendMessage).toHaveBeenCalledWith('این خط کد چی کار می‌کنه؟ ساده توضیح بده:\n```\nprint(x)\n```');
   });
 
   it('copies only the contents of the selected code block', async () => {

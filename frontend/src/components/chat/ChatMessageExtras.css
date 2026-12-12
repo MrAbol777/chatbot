@@ -1,0 +1,331 @@
+/* Chat message extras: code blocks for kids, "what next?" chips, Danoa thinking
+   state and the stop button. Loaded after the legacy chat CSS, so selectors are
+   scoped with the same prefix the workspace theme uses. */
+
+/* ---------- Code: Persian text must join and read correctly ---------------- */
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock :is(pre, code, .code-line, .code-line__text) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, var(--chat-font, Tahoma), Vazirmatn, Tahoma, monospace !important;
+  letter-spacing: normal !important;
+  word-spacing: normal;
+  font-variant-ligatures: normal;
+  font-kerning: normal;
+  direction: ltr !important;
+  text-align: left !important;
+  unicode-bidi: isolate;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .chatgpt-codeblock__lang {
+  font-family: var(--chat-font, Tahoma, Arial, sans-serif);
+  text-transform: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--chat-text-secondary);
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock {
+  transition: box-shadow 200ms ease, border-color 200ms ease;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock.is-copied {
+  border-color: var(--chat-brand) !important;
+  box-shadow: 0 0 0 3px var(--chat-brand-soft);
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock__copy-btn.is-copied {
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+  font-weight: 600;
+}
+
+/* Line numbers come from a counter, so they cannot be selected or copied. */
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock code.chatgpt-code-lines {
+  display: block;
+  min-width: max-content;
+  counter-reset: code-line;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line {
+  display: flex;
+  align-items: flex-start;
+  min-height: 1.6em;
+  border-radius: 6px;
+  counter-increment: code-line;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line::before {
+  content: counter(code-line);
+  flex: 0 0 auto;
+  min-width: 2.2em;
+  margin-inline-end: 14px;
+  text-align: right;
+  color: var(--chat-muted);
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__text {
+  flex: 1 0 auto;
+  white-space: pre;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line:is(:hover, :focus-within, .is-active) {
+  background: var(--chat-brand-soft);
+}
+
+/* "What does this line do?" shows on hover (desktop) or after tapping a line. */
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__ask {
+  position: sticky;
+  right: 6px;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 10px 2px 8px;
+  border: 1px solid var(--chat-brand);
+  border-radius: 999px;
+  color: var(--chat-brand);
+  background: var(--chat-surface);
+  font-family: var(--chat-font, Tahoma, Arial, sans-serif) !important;
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(4px);
+  transition: opacity 140ms ease, transform 140ms ease;
+  direction: rtl !important;
+  unicode-bidi: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__ask::after {
+  content: attr(data-label);
+  white-space: nowrap;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line:is(:hover, :focus-within, .is-active) .code-line__ask {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__ask:is(:hover, :focus-visible) {
+  background: var(--chat-brand-soft);
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__ask:focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 2px;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__ask:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__ask {
+    min-height: 32px;
+  }
+}
+
+/* ---------- Streaming cursor: in flow, below the last line ---------------- */
+html[data-color-mode] .chat-shell.view-chat .chat-reply__content > .stream-cursor {
+  display: block;
+  position: static;
+  width: 8px;
+  height: 1.15em;
+  margin: 8px 0 0;
+  vertical-align: baseline;
+}
+
+/* ---------- Danoa thinking state ------------------------------------------ */
+.chat-thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  margin: 4px 0;
+  color: var(--chat-text-secondary);
+  font-family: var(--chat-font, Tahoma, Arial, sans-serif);
+  font-size: 0.92rem;
+}
+
+.chat-thinking--inline {
+  margin-top: 10px;
+}
+
+.chat-thinking__mark {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  animation: chat-thinking-bob 1.4s ease-in-out infinite;
+}
+
+.chat-thinking__text {
+  color: var(--chat-text-secondary);
+}
+
+@keyframes chat-thinking-bob {
+  0%, 100% { transform: translateY(1px) rotate(-4deg); }
+  50% { transform: translateY(-4px) rotate(4deg); }
+}
+
+/* ---------- "What next?" chips -------------------------------------------- */
+.chat-next {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  direction: rtl;
+}
+
+.chat-next__title {
+  color: var(--chat-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.chat-next__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-next__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 14px 4px 6px;
+  border: 1px solid var(--chat-border);
+  border-radius: 999px;
+  background: var(--chat-surface);
+  color: var(--chat-text);
+  font-family: var(--chat-font, Tahoma, Arial, sans-serif);
+  font-size: 0.88rem;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: chat-next-in 260ms ease both;
+  animation-delay: calc(var(--chip-i, 0) * 70ms);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-next__chip:hover:not(:disabled) {
+  background: var(--chat-hover);
+  border-color: var(--chat-brand);
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-next__chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-next__chip:focus-visible {
+  outline: 2px solid var(--chat-brand);
+  outline-offset: 2px;
+}
+
+html[data-color-mode] .chat-shell.view-chat .chat-next__chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chat-next__chip-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+}
+
+@keyframes chat-next-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 640px) {
+  /* One swipeable row that bleeds to the edge of the message column. */
+  .chat-next__chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -4px;
+    padding: 2px 4px 6px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chat-next__chips::-webkit-scrollbar { display: none; }
+
+  .chat-next__chip { flex: 0 0 auto; scroll-snap-align: start; }
+}
+
+/* ---------- Stop button --------------------------------------------------- */
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop {
+  position: relative;
+  overflow: visible;
+  background: var(--chat-brand) !important;
+  color: #fff !important;
+}
+
+html[data-color-mode='dark'] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop {
+  color: #1b1330 !important;
+}
+
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop .action-icon {
+  display: none !important;
+}
+
+/* The white rounded square that reads as "stop". */
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  background: currentColor;
+}
+
+/* A soft ring that pulses outward while Danoa is answering. */
+html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--chat-brand);
+  pointer-events: none;
+  animation: chat-stop-ring 1.6s ease-out infinite;
+}
+
+@keyframes chat-stop-ring {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+/* ---------- Reduced motion ------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .chat-thinking__mark,
+  html[data-color-mode] .chat-shell.view-chat .chat-next__chip,
+  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop::after {
+    animation: none !important;
+  }
+
+  html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop::after {
+    opacity: 0.35;
+    transform: scale(1.2);
+  }
+
+  html[data-color-mode] .chat-shell.view-chat .chatgpt-codeblock .code-line__ask {
+    transition: none;
+  }
+}
