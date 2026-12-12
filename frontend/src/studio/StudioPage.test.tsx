@@ -63,7 +63,7 @@ describe('StudioPage', () => {
 
   it('greets the child by first name, or asks the plain question without a name', () => {
     const { rerender } = render(<StudioPage {...handlers()} childName="  سارا  محمدی " />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('سلام سارا! امروز چی بسازیم؟');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('سلام، سارا امروز چی بسازیم؟');
     rerender(<StudioPage {...handlers()} childName="" />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('چی دوست داری بسازی؟');
     rerender(<StudioPage {...handlers()} />);
@@ -77,5 +77,23 @@ describe('StudioPage', () => {
     const row = (await screen.findByRole('heading', { name: 'ادامه بده' })).parentElement!;
     expect(within(row).getAllByRole('button')).toHaveLength(1);
     expect(within(row).getByText('کامل')).toBeInTheDocument();
+  });
+
+  it('launches quick-start inspiration chips into the matching studio with seeded drafts', async () => {
+    window.sessionStorage.clear();
+    const user = userEvent.setup();
+    const props = handlers();
+    render(<StudioPage {...props} />);
+
+    await user.click(screen.getByRole('button', { name: /گربه فضانورد روی ماه/ }));
+    expect(props.onOpenImage).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: /پنگوئن اسکیت‌سوار روی ابرها/ }));
+    expect(props.onOpenVideo).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.getItem('danoa:video-studio-state')).toContain('پنگوئن کوچولو');
+
+    await user.click(screen.getByRole('button', { name: /اژدهای کوچولوی شجاع/ }));
+    expect(props.onOpenStory).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.getItem('danoa:story-studio-seed')).toContain('اژدهای کوچولو');
   });
 });

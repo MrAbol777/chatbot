@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button } from '../design-system/components';
 import Icon, { type IconName } from '../components/Icon';
 import { PUBLIC_ASSETS } from '../config/publicAssets';
 import { formatNoaShort as formatBalance } from '../noa/decimal';
 import { fetchProtectedImageBlobUrl, listGalleryImages } from '../services/imageGeneration';
+import { stageImageStudioDraft } from '../services/imageStudioHandoff';
 import { videoGenerationService } from '../video-generation/video-generation.service';
 import { promptPreview } from '../video-generation/video-generation.utils';
 import { listStoryWorkspaces } from '../story-maker/storyMaker.api';
@@ -13,9 +13,48 @@ import type { StudioTool } from './studio.types';
 import './StudioPage.css';
 
 const tools: readonly StudioTool[] = [
-  { id: 'image', title: 'تصویر بساز', description: 'ایده‌ات رو بنویس، تصویرش رو ببین.' },
-  { id: 'video', title: 'ویدیو بساز', description: 'از متن یا عکس، یه کلیپ کوتاه بساز.' },
-  { id: 'story', title: 'داستان بنویس', description: 'برای قهرمانت یه قصه بساز.' }
+  { id: 'image', title: 'تصویر بساز', description: 'تصویر خیالی بساز یا عکس خودت رو ویرایش کن.', tag: 'ساخت و ویرایش' },
+  { id: 'video', title: 'ویدیو بساز', description: 'ایده یا عکست رو به کلیپ کوتاهِ متحرک تبدیل کن.', tag: 'متن و عکس به ویدیو' },
+  { id: 'story', title: 'داستان بنویس', description: 'برای قهرمانت یه کتاب قصه مصور و چندصفحه‌ای بساز.', tag: 'کتاب مصور' }
+];
+
+type StudioInspiration = {
+  id: string;
+  kind: 'image' | 'video' | 'story';
+  label: string;
+  kindLabel: string;
+  prompt: string;
+};
+
+const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
+  {
+    id: 'insp-cat',
+    kind: 'image',
+    label: 'گربه فضانورد روی ماه',
+    kindLabel: 'تصویر',
+    prompt: 'یک گربه بامزه با لباس فضانوردی روی سطح ماه، آسمان پرستاره بنفش و نور گرم، سبک انیمیشن سه‌بعدی'
+  },
+  {
+    id: 'insp-penguin',
+    kind: 'video',
+    label: 'پنگوئن اسکیت‌سوار روی ابرها',
+    kindLabel: 'ویدیو',
+    prompt: 'یک پنگوئن کوچولو که روی ابرهای نرم اسکیت‌سواری می‌کند، نور طلایی غروب و حرکت آرام دوربین'
+  },
+  {
+    id: 'insp-dragon',
+    kind: 'story',
+    label: 'اژدهای کوچولوی شجاع',
+    kindLabel: 'داستان',
+    prompt: 'یک اژدهای کوچولو و مهربان که از تاریکی می‌ترسد و با کمک یک کرم شب‌تاب شجاع می‌شود'
+  },
+  {
+    id: 'insp-candy',
+    kind: 'image',
+    label: 'شهر آبنباتی زیر بارون رنگی',
+    kindLabel: 'تصویر',
+    prompt: 'یک شهر خیالی ساخته شده از آبنبات و کیک زیر باران رنگین‌کمانی، پر از نورهای جادویی، سبک کتاب قصه'
+  }
 ];
 
 type Props = {
@@ -59,7 +98,7 @@ function recentTone(item: { running?: boolean; meta: string }): 'running' | 'fai
 }
 
 export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory, onOpenCharacters, onOpenStoryboard, onOpenImage, onOpenVideo, onOpenDirectVideo, walletBalance = null, onOpenWallet, onOpenStoryWorkspace, childName }: Props) {
-  // Only the first word keeps the greeting short ("سلام سارا!").
+  // Only the first word keeps the greeting short ("سلام، سارا").
   const firstName = String(childName || '').trim().split(/\s+/)[0] || '';
   const openTool: Record<StudioTool['id'], () => void> = {
     image: onOpenImage,
@@ -114,23 +153,70 @@ export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory,
     return () => { active = false; if (created.startsWith('blob:')) URL.revokeObjectURL(created); };
   }, [imageThumbSource]);
 
+  const handleLaunchInspiration = (item: StudioInspiration) => {
+    if (item.kind === 'image') {
+      try {
+        stageImageStudioDraft({
+          version: 1,
+          prompt: item.prompt,
+          mode: 'generate',
+          sourceConversationId: '',
+          sourceMessageId: '',
+          technical: false,
+          manual: true,
+          referenceImageUrls: []
+        });
+      } catch { /* Proceed cleanly into image studio even if draft storage is unavailable. */ }
+      onOpenImage();
+      return;
+    }
+
+    if (item.kind === 'video') {
+      try {
+        window.sessionStorage.setItem(
+          'danoa:video-studio-state',
+          JSON.stringify({
+            styleKey: '',
+            prompt: item.prompt,
+            aspectRatio: '',
+            duration: '',
+            resolution: '',
+            inputMedia: null,
+            inputMediaFileName: ''
+          })
+        );
+      } catch { /* Optional convenience seed only. */ }
+      onOpenVideo();
+      return;
+    }
+
+    try {
+      window.sessionStorage.setItem('danoa:story-studio-seed', item.prompt);
+    } catch { /* Optional convenience seed only. */ }
+    onOpenStory();
+  };
+
   return (
     <main className="studio-hub" dir="rtl" aria-label="استودیوی دانوآ">
       <header className="studio-hub__header">
-        <Button
+        <button
           type="button"
-          variant="ghost"
-          iconOnly
           className="studio-hub__back"
           onClick={onBackToHome}
           aria-label="بازگشت به چت"
           title="بازگشت به چت"
-          startIcon={<Icon name="chevron-right" size={20} />}
-        />
+        >
+          <Icon name="chevron-right" size={18} aria-hidden="true" />
+          <span className="studio-hub__back-label">بازگشت به چت</span>
+        </button>
+        <span className="studio-hub__brand" aria-hidden="true">
+          <Icon name="sparkles" size={15} />
+          <span>استودیو دانوآ</span>
+        </span>
         {walletBalance !== null && walletBalance !== undefined ? <button type="button" className="studio-hub__wallet" onClick={onOpenWallet} aria-label={`موجودی ${formatBalance(walletBalance)} نوآ؛ رفتن به کیف پول`} title="کیف پول نوآ">
           <Icon name="wallet" size={18} aria-hidden="true" />
           <span className="studio-hub__wallet-amount">{formatBalance(walletBalance)}</span><small>نوآ</small>
-        </button> : null}
+        </button> : <span className="studio-hub__header-spacer" aria-hidden="true" />}
       </header>
       <div className="studio-hub__launcher">
         <h1 className="studio-hub__title">
@@ -140,7 +226,7 @@ export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory,
           {firstName ? (
             <span className="studio-hub__title-copy">
               <span className="studio-hub__title-greeting">
-                سلام <bdi dir="auto">{firstName}</bdi>!
+                سلام، <bdi dir="auto">{firstName}</bdi>
               </span>{' '}
               <span className="studio-hub__title-question">
                 امروز چی <span className="studio-hub__title-accent">بسازیم</span>؟
@@ -159,6 +245,32 @@ export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory,
             </li>
           ))}
         </ul>
+        <section className="studio-hub__ideas" aria-labelledby="studio-ideas-title">
+          <h2 id="studio-ideas-title" className="studio-hub__ideas-heading">
+            <Icon name="sparkles" size={15} aria-hidden="true" />
+            <span>از یک ایده آماده شروع کن</span>
+          </h2>
+          <ul className="studio-hub__ideas-list">
+            {STUDIO_INSPIRATIONS.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={`studio-hub__idea-chip studio-hub__idea-chip--${item.kind}`}
+                  onClick={() => handleLaunchInspiration(item)}
+                >
+                  <span className="studio-hub__idea-icon" aria-hidden="true">
+                    <Icon name={KIND_ICON[item.kind]} size={16} />
+                  </span>
+                  <span className="studio-hub__idea-copy">
+                    <small>{item.kindLabel}</small>
+                    <strong>{item.label}</strong>
+                  </span>
+                  <Icon name="chevron-left" size={14} className="studio-hub__idea-arrow" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
         {recent.length ? <section className="studio-hub__recent" aria-labelledby="studio-recent-title">
           <h2 id="studio-recent-title">ادامه بده</h2>
           <ul className="studio-hub__recent-list">

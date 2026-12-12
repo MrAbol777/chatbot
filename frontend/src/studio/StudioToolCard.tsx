@@ -36,6 +36,7 @@ export default function StudioToolCard({ tool, onOpen }: Props) {
           <Icon name="chevron-left" size={18} className="studio-hub__tool-arrow" aria-hidden="true" />
         </span>
         <span id={descriptionId} className="studio-hub__tool-description">{tool.description}</span>
+        {tool.tag ? <span className="studio-hub__tool-tag">{tool.tag}</span> : null}
       </span>
     </button>
   );

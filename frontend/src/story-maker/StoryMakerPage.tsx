@@ -21,7 +21,18 @@ type StoryPendingItem = { id: string; draft: StoryDraft; brief: StoryBrief; brie
 type CharacterEditorItem = StoryAddedCharacter & { isNew: boolean };
 const STORY_HISTORY_STORAGE_KEY = 'danoa-story-history-v1';
 const STORY_PENDING_STORAGE_KEY = 'danoa-story-pending-v1';
+const STORY_STUDIO_SEED_KEY = 'danoa:story-studio-seed';
 const initialDraft: StoryDraft = { idea: '', heroName: '', companionName: '', mood: 'adventure', place: 'forest', customPlace: '', length: 'medium', customSceneCount: '', ending: 'happy', customEnding: '' };
+
+function consumeStoryStudioSeed(): string {
+  try {
+    const seed = window.sessionStorage.getItem(STORY_STUDIO_SEED_KEY) || '';
+    if (seed) window.sessionStorage.removeItem(STORY_STUDIO_SEED_KEY);
+    return seed;
+  } catch {
+    return '';
+  }
+}
 const storyDetailLabels: Record<string, string> = { age: 'گروه سنی', format: 'قالب داستان', duration: 'مدت داستان', location: 'محل رخداد', mood: 'حال‌وهوای داستان' };
 const durationPresetOptions = [5, 10, 15] as const;
 
@@ -121,7 +132,11 @@ function readPendingStories(): StoryPendingItem[] {
 }
 
 export default function StoryMakerPage({ onBack, workspaceId: routeWorkspaceId = '', onOpenWorkspace, onOpenCharacterMaker }: Props) {
-  const [draft, setDraft] = useState<StoryDraft>(initialDraft);
+  const [draft, setDraft] = useState<StoryDraft>(() => {
+    if (routeWorkspaceId) return initialDraft;
+    const seed = consumeStoryStudioSeed();
+    return seed ? { ...initialDraft, idea: seed } : initialDraft;
+  });
   const [activeTab, setActiveTab] = useState<StoryTab>('create');
   const [flow, setFlow] = useState<StoryFlow>('idea');
   const [storyHistory, setStoryHistory] = useState<StoryHistoryItem[]>(readStoryHistory);
