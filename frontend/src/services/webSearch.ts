@@ -35,7 +35,7 @@ export type WebSearchResult = {
 export const NO_WEB_SEARCH: WebSearchOptions = { enabled: false, levels: [] };
 
 const LEVEL_STORAGE_KEY = 'danoa.webSearch.level';
-const DEFAULT_LEVEL: WebSearchLevel = 'medium';
+const DEFAULT_LEVEL: WebSearchLevel = 'low';
 
 export const isWebSearchLevel = (value: unknown): value is WebSearchLevel =>
   typeof value === 'string' && (WEB_SEARCH_LEVELS as ReadonlyArray<string>).includes(value);

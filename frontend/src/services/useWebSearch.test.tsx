@@ -21,14 +21,14 @@ describe('useWebSearch', () => {
 
     act(() => result.current.setOn(true));
     expect(result.current.on).toBe(true);
-    expect(result.current.requestFor(false)).toEqual({ level: 'medium' });
+    expect(result.current.requestFor(false)).toEqual({ level: 'low' });
 
     // The dollar, then gold, then anything: sending never turns it off.
     expect(WEB_SEARCH_STAYS_ON).toBe(true);
     act(() => result.current.consume());
     act(() => result.current.consume());
     expect(result.current.on).toBe(true);
-    expect(result.current.requestFor(false)).toEqual({ level: 'medium' });
+    expect(result.current.requestFor(false)).toEqual({ level: 'low' });
 
     act(() => result.current.setOn(false));
     expect(result.current.on).toBe(false);
@@ -56,7 +56,7 @@ describe('useWebSearch', () => {
 
     expect(result.current.requestFor(true)).toBeUndefined();
     expect(result.current.on).toBe(true);
-    expect(result.current.requestFor(false)).toEqual({ level: 'medium' });
+    expect(result.current.requestFor(false)).toEqual({ level: 'low' });
   });
 
   it('is not on while the server offers no search, but the choice is not lost', async () => {

@@ -190,11 +190,11 @@ describe('web search levels', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('remembers the level and ignores a corrupted value', () => {
-      expect(readSavedWebSearchLevel()).toBe('medium');
+      expect(readSavedWebSearchLevel()).toBe('low');
       saveWebSearchLevel('high');
       expect(readSavedWebSearchLevel()).toBe('high');
       window.localStorage.setItem('danoa.webSearch.level', 'ultra');
-      expect(readSavedWebSearchLevel()).toBe('medium');
+      expect(readSavedWebSearchLevel()).toBe('low');
     });
 
     it('reads only well-formed levels and treats any failure as "no search"', async () => {
