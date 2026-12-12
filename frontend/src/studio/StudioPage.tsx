@@ -50,6 +50,14 @@ const KIND_ICON: Record<RecentItem['kind'], IconName> = { image: 'studio-image',
 const RUNNING_VIDEO = new Set(['queued', 'routing', 'submitting', 'submitted', 'processing', 'storing']);
 const newest = <T,>(items: T[], date: (item: T) => string) => [...items].sort((a, b) => new Date(date(b)).getTime() - new Date(date(a)).getTime())[0];
 
+/** Colour hint for a "continue" card's status pill (phones show it as a tag). */
+function recentTone(item: { running?: boolean; meta: string }): 'running' | 'failed' | 'done' | 'draft' {
+  if (item.running) return 'running';
+  if (item.meta === 'ساخته نشد') return 'failed';
+  if (item.meta === 'آماده‌ست' || item.meta === 'کامل') return 'done';
+  return 'draft';
+}
+
 export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory, onOpenCharacters, onOpenStoryboard, onOpenImage, onOpenVideo, onOpenDirectVideo, walletBalance = null, onOpenWallet, onOpenStoryWorkspace, childName }: Props) {
   // Only the first word keeps the greeting short ("سلام سارا!").
   const firstName = String(childName || '').trim().split(/\s+/)[0] || '';
@@ -126,8 +134,23 @@ export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory,
       </header>
       <div className="studio-hub__launcher">
         <h1 className="studio-hub__title">
-          <img src={PUBLIC_ASSETS.danoaMark} width={40} height={40} alt="" />
-          {firstName ? <span>سلام <bdi>{firstName}</bdi>! <span className="studio-hub__title-question">امروز چی بسازیم؟</span></span> : 'چی دوست داری بسازی؟'}
+          <span className="studio-hub__title-mark" aria-hidden="true">
+            <img src={PUBLIC_ASSETS.danoaMark} width={40} height={40} alt="" />
+          </span>
+          {firstName ? (
+            <span className="studio-hub__title-copy">
+              <span className="studio-hub__title-greeting">
+                سلام <bdi dir="auto">{firstName}</bdi>!
+              </span>{' '}
+              <span className="studio-hub__title-question">
+                امروز چی <span className="studio-hub__title-accent">بسازیم</span>؟
+              </span>
+            </span>
+          ) : (
+            <span className="studio-hub__title-question">
+              چی دوست داری <span className="studio-hub__title-accent">بسازی</span>؟
+            </span>
+          )}
         </h1>
         <ul className="studio-hub__tools" aria-label="ابزارهای استودیو">
           {tools.map((tool) => (
@@ -147,7 +170,7 @@ export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory,
                 <span className="studio-hub__recent-copy">
                   <small>{KIND_LABEL[item.kind]}</small>
                   <strong>{item.title}</strong>
-                  <span className={item.running ? 'is-running' : undefined}>{item.meta}</span>
+                  <span className={item.running ? 'is-running' : undefined} data-tone={recentTone(item)}>{item.meta}</span>
                 </span>
                 <Icon name="chevron-left" size={18} className="studio-hub__recent-arrow" aria-hidden="true" />
               </button>

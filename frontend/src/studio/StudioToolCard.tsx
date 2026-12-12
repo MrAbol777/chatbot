@@ -29,7 +29,9 @@ export default function StudioToolCard({ tool, onOpen }: Props) {
       <StudioToolPreview toolId={tool.id} />
       <span className="studio-hub__tool-copy">
         <span className="studio-hub__tool-title-row">
-          <Icon name={icons[tool.id]} size={20} aria-hidden="true" />
+          <span className="studio-hub__tool-icon" aria-hidden="true">
+            <Icon name={icons[tool.id]} size={18} />
+          </span>
           <span id={titleId} className="studio-hub__tool-title">{tool.title}</span>
           <Icon name="chevron-left" size={18} className="studio-hub__tool-arrow" aria-hidden="true" />
         </span>
