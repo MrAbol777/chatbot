@@ -112,7 +112,7 @@ export const WebSearchControl: React.FC<WebSearchControlProps & { onRequestClose
             return;
           }
           onToggle(!on);
-          onRequestClose?.();
+          if (on) onRequestClose?.();
         }}
         title={disabled ? disabledReason : 'جستجو در اینترنت برای پیام بعدی'}
       >

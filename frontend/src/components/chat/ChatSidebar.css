@@ -85,6 +85,24 @@ html[data-color-mode] .chat-shell.view-chat .sidebar.conversation-home.chat-hist
 
 .workspace-sidebar__brand { gap: 8px; }
 
+.workspace-sidebar__brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  margin-inline-start: -6px;
+  border: 0;
+  border-radius: var(--radius-default);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--motion-fast);
+}
+
+.workspace-sidebar__brand-btn:hover {
+  background: var(--sb-hover);
+}
+
 .workspace-sidebar__mark {
   position: relative;
   width: 32px;
@@ -203,6 +221,11 @@ html[data-color-mode] .chat-shell.view-chat .sidebar.conversation-home.chat-hist
 
 .workspace-sidebar__action > svg { flex: 0 0 auto; color: var(--sb-muted); }
 .workspace-sidebar__new-chat > svg { color: var(--sb-brand); }
+.workspace-sidebar__new-chat.is-active {
+  background: var(--sb-selected);
+  color: var(--sb-brand);
+  font-weight: 550;
+}
 
 .workspace-sidebar__action > span:not(.workspace-sidebar__avatar) {
   min-width: 0;
@@ -244,9 +267,31 @@ html[data-color-mode] .chat-shell.view-chat .sidebar.conversation-home.chat-hist
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--sb-border) transparent;
-  scrollbar-gutter: stable;
+  scrollbar-color: transparent transparent;
   padding: 0 8px 12px;
+}
+
+.workspace-sidebar__history:hover,
+.workspace-sidebar__history:focus-within {
+  scrollbar-color: var(--sb-border) transparent;
+}
+
+.workspace-sidebar__history::-webkit-scrollbar {
+  width: 5px;
+}
+
+.workspace-sidebar__history::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.workspace-sidebar__history::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: transparent;
+}
+
+.workspace-sidebar__history:hover::-webkit-scrollbar-thumb,
+.workspace-sidebar__history:focus-within::-webkit-scrollbar-thumb {
+  background: var(--sb-border);
 }
 
 .workspace-sidebar__section { flex: 0 0 auto; min-width: 0; }
@@ -363,15 +408,29 @@ html[data-color-mode] .chat-shell.view-chat .sidebar.conversation-home.chat-hist
 
 .workspace-sidebar__balance {
   margin-inline-start: auto;
+  flex: 0 0 auto;
+  max-width: 112px;
+  padding: 2px 8px;
   overflow: hidden;
-  color: var(--sb-muted);
-  font-size: var(--font-size-xs);
+  border-radius: 999px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-sunken);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .workspace-sidebar__profile { min-height: 48px; margin-top: 4px; gap: 10px; }
-.workspace-sidebar__profile-name { flex: 1; text-align: start; }
+.workspace-sidebar__profile-name {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .workspace-sidebar__avatar {
   width: 28px;
   height: 28px;

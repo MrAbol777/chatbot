@@ -13,7 +13,7 @@ export function ChatWelcome({ name, isFirstVisit }: ChatWelcomeProps) {
     <div className="chat-welcome" dir="rtl">
       <div className="chat-welcome__intro">
         <span className="chat-welcome__mark" aria-hidden="true">
-          <img src={PUBLIC_ASSETS.danoaMark} width={30} height={30} alt="" />
+          <img src={PUBLIC_ASSETS.danoaMark} width={24} height={24} alt="" />
         </span>
         <p className="chat-welcome__eyebrow">
           {isFirstVisit ? 'به دانوآ خوش اومدی' : firstName ? <>سلام، <bdi dir="auto">{firstName}</bdi></> : 'سلام'}

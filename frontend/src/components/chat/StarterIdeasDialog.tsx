@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../../design-system/components';
 import Icon, { type IconName } from '../Icon';
+import { matchesPersianQuery } from '../../utils/persianSearch';
 import './StarterIdeasDialog.css';
 
 type IdeaCategoryId = 'learning' | 'content' | 'work' | 'life' | 'creative';
@@ -64,8 +65,6 @@ type StarterIdeasDialogProps = {
   onSelectIdea: (prompt: string) => void;
 };
 
-const normalizeSearch = (value: string) => value.trim().toLocaleLowerCase('fa');
-
 function StarterIdeasDialog({ open, onClose, onSelectIdea }: StarterIdeasDialogProps) {
   const [activeCategory, setActiveCategory] = useState<'all' | IdeaCategoryId>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -82,12 +81,10 @@ function StarterIdeasDialog({ open, onClose, onSelectIdea }: StarterIdeasDialogP
   );
 
   const visibleIdeas = useMemo(() => {
-    const query = normalizeSearch(searchQuery);
     return STARTER_IDEAS.filter((idea) => {
       const matchesCategory = activeCategory === 'all' || idea.category === activeCategory;
       const categoryLabel = categoryMap.get(idea.category)?.label || '';
-      const matchesSearch = !query || normalizeSearch(`${idea.title} ${idea.prompt} ${categoryLabel}`).includes(query);
-      return matchesCategory && matchesSearch;
+      return matchesCategory && matchesPersianQuery(`${idea.title} ${idea.prompt} ${categoryLabel}`, searchQuery);
     });
   }, [activeCategory, categoryMap, searchQuery]);
 
@@ -105,12 +102,12 @@ function StarterIdeasDialog({ open, onClose, onSelectIdea }: StarterIdeasDialogP
 
         <label className="starter-ideas-dialog__search">
           <Icon name="search" size={20} aria-hidden="true" />
-          <span className="visually-hidden">جست‌وجوی ایده‌ها</span>
+          <span className="visually-hidden">جستجوی ایده‌ها</span>
           <input
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="مثلاً یادگیری، سفر یا تولید محتوا..."
+            placeholder="مثلاً یادگیری، سفر یا تولید محتوا…"
           />
         </label>
 

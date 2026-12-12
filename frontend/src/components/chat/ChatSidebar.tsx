@@ -16,7 +16,10 @@ interface ChatSidebarProps {
   orderedConversations: ConversationGroupItem[];
   pinnedConversations: ConversationGroupItem[];
   todayConversations: ConversationGroupItem[];
+  yesterdayConversations?: ConversationGroupItem[];
+  last7DaysConversations?: ConversationGroupItem[];
   olderConversations: ConversationGroupItem[];
+  isNewChatActive?: boolean;
   hasHydratedRemoteConversations: boolean;
   profile: AppProfile | null;
   onOpenStudio: () => void;
@@ -53,7 +56,10 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   orderedConversations,
   pinnedConversations,
   todayConversations,
+  yesterdayConversations = [],
+  last7DaysConversations = [],
   olderConversations,
+  isNewChatActive = false,
   hasHydratedRemoteConversations,
   profile,
   onOpenStudio,
@@ -90,16 +96,27 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
       <header className="workspace-sidebar__header">
         <div className="workspace-sidebar__brand">
           {sidebarOpen ? (
-            <span className="workspace-sidebar__mark" aria-hidden="true">
-              <img src={PUBLIC_ASSETS.danoaMark} alt="" />
-            </span>
+            <button
+              type="button"
+              className="workspace-sidebar__brand-btn"
+              onClick={onCreateConversation}
+              title="گفتگوی جدید (Ctrl+Shift+O)"
+              aria-label="دانوآ، گفتگوی جدید"
+            >
+              <span className="workspace-sidebar__mark" aria-hidden="true">
+                <img src={PUBLIC_ASSETS.danoaMark} alt="" />
+              </span>
+              <span className="workspace-sidebar__brand-name">
+                <strong>دانوآ</strong>
+              </span>
+            </button>
           ) : (
             <button
               type="button"
               className="workspace-sidebar__reopen"
               onClick={onToggleSidebar}
               aria-label="باز کردن سایدبار"
-              title="باز کردن سایدبار"
+              title="باز کردن سایدبار (Ctrl+B)"
               aria-expanded={sidebarOpen}
               aria-controls="chat-history-sidebar"
             >
@@ -111,9 +128,6 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               </span>
             </button>
           )}
-          <div className="workspace-sidebar__brand-name">
-            <strong>دانوآ</strong>
-          </div>
         </div>
         <div className="workspace-sidebar__header-actions">
           <button
@@ -122,7 +136,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             className={`workspace-sidebar__icon-button ${conversationSearchOpen ? 'is-active' : ''}`}
             onClick={onOpenSearch}
             aria-label="جستجوی گفتگوها"
-            title="جستجوی گفتگوها"
+            title="جستجوی گفتگوها (Ctrl+K)"
             aria-pressed={conversationSearchOpen}
             aria-haspopup="dialog"
             aria-controls="conversation-search-modal"
@@ -135,7 +149,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               className="workspace-sidebar__icon-button"
               onClick={onToggleSidebar}
               aria-label="بستن سایدبار"
-              title="بستن سایدبار"
+              title="بستن سایدبار (Ctrl+B)"
               aria-expanded={sidebarOpen}
               aria-controls="chat-history-sidebar"
             >
@@ -148,10 +162,11 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
       <nav className="workspace-sidebar__actions" aria-label="شروع و ابزارها">
         <button
           type="button"
-          className="workspace-sidebar__action workspace-sidebar__new-chat"
+          className={`workspace-sidebar__action workspace-sidebar__new-chat ${isNewChatActive ? 'is-active' : ''}`}
           onClick={onCreateConversation}
           aria-label="گفتگوی جدید"
-          title={!sidebarOpen ? 'گفتگوی جدید' : undefined}
+          aria-current={isNewChatActive ? 'page' : undefined}
+          title="گفتگوی جدید (Ctrl+Shift+O)"
         >
           <Icon name="new-chat" size={20} aria-hidden="true" />
           <span>گفتگوی جدید</span>
@@ -160,11 +175,11 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           type="button"
           className="workspace-sidebar__action"
           onClick={onOpenStudio}
-          title="ابزارها؛ ساخت تصویر و ویدیو"
-          aria-label="ابزارها"
+          title="استودیو؛ ساخت تصویر، ویدیو، داستان و شخصیت"
+          aria-label="استودیو و ابزارها"
         >
           <Icon name="grid" size={20} aria-hidden="true" />
-          <span>ابزارها</span>
+          <span>استودیو و ابزارها</span>
         </button>
       </nav>
 
@@ -206,10 +221,32 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </section>
         ) : null}
 
+        {yesterdayConversations.length > 0 ? (
+          <section className="workspace-sidebar__section" aria-labelledby="yesterday-conversations-title">
+            <div className="workspace-sidebar__section-heading">
+              <h2 id="yesterday-conversations-title">دیروز</h2>
+            </div>
+            <ul className="workspace-sidebar__threads">
+              {renderGroup(yesterdayConversations, renderSidebarConversation)}
+            </ul>
+          </section>
+        ) : null}
+
+        {last7DaysConversations.length > 0 ? (
+          <section className="workspace-sidebar__section" aria-labelledby="week-conversations-title">
+            <div className="workspace-sidebar__section-heading">
+              <h2 id="week-conversations-title">۷ روز گذشته</h2>
+            </div>
+            <ul className="workspace-sidebar__threads">
+              {renderGroup(last7DaysConversations, renderSidebarConversation)}
+            </ul>
+          </section>
+        ) : null}
+
         {olderConversations.length > 0 ? (
           <section className="workspace-sidebar__section" aria-labelledby="older-conversations-title">
             <div className="workspace-sidebar__section-heading">
-              <h2 id="older-conversations-title">گفتگوهای پیشین</h2>
+              <h2 id="older-conversations-title">قدیمی‌تر</h2>
             </div>
             <ul className="workspace-sidebar__threads">
               {renderGroup(olderConversations, renderSidebarConversation)}
@@ -242,7 +279,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         >
           <Icon name="wallet" size={20} aria-hidden="true" />
           <span>کیف پول نوآ</span>
-          {noaBalance ? <small className="workspace-sidebar__balance" dir="rtl">{compactBalance} نوآ</small> : null}
+          {noaBalance ? <small className="workspace-sidebar__balance" dir="rtl">{compactBalance}</small> : null}
         </button>
 
         <button
@@ -266,7 +303,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <span className="workspace-sidebar__avatar" aria-hidden="true">
             {String(profile?.name || 'د').trim().charAt(0)}
           </span>
-          <span className="workspace-sidebar__profile-name" dir="auto">{profile?.name || 'پروفایل من'}</span>
+          <span className="workspace-sidebar__profile-name"><bdi dir="auto">{profile?.name || 'پروفایل من'}</bdi></span>
           <Icon name="settings" size={20} className="workspace-sidebar__settings" aria-hidden="true" />
         </button>
       </nav>

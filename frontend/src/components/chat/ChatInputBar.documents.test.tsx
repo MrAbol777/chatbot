@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatInputBar } from './ChatInputBar';
 import type { DocumentAttachment } from '../../types/chat.types';
@@ -33,10 +33,12 @@ function renderInput(overrides: Partial<React.ComponentProps<typeof ChatInputBar
 }
 
 describe('chat document attachment control', () => {
-  it('offers an enabled file menu item, accepts selection, and removes a draft file', () => {
+  it('offers an enabled file menu item with format hint, accepts selection, and removes a draft file', () => {
     const { container, onPickFile, onFileSelect, onRemoveDocument } = renderInput();
     const item = screen.getByRole('menuitem', { name: /افزودن فایل/ });
     expect(item).not.toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('PDF · TXT · Markdown');
+    expect(screen.getByRole('menuitem', { name: /افزودن تصویر/ })).toHaveTextContent('JPG · PNG · WebP');
     fireEvent.click(item);
     expect(onPickFile).toHaveBeenCalledOnce();
     const input = container.querySelector('input[type="file"][accept^=".pdf"]') as HTMLInputElement;
@@ -85,82 +87,210 @@ describe('chat document attachment control', () => {
 });
 
 describe('chat quick starts', () => {
-  it('offers the branded paths and prepares an editable draft without sending', () => {
+  it('offers natural starter paths and prepares an editable prompt stem without sending', () => {
     const onInputChange = vi.fn();
     const { onSendMessage } = renderInput({
       documentAttachments: [], attachmentMenuOpen: false, showStarterTools: true, onInputChange
     });
     expect(screen.getByRole('region', { name: 'جرقه‌های شروع' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /ایده را بپرور/ }));
-    expect(onInputChange).toHaveBeenCalledWith('برای این ایده چند مسیر خلاقانه پیشنهاد بده.');
-    expect(screen.getByRole('textbox', { name: 'نوشتن پیام' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /ایده‌پردازی و طوفان فکری/ }));
+    expect(onInputChange).toHaveBeenCalledWith('برای این موضوع چند ایده و مسیر تازه پیشنهاد بده: ');
     expect(onSendMessage).not.toHaveBeenCalled();
   });
 
-  it('opens the file picker for the file path without sending', () => {
+  it('starts the file summary flow without injecting a dangling prompt prematurely', () => {
     const onInputChange = vi.fn();
+    const onStartFileSummary = vi.fn();
     const { onPickFile, onSendMessage } = renderInput({
       documentAttachments: [], attachmentMenuOpen: false, showStarterTools: true,
-      onInputChange
+      onInputChange, onStartFileSummary
     });
-    fireEvent.click(screen.getByRole('button', { name: /فایل را بفهم/ }));
-    expect(onInputChange).toHaveBeenCalledWith('این فایل را خلاصه کن و نکات مهمش را جدا بنویس.');
-    expect(onPickFile).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: /تحلیل و خلاصهٔ فایل/ }));
+    expect(onStartFileSummary).toHaveBeenCalledOnce();
+    expect(onInputChange).not.toHaveBeenCalled();
+    expect(onPickFile).not.toHaveBeenCalled();
     expect(onSendMessage).not.toHaveBeenCalled();
+  });
+
+  it('shows send and voice actions side by side and keeps send disabled when empty', () => {
+    renderInput({
+      documentAttachments: [], attachmentMenuOpen: false, shouldShowSendAction: false, canSendMessage: false
+    });
+    expect(screen.getByRole('button', { name: 'ورودی صوتی' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ارسال پیام' })).toBeDisabled();
   });
 });
 
 describe('chat composer modes', () => {
-  it('can be reached with menu navigation and closes the menu when selected', () => {
-    const onToggleCodeMode = vi.fn();
-    const onAttachmentMenuOpenChange = vi.fn();
-    renderInput({ codeMode: true, onToggleCodeMode, onAttachmentMenuOpenChange });
-
-    const imageItem = screen.getByRole('menuitem', { name: /افزودن تصویر/ });
-    const codeItem = screen.getByRole('menuitemcheckbox', { name: /حالت کد/, checked: true });
-    expect(codeItem).toHaveFocus();
-    fireEvent.keyDown(codeItem, { key: 'ArrowDown' });
-    expect(imageItem).toHaveFocus();
-    fireEvent.keyDown(imageItem, { key: 'Home' });
-    expect(codeItem).toHaveFocus();
-    fireEvent.click(codeItem);
-    expect(onToggleCodeMode).toHaveBeenCalledOnce();
-    expect(onAttachmentMenuOpenChange).toHaveBeenCalledExactlyOnceWith(false);
-  });
-
-  it('offers a shortcut to turn the active mode off and returns focus to the plus button', () => {
-    const onToggleCodeMode = vi.fn();
-    renderInput({ attachmentMenuOpen: false, codeMode: true, onToggleCodeMode });
-
-    const tools = screen.getByRole('button', { name: /ابزارهای پیام، حالت کد روشن است/ });
-    expect(tools).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('menuitemcheckbox', { name: /حالت کد/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'حالت کد' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'خاموش کردن حالت کد' }));
-    expect(onToggleCodeMode).toHaveBeenCalledOnce();
-    expect(tools).toHaveFocus();
-  });
-
-  it('only offers inactive deep search inside the plus menu and closes the menu on activation', () => {
-    const onToggle = vi.fn();
-    const onAttachmentMenuOpenChange = vi.fn();
-    const webSearch = {
-      options: { enabled: true, levels: [{ level: 'medium' as const, label: 'متوسط' }] },
-      level: 'medium' as const,
-      on: false,
-      onToggle,
-      onSelectLevel: vi.fn()
+  const mockCoarsePointer = (matches: boolean) => {
+    const originalMatchMedia = window.matchMedia;
+    const matchMediaSpy = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(pointer: coarse)' ? matches : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }));
+    Object.defineProperty(window, 'matchMedia', { writable: true, configurable: true, value: matchMediaSpy });
+    return () => {
+      Object.defineProperty(window, 'matchMedia', { writable: true, configurable: true, value: originalMatchMedia });
     };
-    const closed = renderInput({ attachmentMenuOpen: false, webSearch });
-    expect(screen.queryByText('جستجوی عمیق')).not.toBeInTheDocument();
-    closed.unmount();
+  };
 
-    renderInput({ webSearch, onAttachmentMenuOpenChange });
-    const search = screen.getByRole('menuitemcheckbox', { name: 'جستجوی عمیق' });
-    fireEvent.keyDown(screen.getByRole('menuitemcheckbox', { name: /حالت کد/ }), { key: 'ArrowDown' });
-    expect(search).toHaveFocus();
-    fireEvent.click(search);
-    expect(onToggle).toHaveBeenCalledExactlyOnceWith(true);
-    expect(onAttachmentMenuOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  it('keeps the plus menu focused on attachments with keyboard navigation and no duplicated mode toggles', () => {
+    const restoreMatchMedia = mockCoarsePointer(false);
+    try {
+      const webSearch = {
+        options: { enabled: true, levels: [{ level: 'medium' as const, label: 'متوسط' }] },
+        level: 'medium' as const,
+        on: false,
+        onToggle: vi.fn(),
+        onSelectLevel: vi.fn()
+      };
+      renderInput({ codeMode: true, webSearch });
+
+      const menu = screen.getByRole('menu', { name: 'پیوست‌ها' });
+      const imageItem = within(menu).getByRole('menuitem', { name: /افزودن تصویر/ });
+      const fileItem = within(menu).getByRole('menuitem', { name: /افزودن فایل/ });
+
+      expect(imageItem).toHaveFocus();
+      expect(within(menu).queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
+      expect(within(menu).queryByText(/حالت کد/)).not.toBeInTheDocument();
+      expect(within(menu).queryByText(/جستجوی عمیق/)).not.toBeInTheDocument();
+
+      fireEvent.keyDown(imageItem, { key: 'ArrowDown' });
+      expect(fileItem).toHaveFocus();
+      fireEvent.keyDown(fileItem, { key: 'ArrowUp' });
+      expect(imageItem).toHaveFocus();
+      fireEvent.keyDown(imageItem, { key: 'End' });
+      expect(fileItem).toHaveFocus();
+      fireEvent.keyDown(fileItem, { key: 'Home' });
+      expect(imageItem).toHaveFocus();
+    } finally {
+      restoreMatchMedia();
+    }
+  });
+
+  it('shows camera only on coarse-pointer touch devices and shows drag hint on desktop', () => {
+    const restoreDesktop = mockCoarsePointer(false);
+    try {
+      const { unmount } = renderInput();
+      expect(screen.queryByRole('menuitem', { name: /دوربین/ })).not.toBeInTheDocument();
+      expect(screen.getByText('یا فایل را مستقیم اینجا رها کن')).toBeInTheDocument();
+      unmount();
+    } finally {
+      restoreDesktop();
+    }
+
+    const restoreTouch = mockCoarsePointer(true);
+    try {
+      renderInput();
+      expect(screen.getByRole('menuitem', { name: /دوربین/ })).toBeInTheDocument();
+      expect(screen.queryByText('یا فایل را مستقیم اینجا رها کن')).not.toBeInTheDocument();
+    } finally {
+      restoreTouch();
+    }
+  });
+
+  it('opens the attachment menu below the composer on starter screen and above when docked low', () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: 800 });
+    const getBoundingClientRectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('composer-row')) {
+        return { top: 260, bottom: 360, left: 100, right: 800, width: 700, height: 100, x: 100, y: 260, toJSON: () => ({}) } as DOMRect;
+      }
+      return { top: 320, bottom: 354, left: 750, right: 784, width: 34, height: 34, x: 750, y: 320, toJSON: () => ({}) } as DOMRect;
+    });
+
+    try {
+      const { unmount } = renderInput({ showStarterTools: true });
+      expect(screen.getByRole('menu', { name: 'پیوست‌ها' })).toHaveAttribute('data-placement', 'below');
+      unmount();
+
+      getBoundingClientRectSpy.mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('composer-row')) {
+          return { top: 640, bottom: 740, left: 100, right: 800, width: 700, height: 100, x: 100, y: 640, toJSON: () => ({}) } as DOMRect;
+        }
+        return { top: 700, bottom: 734, left: 750, right: 784, width: 34, height: 34, x: 750, y: 700, toJSON: () => ({}) } as DOMRect;
+      });
+      renderInput({ showStarterTools: false });
+      expect(screen.getByRole('menu', { name: 'پیوست‌ها' })).toHaveAttribute('data-placement', 'above');
+    } finally {
+      getBoundingClientRectSpy.mockRestore();
+      Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: originalInnerHeight });
+    }
+  });
+
+  it('exposes quick mode toggles and search-depth popover on the composer toolbar', () => {
+    const onToggleCodeMode = vi.fn();
+    const onWebToggle = vi.fn();
+    const onSelectLevel = vi.fn();
+    const webSearch = {
+      options: {
+        enabled: true,
+        levels: [
+          { level: 'low' as const, label: 'سریع' },
+          { level: 'medium' as const, label: 'متوسط' },
+          { level: 'high' as const, label: 'عمیق' }
+        ]
+      },
+      level: 'medium' as const,
+      on: true,
+      onToggle: onWebToggle,
+      onSelectLevel
+    };
+    const { unmount } = renderInput({
+      attachmentMenuOpen: false,
+      codeMode: true,
+      onToggleCodeMode,
+      webSearch
+    });
+
+    const codeChip = screen.getByRole('button', { name: 'حالت کد' });
+    expect(codeChip).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(codeChip);
+    expect(onToggleCodeMode).toHaveBeenCalledOnce();
+
+    const webChip = screen.getByRole('button', { name: 'جستجوی عمیق' });
+    expect(webChip).toHaveAttribute('aria-pressed', 'true');
+
+    const levelTrigger = screen.getByRole('button', { name: 'سطح جستجو: متوسط' });
+    expect(levelTrigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(levelTrigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(levelTrigger);
+
+    expect(levelTrigger).toHaveAttribute('aria-expanded', 'true');
+    const levelMenu = screen.getByRole('menu', { name: 'عمق جستجوی وب' });
+    expect(within(levelMenu).getByText('کوتاه و سریع')).toBeInTheDocument();
+    expect(within(levelMenu).getByText('متعادل')).toBeInTheDocument();
+    expect(within(levelMenu).getByText('دقیق‌تر، کمی کندتر')).toBeInTheDocument();
+
+    const activeOption = within(levelMenu).getByRole('menuitemradio', { name: /متوسط/ });
+    expect(activeOption).toHaveAttribute('aria-checked', 'true');
+    expect(activeOption).toHaveFocus();
+
+    fireEvent.keyDown(activeOption, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'عمق جستجوی وب' })).not.toBeInTheDocument();
+    expect(levelTrigger).toHaveFocus();
+
+    fireEvent.click(levelTrigger);
+    const lowOption = within(screen.getByRole('menu', { name: 'عمق جستجوی وب' })).getByRole(
+      'menuitemradio',
+      { name: /سریع/ }
+    );
+    fireEvent.click(lowOption);
+    expect(onSelectLevel).toHaveBeenCalledWith('low');
+    expect(screen.queryByRole('menu', { name: 'عمق جستجوی وب' })).not.toBeInTheDocument();
+    expect(levelTrigger).toHaveFocus();
+
+    unmount();
+    renderInput({
+      attachmentMenuOpen: false,
+      webSearch: { ...webSearch, on: false }
+    });
+    expect(screen.queryByRole('button', { name: /سطح جستجو/ })).not.toBeInTheDocument();
   });
 });

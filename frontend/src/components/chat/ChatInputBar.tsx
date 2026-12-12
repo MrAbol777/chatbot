@@ -2,7 +2,8 @@ import React from 'react';
 import Icon, { type IconName } from '../Icon';
 import ImageAttachmentList from './ImageAttachmentList';
 import { ImageAttachment, DocumentAttachment } from '../../types/chat.types';
-import { WebSearchControl, type WebSearchControlProps } from './WebSearchControl';
+import { type WebSearchControlProps } from './WebSearchControl';
+import { WEB_SEARCH_LEVEL_COPY } from '../../services/webSearch';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
 const COMPOSER_MENU_ITEM_SELECTOR = ':is([role="menuitem"], [role="menuitemcheckbox"])';
@@ -13,13 +14,15 @@ export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
   label: string;
   description: string;
   icon: IconName;
+  isFormatList?: boolean;
   comingSoon?: boolean;
 }> = [
   {
     id: 'image',
     label: 'افزودن تصویر',
-    description: 'JPG، PNG یا WebP',
-    icon: 'attach-image'
+    description: 'JPG · PNG · WebP',
+    icon: 'attach-image',
+    isFormatList: true
   },
   {
     id: 'camera',
@@ -30,8 +33,9 @@ export const ATTACHMENT_MENU_ITEMS: ReadonlyArray<{
   {
     id: 'file',
     label: 'افزودن فایل',
-    description: 'PDF، TXT یا Markdown',
-    icon: 'file-text'
+    description: 'PDF · TXT · Markdown',
+    icon: 'file-text',
+    isFormatList: true
   }
 ];
 
@@ -75,6 +79,7 @@ interface ChatInputBarProps {
   keyboardDismissedWhileFocusedRef: React.MutableRefObject<boolean>;
   showStarterTools: boolean;
   onOpenStarterIdeas: () => void;
+  onStartFileSummary?: () => void;
   starterIdeasOpen?: boolean;
   /** Search settings for the tools menu when the server offers search. */
   webSearch?: WebSearchControlProps;
@@ -120,6 +125,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   keyboardDismissedWhileFocusedRef,
   showStarterTools,
   onOpenStarterIdeas,
+  onStartFileSummary,
   starterIdeasOpen = false,
   webSearch
 }) => {
@@ -130,29 +136,98 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const isComposingRef = React.useRef(false);
   const [fileOverComposer, setFileOverComposer] = React.useState(false);
   const [filesExpanded, setFilesExpanded] = React.useState(false);
+  const [searchLevelMenuOpen, setSearchLevelMenuOpen] = React.useState(false);
+  const [isTouchDevice, setIsTouchDevice] = React.useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false
+  );
+  const searchPillRef = React.useRef<HTMLDivElement>(null);
+  const searchLevelTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const searchLevelItemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const searchLevelMenuId = React.useId();
   const filesSummaryRef = React.useRef<HTMLButtonElement>(null);
   const filesCollapseRef = React.useRef<HTMLButtonElement>(null);
   const codeModeUnavailable = attachments.length > 0;
-  const activeModes: Array<{ label: string; icon: IconName; turnOff: () => void; disabledReason?: string }> = [];
-  if (codeMode) activeModes.push({ label: 'حالت کد', icon: 'code', turnOff: onToggleCodeMode });
-  if (webSearch?.on) {
-    activeModes.push({
-      label: 'جستجوی عمیق',
-      icon: 'globe',
-      turnOff: () => webSearch.onToggle(false),
-      disabledReason: webSearch.disabledReason
-    });
-  }
+  const currentSearchLevel = webSearch
+    ? webSearch.options.levels.find((item) => item.level === webSearch.level) || null
+    : null;
 
-  const prepareStarterDraft = (prompt: string, pickFile = false) => {
+  const prepareStarterDraft = (prompt: string) => {
     onInputChange(prompt);
-    if (pickFile) onPickFile();
-    else messageInputRef.current?.focus();
+    window.requestAnimationFrame(() => {
+      const textarea = messageInputRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      const end = prompt.length;
+      textarea.setSelectionRange(end, end);
+    });
   };
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mediaQuery = window.matchMedia('(pointer: coarse)');
+    setIsTouchDevice(mediaQuery.matches);
+    const handleChange = (event: MediaQueryListEvent) => setIsTouchDevice(event.matches);
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleChange);
+      return () => mediaQuery.removeEventListener('change', handleChange);
+    }
+    return undefined;
+  }, []);
+
+  const visibleAttachmentItems = React.useMemo(
+    () => ATTACHMENT_MENU_ITEMS.filter((item) => item.id !== 'camera' || isTouchDevice),
+    [isTouchDevice]
+  );
 
   React.useEffect(() => {
     if (!isMobileKeyboardOpen || documentAttachments.length === 0) setFilesExpanded(false);
   }, [isMobileKeyboardOpen, documentAttachments.length]);
+
+  React.useEffect(() => {
+    if (!webSearch?.on || Boolean(webSearch?.disabledReason) || attachmentMenuOpen || isRecording) {
+      setSearchLevelMenuOpen(false);
+    }
+  }, [webSearch?.on, webSearch?.disabledReason, attachmentMenuOpen, isRecording]);
+
+  React.useEffect(() => {
+    if (!searchLevelMenuOpen) return undefined;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!searchPillRef.current?.contains(event.target as Node)) {
+        setSearchLevelMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [searchLevelMenuOpen]);
+
+  React.useEffect(() => {
+    if (!searchLevelMenuOpen || !webSearch) return;
+    const selectedIndex = Math.max(0, webSearch.options.levels.findIndex((item) => item.level === webSearch.level));
+    searchLevelItemRefs.current[selectedIndex]?.focus();
+  }, [searchLevelMenuOpen, webSearch?.level, webSearch?.options.levels]);
+
+  const handleSearchLevelKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const levels = webSearch?.options.levels || [];
+    if (!levels.length || !['Escape', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setSearchLevelMenuOpen(false);
+      searchLevelTriggerRef.current?.focus();
+      return;
+    }
+    const index = searchLevelItemRefs.current.findIndex((node) => node === document.activeElement);
+    let next = index;
+    if (event.key === 'ArrowDown') next = (index + 1) % levels.length;
+    else if (event.key === 'ArrowUp') next = (index - 1 + levels.length) % levels.length;
+    else if (event.key === 'Home') next = 0;
+    else next = levels.length - 1;
+    searchLevelItemRefs.current[next]?.focus();
+  };
 
   React.useLayoutEffect(() => {
     const composer = composerRef.current;
@@ -167,7 +242,10 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
       const above = bounds.top - viewportTop - MENU_VIEWPORT_GUTTER;
       const below = viewportBottom - bounds.bottom - MENU_VIEWPORT_GUTTER;
-      const openBelow = menu.scrollHeight + 2 > above && below > above;
+      const menuHeight = menu.scrollHeight || menu.offsetHeight;
+      const openBelow = showStarterTools
+        ? below >= menuHeight + 12 || below >= above
+        : menuHeight + 2 > above && below > above;
       const maxOffset = Math.max(0, bounds.width - menu.offsetWidth);
       const offset = Math.max(0, Math.min(maxOffset, bounds.right - trigger.getBoundingClientRect().right));
 
@@ -198,7 +276,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       viewport?.removeEventListener('resize', handleResize);
       viewport?.removeEventListener('scroll', positionMenu);
     };
-  }, [attachmentMenuOpen, isMobileKeyboardOpen]);
+  }, [attachmentMenuOpen, isMobileKeyboardOpen, showStarterTools]);
 
   // Keyboard flow: focus the first usable item on open, hand focus back on close.
   React.useEffect(() => {
@@ -317,102 +395,12 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
         ) : null}
 
         <div ref={composerRef} className={`composer-row danoa-composer-capsule chatgpt-composer-capsule ${isRecording ? 'recording' : ''} ${shouldShowSendAction ? 'has-action' : 'voice-action'}`}>
-          {!isRecording ? (
-            <div className="attachment-rail chatgpt-attachment-rail">
-              <div className="attachment-box attachment-tools" ref={attachmentBoxRef}>
-                <button
-                  ref={plusButtonRef}
-                  className={`attach-btn danoa-attach-circle chatgpt-plus-circle ${attachmentMenuOpen ? 'is-open' : ''}`}
-                  type="button"
-                  aria-label={codeMode ? 'ابزارهای پیام، حالت کد روشن است' : 'ابزارهای پیام'}
-                  title={attachmentMenuOpen ? 'بستن ابزارهای پیام' : 'ابزارها و پیوست‌ها'}
-                  aria-haspopup="menu"
-                  aria-expanded={attachmentMenuOpen}
-                  aria-controls={attachmentMenuOpen ? ATTACHMENT_MENU_ID : undefined}
-                  onClick={() => onAttachmentMenuOpenChange(!attachmentMenuOpen)}
-                >
-                  <Icon name={attachmentMenuOpen ? 'x-close' : 'plus'} size={20} aria-hidden="true" />
-                </button>
-                {attachmentMenuOpen ? (
-                  <div
-                    id={ATTACHMENT_MENU_ID}
-                    ref={popupRef}
-                    className="attachment-popup chatgpt-attachment-popup"
-                    role="menu"
-                    aria-label="ابزارهای پیام"
-                    onKeyDown={handleMenuKeyDown}
-                    onBlur={(event) => {
-                      const next = event.relatedTarget;
-                      if (next && next !== plusButtonRef.current && !event.currentTarget.contains(next)) {
-                        // Let the browser finish moving focus before removing the menu.
-                        window.requestAnimationFrame(() => onAttachmentMenuOpenChange(false));
-                      }
-                    }}
-                  >
-                    <div className="attachment-popup__section" role="group" aria-label="حالت پاسخ">
-                      <button
-                        type="button"
-                        role="menuitemcheckbox"
-                        className="attachment-popup__mode"
-                        aria-checked={codeMode}
-                        aria-disabled={codeModeUnavailable || undefined}
-                        tabIndex={-1}
-                        onClick={() => {
-                          if (codeModeUnavailable) return;
-                          onToggleCodeMode();
-                          onAttachmentMenuOpenChange(false);
-                        }}
-                      >
-                        <span className="attachment-popup__icon" aria-hidden="true">
-                          <Icon name="code" size={18} />
-                        </span>
-                        <span className="attachment-popup__copy">
-                          <strong>حالت کد</strong>
-                          <small>{codeModeUnavailable ? 'با تصویر پیوست در دسترس نیست' : 'اول کد، بعد توضیح کوتاه'}</small>
-                        </span>
-                        <span className="attachment-popup__mode-state" aria-hidden="true">
-                          {codeMode ? <Icon name="check" size={16} /> : null}
-                        </span>
-                      </button>
-                    </div>
-                    {webSearch ? <WebSearchControl {...webSearch} onRequestClose={() => onAttachmentMenuOpenChange(false)} /> : null}
-                    <div className="attachment-popup__separator" role="separator" />
-                    <div className="attachment-popup__section" role="group" aria-label="پیوست‌ها">
-                      {ATTACHMENT_MENU_ITEMS.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          role="menuitem"
-                          tabIndex={-1}
-                          title={item.description}
-                          className={item.comingSoon ? 'is-coming-soon' : undefined}
-                          aria-disabled={item.comingSoon ? true : undefined}
-                          onClick={item.comingSoon ? undefined : () => handleMenuItem(item.id)}
-                        >
-                          <span className="attachment-popup__icon" aria-hidden="true">
-                            <Icon name={item.icon} size={18} />
-                          </span>
-                          <span className="attachment-popup__copy">
-                            <strong>{item.label}</strong>
-                          </span>
-                          {item.comingSoon ? <span className="attachment-popup__badge">به‌زودی</span> : null}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-                <input ref={imageInputRef} type="file" accept={imageAccept} multiple hidden onChange={onImageSelect} />
-                <input ref={fileInputRef} type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" multiple hidden onChange={onFileSelect} />
-                <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onImageSelect} />
-              </div>
-            </div>
-          ) : null}
-
-          {/* Center: Textarea Message Field */}
+          {/* Row 1: Textarea Message Field */}
           <div className={`composer-card danoa-composer-inner chatgpt-composer-inner ${isRecording ? 'recording' : ''} ${canSendMessage ? 'ready' : ''}`}>
             <div className="composer-main">
               <div className="message-field">
                 <textarea
+                  id="chat-composer-input"
                   ref={messageInputRef}
                   dir={inputValue ? 'auto' : 'rtl'}
                   rows={1}
@@ -457,88 +445,249 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             </div>
           </div>
 
-          {/* Recording confirms a transcript into the draft; sending stays explicit. */}
-          <div className="composer-actions danoa-composer-actions chatgpt-composer-actions">
-            {isRecording ? (
-              <div className={`chatgpt-recording-actions ${isFinalizingRecording ? 'is-finalizing' : ''}`} aria-busy={isFinalizingRecording}>
-                <span className="chatgpt-recording-pulse" aria-hidden="true" />
-                <span className="visually-hidden" role="status">{isFinalizingRecording ? 'در حال تبدیل صدا به متن' : 'در حال ضبط صدا'}</span>
-                <button className="confirm-btn chatgpt-confirm-btn" type="button" onClick={onConfirmRecording} disabled={isFinalizingRecording} aria-label="تأیید ورودی صوتی">
-                  {isFinalizingRecording ? <span className="chatgpt-btn-spinner" aria-hidden="true" /> : null}
-                  تأیید
-                </button>
-                <button className="cancel-btn chatgpt-cancel-btn" type="button" onClick={onCancelRecording} disabled={isFinalizingRecording} aria-label="لغو ضبط صدا">
-                  لغو
-                </button>
-              </div>
-            ) : isSending ? (
-              <button
-                className="send-btn danoa-send-circle chatgpt-send-circle show-stop"
-                type="button"
-                onClick={onStopResponse}
-                aria-label="توقف پاسخ"
-                title="توقف پاسخ"
-              >
-                <span className="action-icon action-icon-stop" aria-hidden="true">
-                  <Icon name="stop" size={18} />
-                </span>
-              </button>
-            ) : shouldShowSendAction ? (
-              <button
-                className="send-btn danoa-send-circle chatgpt-send-circle show-send"
-                type="button"
-                onClick={onSendMessage}
-                aria-label="ارسال پیام"
-                title="ارسال پیام"
-                disabled={!canSendMessage}
-              >
-                <span className="action-icon action-icon-send" aria-hidden="true">
-                  <Icon name="arrow-up" size={18} />
-                </span>
-              </button>
-            ) : (
-              <div className="chatgpt-idle-actions">
+          {/* Row 2: Attachments, Quick Modes, Voice & Send */}
+          <div className="chat-composer__toolbar">
+            {!isRecording ? (
+              <div className="chat-composer__toolbar-start">
+                <div className="attachment-rail chatgpt-attachment-rail">
+                  <div className="attachment-box attachment-tools" ref={attachmentBoxRef}>
+                    <button
+                      ref={plusButtonRef}
+                      className={`attach-btn danoa-attach-circle chatgpt-plus-circle ${attachmentMenuOpen ? 'is-open' : ''}`}
+                      type="button"
+                      aria-label={attachmentMenuOpen ? 'بستن منوی پیوست‌ها' : 'افزودن پیوست'}
+                      title={attachmentMenuOpen ? 'بستن منوی پیوست‌ها' : 'افزودن تصویر یا فایل'}
+                      aria-haspopup="menu"
+                      aria-expanded={attachmentMenuOpen}
+                      aria-controls={attachmentMenuOpen ? ATTACHMENT_MENU_ID : undefined}
+                      onClick={() => {
+                        setSearchLevelMenuOpen(false);
+                        onAttachmentMenuOpenChange(!attachmentMenuOpen);
+                      }}
+                    >
+                      <Icon name="plus" size={20} className="chatgpt-plus-circle__icon" aria-hidden="true" />
+                    </button>
+                    {attachmentMenuOpen ? (
+                      <div
+                        id={ATTACHMENT_MENU_ID}
+                        ref={popupRef}
+                        className="attachment-popup chatgpt-attachment-popup"
+                        role="menu"
+                        aria-label="پیوست‌ها"
+                        onKeyDown={handleMenuKeyDown}
+                        onBlur={(event) => {
+                          const next = event.relatedTarget;
+                          if (next && next !== plusButtonRef.current && !event.currentTarget.contains(next)) {
+                            // Let the browser finish moving focus before removing the menu.
+                            window.requestAnimationFrame(() => onAttachmentMenuOpenChange(false));
+                          }
+                        }}
+                      >
+                        <div className="attachment-popup__head" aria-hidden="true">
+                          افزودن پیوست
+                        </div>
+                        <div className="attachment-popup__section" role="group" aria-label="پیوست‌ها">
+                          {visibleAttachmentItems.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              role="menuitem"
+                              tabIndex={-1}
+                              title={item.description}
+                              className={item.comingSoon ? 'is-coming-soon' : undefined}
+                              aria-disabled={item.comingSoon ? true : undefined}
+                              onClick={item.comingSoon ? undefined : () => handleMenuItem(item.id)}
+                            >
+                              <span className="attachment-popup__icon" aria-hidden="true">
+                                <Icon name={item.icon} size={18} />
+                              </span>
+                              <span className="attachment-popup__copy">
+                                <strong>{item.label}</strong>
+                                {item.isFormatList ? (
+                                  <small className="attachment-popup__formats">
+                                    <bdi dir="ltr">{item.description}</bdi>
+                                  </small>
+                                ) : (
+                                  <small>{item.description}</small>
+                                )}
+                              </span>
+                              {item.comingSoon ? <span className="attachment-popup__badge">به‌زودی</span> : null}
+                            </button>
+                          ))}
+                        </div>
+                        {!isTouchDevice ? (
+                          <div className="attachment-popup__footer" aria-hidden="true">
+                            یا فایل را مستقیم اینجا رها کن
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <input ref={imageInputRef} type="file" accept={imageAccept} multiple hidden onChange={onImageSelect} />
+                    <input ref={fileInputRef} type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" multiple hidden onChange={onFileSelect} />
+                    <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onImageSelect} />
+                  </div>
+                </div>
+
+                <span className="chat-composer__toolbar-divider" aria-hidden="true" />
+
+                {webSearch ? (
+                  <div
+                    ref={searchPillRef}
+                    className={`chat-composer__search-pill ${webSearch.on ? 'is-active' : ''} ${searchLevelMenuOpen ? 'is-menu-open' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="chat-composer__search-toggle"
+                      aria-pressed={webSearch.on}
+                      aria-disabled={Boolean(webSearch.disabledReason) || undefined}
+                      title={webSearch.disabledReason || 'جستجو در اینترنت برای پیام بعدی'}
+                      onClick={() => {
+                        if (webSearch.disabledReason) {
+                          webSearch.onBlockedClick?.(webSearch.disabledReason);
+                          return;
+                        }
+                        setSearchLevelMenuOpen(false);
+                        webSearch.onToggle(!webSearch.on);
+                      }}
+                    >
+                      <Icon name="globe" size={15} aria-hidden="true" />
+                      <span>جستجوی عمیق</span>
+                    </button>
+                    {webSearch.on && webSearch.options.levels.length > 1 && currentSearchLevel ? (
+                      <>
+                        <span className="chat-composer__search-sep" aria-hidden="true" />
+                        <button
+                          ref={searchLevelTriggerRef}
+                          type="button"
+                          className="chat-composer__search-level-trigger"
+                          aria-haspopup="menu"
+                          aria-expanded={searchLevelMenuOpen}
+                          aria-controls={searchLevelMenuOpen ? searchLevelMenuId : undefined}
+                          aria-label={`سطح جستجو: ${currentSearchLevel.label}`}
+                          disabled={Boolean(webSearch.disabledReason)}
+                          onClick={() => {
+                            if (attachmentMenuOpen) onAttachmentMenuOpenChange(false);
+                            setSearchLevelMenuOpen((open) => !open);
+                          }}
+                        >
+                          <span>{currentSearchLevel.label}</span>
+                          <Icon name="chevron-down" size={12} className="chat-composer__search-chevron" aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : null}
+                    {searchLevelMenuOpen && webSearch.on ? (
+                      <div
+                        id={searchLevelMenuId}
+                        className="chat-composer__level-popover"
+                        role="menu"
+                        aria-label="عمق جستجوی وب"
+                        onKeyDown={handleSearchLevelKeyDown}
+                      >
+                        <div className="chat-composer__level-popover-head">عمق جستجو</div>
+                        {webSearch.options.levels.map((item, index) => {
+                          const copy = WEB_SEARCH_LEVEL_COPY[item.level];
+                          const selected = item.level === webSearch.level;
+                          return (
+                            <button
+                              key={item.level}
+                              ref={(node) => { searchLevelItemRefs.current[index] = node; }}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={selected}
+                              className={`chat-composer__level-option ${selected ? 'is-selected' : ''}`}
+                              tabIndex={-1}
+                              onClick={() => {
+                                webSearch.onSelectLevel(item.level);
+                                setSearchLevelMenuOpen(false);
+                                searchLevelTriggerRef.current?.focus();
+                              }}
+                            >
+                              <span className="chat-composer__level-option-copy">
+                                <strong>{copy.label}</strong>
+                                <small>{copy.hint}</small>
+                              </span>
+                              <span className="chat-composer__level-option-check" aria-hidden="true">
+                                {selected ? <Icon name="check" size={15} /> : null}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <button
                   type="button"
-                  className="chatgpt-action-mic-btn"
-                  onClick={onStartRecording}
-                  aria-label="ورودی صوتی"
-                  title="شروع ضبط صدا"
-                >
-                  <Icon name="mic" size={20} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
-          {!isRecording && activeModes.length > 0 ? (
-            <div className="chat-composer__active-modes" role="group" aria-label="ابزارهای فعال">
-              {activeModes.map(({ label, icon, turnOff, disabledReason }) => (
-                <button
-                  key={icon}
-                  type="button"
-                  className="chat-composer__active-mode"
-                  aria-label={`خاموش کردن ${label}`}
-                  aria-disabled={Boolean(disabledReason) || undefined}
-                  title={disabledReason || `خاموش کردن ${label}`}
+                  className={`chat-composer__mode-chip ${codeMode ? 'is-active' : ''}`}
+                  aria-pressed={codeMode}
+                  aria-disabled={codeModeUnavailable || undefined}
+                  title={codeModeUnavailable ? 'با تصویر پیوست در دسترس نیست' : 'اول کد، بعد توضیح کوتاه'}
                   onClick={() => {
-                    if (disabledReason) {
-                      webSearch?.onBlockedClick?.(disabledReason);
-                      return;
-                    }
-                    turnOff();
-                    if (attachmentMenuOpen) onAttachmentMenuOpenChange(false);
-                    plusButtonRef.current?.focus({ preventScroll: true });
+                    if (codeModeUnavailable) return;
+                    onToggleCodeMode();
                   }}
                 >
-                  <span className="chat-composer__active-mode-pill">
-                    <Icon name={icon} size={14} aria-hidden="true" />
-                    {label}
-                    <Icon name="x-close" size={14} aria-hidden="true" />
+                  <Icon name="code" size={15} aria-hidden="true" />
+                  <span>حالت کد</span>
+                  {codeMode ? <Icon name="check" size={13} className="chat-composer__mode-check" aria-hidden="true" /> : null}
+                </button>
+              </div>
+            ) : <span />}
+
+            {/* Recording confirms a transcript into the draft; sending stays explicit. */}
+            <div className="composer-actions danoa-composer-actions chatgpt-composer-actions">
+              {isRecording ? (
+                <div className={`chatgpt-recording-actions ${isFinalizingRecording ? 'is-finalizing' : ''}`} aria-busy={isFinalizingRecording}>
+                  <span className="chatgpt-recording-pulse" aria-hidden="true" />
+                  <span className="visually-hidden" role="status">{isFinalizingRecording ? 'در حال تبدیل صدا به متن' : 'در حال ضبط صدا'}</span>
+                  <button className="confirm-btn chatgpt-confirm-btn" type="button" onClick={onConfirmRecording} disabled={isFinalizingRecording} aria-label="تأیید ورودی صوتی">
+                    {isFinalizingRecording ? <span className="chatgpt-btn-spinner" aria-hidden="true" /> : null}
+                    تأیید
+                  </button>
+                  <button className="cancel-btn chatgpt-cancel-btn" type="button" onClick={onCancelRecording} disabled={isFinalizingRecording} aria-label="لغو ضبط صدا">
+                    لغو
+                  </button>
+                </div>
+              ) : isSending ? (
+                <button
+                  className="send-btn danoa-send-circle chatgpt-send-circle show-stop"
+                  type="button"
+                  onClick={onStopResponse}
+                  aria-label="توقف پاسخ"
+                  title="توقف پاسخ"
+                >
+                  <span className="action-icon action-icon-stop" aria-hidden="true">
+                    <Icon name="stop" size={18} />
                   </span>
                 </button>
-              ))}
+              ) : (
+                <div className="chatgpt-idle-actions">
+                  <button
+                    type="button"
+                    className="chatgpt-action-mic-btn"
+                    onClick={onStartRecording}
+                    aria-label="ورودی صوتی"
+                    title="شروع ضبط صدا"
+                  >
+                    <Icon name="mic" size={19} aria-hidden="true" />
+                  </button>
+                  <button
+                    className="send-btn danoa-send-circle chatgpt-send-circle show-send"
+                    type="button"
+                    onClick={onSendMessage}
+                    aria-label="ارسال پیام"
+                    title="ارسال پیام (Enter)"
+                    disabled={!canSendMessage}
+                  >
+                    <span className="action-icon action-icon-send" aria-hidden="true">
+                      <Icon name="arrow-up" size={18} />
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
-          ) : null}
+          </div>
         </div>
 
         {showStarterTools ? (
@@ -552,28 +701,44 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                 aria-haspopup="dialog"
                 aria-expanded={starterIdeasOpen}
               >
-                ایده‌های بیشتر
-                <Icon name="chevron-left" size={15} aria-hidden="true" />
+                <span className="chat-starter-tools__more-label">ایده‌های بیشتر</span>
+                <Icon name="chevron-left" size={15} className="chat-starter-tools__more-chevron" aria-hidden="true" />
+                <Icon name="more-horizontal" size={18} className="chat-starter-tools__more-dots" aria-hidden="true" />
               </button>
             </div>
-            <nav className="chat-starter-tools__items" aria-label="مسیرهای شروع گفتگو">
-              <button type="button" className="chat-starter-tools__button" onClick={() => prepareStarterDraft('این فایل را خلاصه کن و نکات مهمش را جدا بنویس.', true)}>
+            <div className="chat-starter-tools__items" role="group" aria-label="مسیرهای شروع گفتگو">
+              <button
+                type="button"
+                className="chat-starter-tools__button chat-starter-tools__button--file"
+                onClick={() => (onStartFileSummary ? onStartFileSummary() : onPickFile())}
+              >
                 <span className="chat-starter-tools__icon"><Icon name="file-text" size={20} aria-hidden="true" /></span>
-                <span className="chat-starter-tools__copy"><strong>فایل را بفهم</strong><small>خلاصه و نکته‌ها</small></span>
+                <span className="chat-starter-tools__copy"><strong>تحلیل و خلاصهٔ فایل</strong><span className="chat-starter-tools__short" aria-hidden="true">خلاصهٔ فایل</span><small>نکته‌های کلیدی PDF و متن</small></span>
+                <Icon className="chat-starter-tools__arrow" name="chevron-left" size={16} aria-hidden="true" />
               </button>
-              <button type="button" className="chat-starter-tools__button" onClick={() => prepareStarterDraft('برای این ایده چند مسیر خلاقانه پیشنهاد بده.')}>
+              <button
+                type="button"
+                className="chat-starter-tools__button chat-starter-tools__button--ideas"
+                onClick={() => prepareStarterDraft('برای این موضوع چند ایده و مسیر تازه پیشنهاد بده: ')}
+              >
                 <span className="chat-starter-tools__icon"><Icon name="sparkles" size={20} aria-hidden="true" /></span>
-                <span className="chat-starter-tools__copy"><strong>ایده را بپرور</strong><small>چند مسیر تازه</small></span>
+                <span className="chat-starter-tools__copy"><strong>ایده‌پردازی و طوفان فکری</strong><span className="chat-starter-tools__short" aria-hidden="true">ایده بده</span><small>پیشنهاد مسیرهای تازه</small></span>
+                <Icon className="chat-starter-tools__arrow" name="chevron-left" size={16} aria-hidden="true" />
               </button>
-              <button type="button" className="chat-starter-tools__button" onClick={() => prepareStarterDraft('یک تصویر از جنگلی مه‌آلود در نور صبح بساز.')}>
+              <button
+                type="button"
+                className="chat-starter-tools__button chat-starter-tools__button--image"
+                onClick={() => prepareStarterDraft('یک تصویر بساز از: ')}
+              >
                 <span className="chat-starter-tools__icon"><Icon name="studio-image" size={20} aria-hidden="true" /></span>
-                <span className="chat-starter-tools__copy"><strong>تصویر بساز</strong><small>از یک توصیف</small></span>
+                <span className="chat-starter-tools__copy"><strong>ساخت تصویر با توصیف</strong><span className="chat-starter-tools__short" aria-hidden="true">عکس بساز</span><small>تبدیل ایده به تصویر</small></span>
+                <Icon className="chat-starter-tools__arrow" name="chevron-left" size={16} aria-hidden="true" />
               </button>
-            </nav>
+            </div>
           </section>
         ) : null}
 
-        <p className="danoa-disclaimer">دانوآ ممکن است اشتباه کند. نتایج را بررسی کنید.</p>
+        <p className="danoa-disclaimer">دانوآ ممکن است اشتباه کند؛ اطلاعات مهم را بررسی کن.</p>
       </div>
     </footer>
   );

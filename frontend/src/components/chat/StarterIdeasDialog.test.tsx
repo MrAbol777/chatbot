@@ -21,9 +21,26 @@ describe('StarterIdeasDialog', () => {
     expect(screen.getByRole('button', { name: /جرقهٔ یک داستان/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /برنامهٔ یادگیری شخصی/ })).not.toBeInTheDocument();
 
-    await user.type(screen.getByRole('searchbox', { name: 'جست‌وجوی ایده‌ها' }), 'آینده');
+    await user.type(screen.getByRole('searchbox', { name: 'جستجوی ایده‌ها' }), 'آینده');
     expect(screen.getByRole('button', { name: /محصولی از آینده/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /جرقهٔ یک داستان/ })).not.toBeInTheDocument();
+  });
+
+  it('matches Persian ideas regardless of hamza-above, half-space, or Arabic characters', async () => {
+    const user = userEvent.setup();
+    render(<StarterIdeasDialog open onClose={vi.fn()} onSelectIdea={vi.fn()} />);
+
+    const search = screen.getByRole('searchbox', { name: 'جستجوی ایده‌ها' });
+    await user.type(search, 'برنامه یادگیری');
+    expect(screen.getByRole('button', { name: /برنامهٔ یادگیری شخصی/ })).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'برنامه ریزی');
+    expect(screen.getByRole('button', { name: /برنامهٔ هفتهٔ متعادل/ })).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'مقايسه دو');
+    expect(screen.getByRole('button', { name: /مقایسهٔ دو انتخاب/ })).toBeInTheDocument();
   });
 
   it('returns the selected prompt and closes', async () => {

@@ -107,6 +107,7 @@ import RouteLoader from './components/RouteLoader';
 import { PrepareImageError, prepareImageForUpload } from './utils/prepareImageForUpload';
 import { uploadChatImage } from './services/chatImageUpload';
 import { deleteChatDocument, deleteChatDocuments, uploadChatDocument } from './services/chatDocumentUpload';
+import { matchesPersianQuery } from './utils/persianSearch';
 import {
   THEME_KEY,
   SIDEBAR_COLLAPSED_KEY,
@@ -683,6 +684,11 @@ function ChatApp() {
   const [chatCodeMode, setChatCodeMode] = useState(false);
   const [documentAttachments, setDocumentAttachments] = useState<DocumentAttachment[]>([]);
   const pendingImageSelections = useRef(0);
+  const pendingFileStarterPromptRef = useRef<string | null>(null);
+  const handleComposerInputChange = (nextValue: string) => {
+    pendingFileStarterPromptRef.current = null;
+    setInputValue(nextValue);
+  };
   const [documentUploadState, setDocumentUploadState] = useState<{ messageId: string; statuses: AttachmentStatus[] } | null>(null);
  const [isSending, setIsSending] = useState(false);
  const [waitingTextIndex, setWaitingTextIndex] = useState(0);
@@ -765,6 +771,29 @@ function ChatApp() {
       chatSidebarToggleRef.current?.focus();
     };
   }, [currentView, sidebarOpen]);
+
+  useEffect(() => {
+    if (!profile || currentView !== 'chat') return;
+    const handleGlobalShortcuts = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (!event.shiftKey && key === 'k') {
+        event.preventDefault();
+        setConversationSearchTerm('');
+        setConversationSearchActiveIndex(-1);
+        setConversationSearchOpen((open) => !open);
+      } else if (!event.shiftKey && key === 'b') {
+        event.preventDefault();
+        handleToggleSidebar();
+      } else if (event.shiftKey && key === 'o') {
+        event.preventDefault();
+        void handleCreateConversation();
+        window.requestAnimationFrame(() => messageInputRef.current?.focus());
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcuts);
+    return () => window.removeEventListener('keydown', handleGlobalShortcuts);
+  }, [profile, currentView]);
 
   useEffect(() => {
     if (currentView !== 'chat') return;
@@ -979,6 +1008,32 @@ function ChatApp() {
     () => conversations.find((item) => item.id === activeConversationId) ?? null,
     [conversations, activeConversationId]
   );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!profile) {
+      document.title = 'ورود به دانوآ | دانوآ';
+      return;
+    }
+    const viewTitles: Record<AppView, string> = {
+      chat: activeConversation?.title && activeConversation.title !== DEFAULT_TITLE
+        ? activeConversation.title
+        : 'گفتگوی جدید',
+      studio: 'استودیو و ابزارها',
+      images: 'استودیو تصویر',
+      video: 'استودیو ویدیو',
+      'direct-video': 'ساخت ویدیو',
+      animation: 'استودیو انیمیشن',
+      story: 'استودیو داستان',
+      characters: 'ساخت شخصیت',
+      storyboard: 'استوری‌بورد',
+      profile: 'تنظیمات حساب',
+      noa: 'کیف پول نوآ',
+      support: 'مرکز پشتیبانی'
+    };
+    document.title = `${viewTitles[currentView] || 'دانوآ'} | دانوآ`;
+  }, [profile, currentView, activeConversation?.title]);
+
   const visibleMessages = useMemo(
     () => dedupeChatMessages(activeConversation?.messages || []),
     [activeConversation?.messages]
@@ -1028,14 +1083,11 @@ function ChatApp() {
 
   const orderedConversations = useMemo(() => sortConversations(conversations), [conversations]);
   const visibleConversations = useMemo(() => {
-    const query = conversationSearchTerm.trim().toLocaleLowerCase('fa-IR');
     return orderedConversations
       .map((conversation, index) => ({ conversation, index }))
-      .filter(({ conversation }) => {
-        if (!query) return true;
-        const searchableText = `${conversation.title || DEFAULT_TITLE} ${getConversationPreview(conversation)}`.toLocaleLowerCase('fa-IR');
-        return searchableText.includes(query);
-      });
+      .filter(({ conversation }) =>
+        matchesPersianQuery(`${conversation.title || DEFAULT_TITLE} ${getConversationPreview(conversation)}`, conversationSearchTerm)
+      );
   }, [conversationSearchTerm, orderedConversations]);
   const sidebarPinnedConversations = useMemo(
     () => visibleConversations.filter(({ conversation }) => conversation.pinned),
@@ -1045,24 +1097,33 @@ function ChatApp() {
     () => visibleConversations.filter(({ conversation }) => !conversation.pinned),
     [visibleConversations]
   );
-  const sidebarToday = useMemo(
-    () =>
-      sidebarUnpinnedConversations.filter(({ conversation }) => {
-        const date = new Date(conversation.updatedAt || conversation.createdAt);
-        const now = new Date();
-        return date.toDateString() === now.toDateString();
-      }),
-    [sidebarUnpinnedConversations]
-  );
-  const sidebarOlder = useMemo(
-    () =>
-      sidebarUnpinnedConversations.filter(({ conversation }) => {
-        const date = new Date(conversation.updatedAt || conversation.createdAt);
-        const now = new Date();
-        return date.toDateString() !== now.toDateString();
-      }),
-    [sidebarUnpinnedConversations]
-  );
+  const { sidebarToday, sidebarYesterday, sidebarLast7Days, sidebarOlder } = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const dayMs = 86_400_000;
+    const startOfYesterday = startOfToday - dayMs;
+    const startOfLast7Days = startOfToday - 7 * dayMs;
+
+    const today: typeof sidebarUnpinnedConversations = [];
+    const yesterday: typeof sidebarUnpinnedConversations = [];
+    const last7Days: typeof sidebarUnpinnedConversations = [];
+    const older: typeof sidebarUnpinnedConversations = [];
+
+    for (const item of sidebarUnpinnedConversations) {
+      const time = new Date(item.conversation.updatedAt || item.conversation.createdAt).getTime();
+      if (!Number.isFinite(time) || time < startOfLast7Days) older.push(item);
+      else if (time >= startOfToday) today.push(item);
+      else if (time >= startOfYesterday) yesterday.push(item);
+      else last7Days.push(item);
+    }
+
+    return {
+      sidebarToday: today,
+      sidebarYesterday: yesterday,
+      sidebarLast7Days: last7Days,
+      sidebarOlder: older
+    };
+  }, [sidebarUnpinnedConversations]);
   const conversationMenuTarget = conversationMenu
     ? conversations.find((conversation) => conversation.id === conversationMenu.conversationId) || null
     : null;
@@ -3065,6 +3126,13 @@ function ChatApp() {
   };
 
   const handlePickFileClick = () => {
+    pendingFileStarterPromptRef.current = null;
+    setAttachmentMenuOpen(false);
+    fileInputRef.current?.click();
+  };
+
+  const handleStartFileSummary = () => {
+    pendingFileStarterPromptRef.current = 'این فایل را خلاصه کن و نکات مهمش را فهرست کن.';
     setAttachmentMenuOpen(false);
     fileInputRef.current?.click();
   };
@@ -3152,6 +3220,12 @@ function ChatApp() {
       if (next.length > 3) notify.warning('در هر پیام حداکثر ۳ فایل بفرستید.');
       return next.slice(0, 3);
     });
+    if (accepted.length > 0 && pendingFileStarterPromptRef.current) {
+      const starterPrompt = pendingFileStarterPromptRef.current;
+      pendingFileStarterPromptRef.current = null;
+      setInputValue((current) => (current.trim() ? current : starterPrompt));
+      window.requestAnimationFrame(() => messageInputRef.current?.focus());
+    }
   };
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
@@ -3231,6 +3305,7 @@ function ChatApp() {
   }, []);
 
   const handleCreateConversation = async () => {
+    pendingFileStarterPromptRef.current = null;
     setWelcomeRevision(revision => revision + 1);
     setActiveConversationId('');
     removeLocalActiveConversation();
@@ -3254,14 +3329,14 @@ function ChatApp() {
     const menuWidth = 208;
     const menuHeight = 168;
     const viewportPadding = 12;
-    const preferredLeft = triggerRect.right + 8;
-    const left = Math.min(
-      window.innerWidth - menuWidth - viewportPadding,
-      Math.max(viewportPadding, preferredLeft)
-    );
+    const openLeftward = triggerRect.left - menuWidth - 6;
+    const left = openLeftward >= viewportPadding
+      ? openLeftward
+      : Math.min(window.innerWidth - menuWidth - viewportPadding, Math.max(viewportPadding, triggerRect.left));
+    const preferredTop = openLeftward >= viewportPadding ? triggerRect.top - 4 : triggerRect.bottom + 4;
     const top = Math.min(
       window.innerHeight - menuHeight - viewportPadding,
-      Math.max(viewportPadding, triggerRect.top - 4)
+      Math.max(viewportPadding, preferredTop)
     );
 
     conversationMenuTriggerRef.current = trigger;
@@ -3629,10 +3704,21 @@ function ChatApp() {
     />
   );
 
+  const getConversationDisplayTitle = (conversation: Conversation) => {
+    const rawTitle = conversation.title?.trim();
+    if (rawTitle && rawTitle !== DEFAULT_TITLE) return rawTitle;
+    if (conversation.messages.length > 0) {
+      const preview = getConversationPreview(conversation)?.trim();
+      if (preview) return preview;
+    }
+    return 'گفتگوی بدون عنوان';
+  };
+
   const renderSidebarConversation = ({ conversation }: { conversation: Conversation; index: number }) => {
     const isActive = conversation.id === activeConversationId;
     const isEditing = editingId === conversation.id;
-    const title = conversation.title || DEFAULT_TITLE;
+    const title = getConversationDisplayTitle(conversation);
+    const updatedLabel = formatConversationDate(conversation.updatedAt || conversation.createdAt);
 
     return (
       <li id={`sidebar-thread-${conversation.id}`} className={`sidebar-thread ${isActive ? 'is-active' : ''}`} key={conversation.id}>
@@ -3665,7 +3751,7 @@ function ChatApp() {
             }}
             aria-label={`باز کردن گفتگو: ${title}`}
             aria-current={isActive ? 'page' : undefined}
-            title={title}
+            title={updatedLabel ? `${title} — ${updatedLabel}` : title}
           >
             <span className="sidebar-thread__title" dir="auto">{title}</span>
             {conversation.pinned ? (
@@ -3719,15 +3805,24 @@ function ChatApp() {
   const imagePromptLength = imageGenPrompt.trim().length;
   const canSubmitImagePrompt = imagePromptLength > 0 && !isGeneratingImage;
   const currentPathname = window.location.pathname;
-  const mobileConversationTitle = activeConversation?.title || (conversationLoadingId ? 'در حال بارگذاری گفتگو…' : 'گفت‌وگوی جدید');
+  const mobileConversationTitle = activeConversation?.title || (conversationLoadingId ? 'در حال بارگذاری گفتگو…' : 'گفتگوی جدید');
+  const desktopHeaderTitle = activeConversation?.title && activeConversation.title !== DEFAULT_TITLE
+    ? activeConversation.title
+    : conversationLoadingId
+      ? 'در حال بارگذاری گفتگو…'
+      : 'گفتگوی جدید';
 
   return (
     <div ref={chatShellRef} className={`app-shell chat-shell chat-workspace view-${currentView} ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${isMobileKeyboardOpen ? 'is-keyboard-open' : ''} ${shouldShowSendAction || isRecording ? 'has-draft' : ''}`}>
-      <div className="bg-blob blob-pink" />
-      <div className="bg-blob blob-orange" />
-      <div className="bg-blob blob-yellow" />
-      <div className="bg-blob blob-purple" />
-      {currentView === 'chat' ? <a className="app-skip-link" href="#chat-messages">رفتن به پیام‌ها</a> : null}
+      {currentView !== 'chat' ? (
+        <>
+          <div className="bg-blob blob-pink" />
+          <div className="bg-blob blob-orange" />
+          <div className="bg-blob blob-yellow" />
+          <div className="bg-blob blob-purple" />
+        </>
+      ) : null}
+      {currentView === 'chat' ? <a className="app-skip-link" href="#chat-composer-input">رفتن به کادر پیام</a> : null}
       {currentView === 'chat' && conversationSearchOpen ? (() => {
         const searchQuery = conversationSearchTerm.trim();
         const searchModalResults = searchQuery
@@ -3786,12 +3881,12 @@ function ChatApp() {
             onKeyDown={handleSearchKeyDown}
           >
             <div className="conversation-search-modal__header">
-              <h2 id="conversation-search-modal-title">جست‌وجوی گفتگوها</h2>
+              <h2 id="conversation-search-modal-title">جستجوی گفتگوها</h2>
               <button
                 type="button"
                 className="conversation-search-modal__close"
                 onClick={closeConversationSearch}
-                aria-label="بستن جست‌وجوی گفتگوها"
+                aria-label="بستن جستجوی گفتگوها"
                 title="بستن"
               >
                 <Icon name="x-close" size={20} aria-hidden="true" />
@@ -3809,7 +3904,7 @@ function ChatApp() {
                   setConversationSearchTerm(event.target.value);
                   setConversationSearchActiveIndex(-1);
                 }}
-                placeholder="جستجوی گفتگوها..."
+                placeholder="جستجوی گفتگوها…"
                 aria-label="جستجو در گفتگوها"
                 autoComplete="off"
               />
@@ -3850,8 +3945,8 @@ function ChatApp() {
                         <Icon name="chat-bubble" size={20} />
                       </span>
                       <span className="conversation-search-modal__result-copy">
-                        <strong>{conversation.title || DEFAULT_TITLE}</strong>
-                        <small>{getConversationPreview(conversation) || 'بدون پیام'}</small>
+                        <strong>{getConversationDisplayTitle(conversation)}</strong>
+                        <small>{conversation.messages.length > 0 ? getConversationPreview(conversation) : 'بدون پیام'}</small>
                       </span>
                       <time dateTime={conversation.updatedAt}>{formatConversationDate(conversation.updatedAt)}</time>
                     </button>
@@ -3863,7 +3958,7 @@ function ChatApp() {
                     <Icon name="search" size={22} />
                   </span>
                   <strong>گفتگویی پیدا نشد</strong>
-                  <span>عبارت دیگری را جستجو کنید.</span>
+                  <span>عبارت دیگری را امتحان کن.</span>
                 </div>
               ) : (
                 <div className="conversation-search-modal__empty">
@@ -3871,7 +3966,7 @@ function ChatApp() {
                     <Icon name="chat-bubble" size={22} />
                   </span>
                   <strong>هنوز گفتگویی نداری</strong>
-                  <span>اولین گفتگو رو شروع کن!</span>
+                  <span>اولین گفتگو را شروع کن.</span>
                 </div>
               )}
             </div>
@@ -3958,7 +4053,12 @@ function ChatApp() {
         {currentView === 'chat' ? (
           <>
             <h1 className="visually-hidden">گفتگو با دستیار هوش مصنوعی دانوآ</h1>
-            <header className="chat-mobile-header" aria-label="گفت‌وگوی جاری">
+            <header className="chat-desktop-header" aria-label="نوار بالای گفتگو">
+              <div className="chat-desktop-header__title">
+                {!isEmptyConversation ? <strong dir="auto" title={desktopHeaderTitle}>{desktopHeaderTitle}</strong> : null}
+              </div>
+            </header>
+            <header className="chat-mobile-header" aria-label="گفتگوی جاری">
               <button
                 ref={chatSidebarToggleRef}
                 type="button"
@@ -3973,7 +4073,7 @@ function ChatApp() {
                 <Icon name="menu-two-line" size={20} aria-hidden="true" />
               </button>
               <div className="chat-mobile-header__title">
-                <span>دانوآ / گفت‌وگو</span>
+                <span>دانوآ / گفتگو</span>
                 <strong dir="auto" title={mobileConversationTitle}>
                   {mobileConversationTitle}
                 </strong>
@@ -3982,8 +4082,8 @@ function ChatApp() {
                 type="button"
                 className="chat-mobile-header__new"
                 onClick={() => void handleCreateConversation()}
-                aria-label="گفت‌وگوی جدید"
-                title="گفت‌وگوی جدید"
+                aria-label="گفتگوی جدید"
+                title="گفتگوی جدید"
               >
                 <Icon name="plus" size={20} aria-hidden="true" />
               </button>
@@ -4001,7 +4101,10 @@ function ChatApp() {
             orderedConversations={orderedConversations}
             pinnedConversations={sidebarPinnedConversations}
             todayConversations={sidebarToday}
+            yesterdayConversations={sidebarYesterday}
+            last7DaysConversations={sidebarLast7Days}
             olderConversations={sidebarOlder}
+            isNewChatActive={!activeConversationId && currentView === 'chat'}
             hasHydratedRemoteConversations={hasHydratedRemoteConversations}
             profile={profile}
             onOpenStudio={openStudioFromChat}
@@ -4464,7 +4567,7 @@ function ChatApp() {
             inputValue={inputValue}
             codeMode={chatCodeMode && attachments.length === 0}
             onToggleCodeMode={() => setChatCodeMode((enabled) => !enabled)}
-            onInputChange={setInputValue}
+            onInputChange={handleComposerInputChange}
             onSendMessage={() => void handleSendMessage()}
             onStopResponse={handleStopResponse}
             onStartRecording={handleStartRecording}
@@ -4476,6 +4579,7 @@ function ChatApp() {
             onPickImage={handlePickImageClick}
             onPickCamera={handlePickCameraClick}
             onPickFile={handlePickFileClick}
+            onStartFileSummary={handleStartFileSummary}
             cameraInputRef={cameraInputRef}
             imageInputRef={imageInputRef}
             fileInputRef={fileInputRef}
@@ -4488,7 +4592,7 @@ function ChatApp() {
             inputAreaRef={inputAreaRef}
             setIsMobileKeyboardOpen={setIsMobileKeyboardOpen}
             keyboardDismissedWhileFocusedRef={keyboardDismissedWhileFocusedRef}
-            showStarterTools={isEmptyConversation && welcomeReady && !shouldShowSendAction && !isRecording}
+            showStarterTools={isEmptyConversation && welcomeReady && !isRecording}
             onOpenStarterIdeas={openStarterIdeas}
             starterIdeasOpen={starterIdeasOpen}
             webSearch={webSearch.available ? {
