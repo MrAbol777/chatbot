@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  COLOR_MODE_STORAGE_KEY, readStoredColorMode, getInitialColorMode, getSystemColorMode,
+  COLOR_MODE_STORAGE_KEY, THEME_COLORS, readStoredColorMode, getInitialColorMode, getSystemColorMode,
   applyColorMode, persistColorMode, initializeColorMode, getColorModePreference, subscribeColorMode
 } from './colorMode';
 
@@ -13,6 +13,7 @@ describe('colorMode utility', () => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-color-mode');
     document.documentElement.style.colorScheme = '';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
     systemDark = false;
     media = new EventTarget() as MediaQueryList;
     Object.defineProperty(media, 'matches', { get: () => systemDark });
@@ -45,6 +46,17 @@ describe('colorMode utility', () => {
     applyColorMode('dark');
     expect(document.documentElement.getAttribute('data-color-mode')).toBe('dark');
     expect(document.documentElement.style.colorScheme).toBe('dark');
+  });
+
+  it('syncs meta theme-color with light and dark modes', () => {
+    applyColorMode('dark');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', THEME_COLORS.dark);
+    applyColorMode('light');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', THEME_COLORS.light);
+    persistColorMode('dark');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', THEME_COLORS.dark);
+    persistColorMode('light');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', THEME_COLORS.light);
   });
 
   it('persists preferences correctly', () => {

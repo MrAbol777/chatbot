@@ -4078,15 +4078,17 @@ function ChatApp() {
                   {mobileConversationTitle}
                 </strong>
               </div>
-              <button
-                type="button"
-                className="chat-mobile-header__new"
-                onClick={() => void handleCreateConversation()}
-                aria-label="گفتگوی جدید"
-                title="گفتگوی جدید"
-              >
-                <Icon name="plus" size={20} aria-hidden="true" />
-              </button>
+              {!isEmptyConversation ? (
+                <button
+                  type="button"
+                  className="chat-mobile-header__new"
+                  onClick={() => void handleCreateConversation()}
+                  aria-label="گفتگوی جدید"
+                  title="گفتگوی جدید"
+                >
+                  <Icon name="new-chat" size={20} aria-hidden="true" />
+                </button>
+              ) : null}
             </header>
           </>
         ) : null}

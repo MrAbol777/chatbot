@@ -3,6 +3,11 @@ export type ColorModePreference = ColorMode | 'system';
 
 export const COLOR_MODE_STORAGE_KEY = 'danoa_color_mode';
 
+export const THEME_COLORS: Record<ColorMode, string> = {
+  light: '#faf9fc',
+  dark: '#19181d'
+};
+
 export function readStoredColorMode(): ColorModePreference | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -37,6 +42,13 @@ export function applyColorMode(mode: ColorMode): void {
   const root = document.documentElement;
   root.setAttribute('data-color-mode', mode);
   root.style.colorScheme = mode;
+  let themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (!themeMeta && document.head) {
+    themeMeta = document.createElement('meta');
+    themeMeta.setAttribute('name', 'theme-color');
+    document.head.appendChild(themeMeta);
+  }
+  themeMeta?.setAttribute('content', THEME_COLORS[mode]);
 }
 
 let preference: ColorModePreference = readStoredColorMode() ?? 'system';

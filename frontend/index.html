@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#6d28d9" />
+    <meta name="theme-color" content="#faf9fc" />
     <meta
       name="description"
       content="دانوآ، دستیار هوش مصنوعی فارسی برای کودکان و نوجوانان. کمک درسی، گفتگوی حمایتگر و ساخت تصویر در فضایی امن و متناسب با سن ثبت‌شده."
@@ -55,6 +55,8 @@
         var root = document.documentElement;
         root.setAttribute('data-color-mode', mode);
         root.style.colorScheme = mode;
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute('content', mode === 'dark' ? '#19181d' : '#faf9fc');
       })();
     </script>
     <style>
@@ -65,7 +67,7 @@
        * The `danoa-shell-*` keyframes are global and are also used by src/components/AppShellState.css.
        */
       body { margin: 0; }
-      html[data-color-mode='dark'] { background: #130e20; }
+      html[data-color-mode='dark'] { background: #19181d; }
 
       .app-route-loading {
         --drl-text: #352742;
