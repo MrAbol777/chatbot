@@ -7,8 +7,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#eaddff",
-  "theme_color": "#6d28d9",
+  "background_color": "#faf9fc",
+  "theme_color": "#faf9fc",
   "icons": [
     {
       "src": "/icons/danoa-app-icon-192.png",
