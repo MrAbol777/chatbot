@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
-import { Button, TextField } from '../design-system/components';
+import { useId, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { Button } from '../design-system/components';
+import Icon from './Icon';
 import type { UserProfile } from '../types';
 import type { ColorModePreference } from '../theme/colorMode';
 import { TEXT_SIZE_OPTIONS, type TextSize } from '../theme/textSize';
@@ -14,13 +15,33 @@ type ProfileFormProps = {
   onColorModeChange?: (mode: ColorModePreference) => void;
   textSize?: TextSize;
   onTextSizeChange?: (size: TextSize) => void;
-  onNameChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  onAgeChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onNameChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onAgeChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onSave: () => void;
   onDeleteAll: () => void;
   onLogout: () => void;
   showAccountActions?: boolean;
+  /** Whether the name or age differ from the saved profile; the save button waits for a change. */
+  dirty?: boolean;
+  /** The colour of the child's card; the picker shows only with a change handler. */
+  cardColor?: string;
+  onCardColorChange?: (color: string) => void;
 };
+
+export const CARD_COLORS = ['#7c5cd6', '#1d9e75', '#d85a30', '#d4537e', '#378add', '#c08a00'] as const;
+const COLOR_MODES = [['system', 'مطابق دستگاه'], ['light', 'روشن'], ['dark', 'تیره']] as const;
+const SAMPLE_SIZE: Record<TextSize, string> = { small: '.875rem', normal: '1rem', large: '1.1875rem' };
+const AGE_MIN = 3;
+const AGE_MAX = 99;
+const fa = new Intl.NumberFormat('fa-IR');
+const toLatin = (value: string) => value.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+
+/** Small pictures of the three appearance choices. */
+function ModePicture({ mode }: { mode: ColorModePreference }) {
+  if (mode === 'light') return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>;
+  if (mode === 'dark') return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>;
+  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8m-4-4v4" /></svg>;
+}
 
 function ProfileForm({
   profile,
@@ -36,12 +57,22 @@ function ProfileForm({
   onSave,
   onDeleteAll,
   onLogout,
-  showAccountActions = true
+  showAccountActions = true,
+  dirty = true,
+  cardColor = CARD_COLORS[0],
+  onCardColorChange
 }: ProfileFormProps) {
   const [copiedId, setCopiedId] = useState(false);
   const appearanceName = useId();
-  const initials = String(profileFormName || profile.name || 'ک').trim().charAt(0) || 'ک';
   const userId = String(profile.id ?? '');
+  const shownName = profileFormName.trim() || profile.name || '';
+  const ageNumber = Number(toLatin(profileFormAge.trim()));
+  const ageValid = Number.isFinite(ageNumber) && ageNumber > 0;
+  // The age buttons reuse the field's change handler with the new value.
+  const stepAge = (delta: number) => {
+    const next = Math.max(AGE_MIN, Math.min(AGE_MAX, (ageValid ? ageNumber : AGE_MIN) + delta));
+    onAgeChange({ target: { value: String(next) } } as ChangeEvent<HTMLInputElement>);
+  };
 
   const handleCopyId = async () => {
     if (!userId) return;
@@ -50,157 +81,114 @@ function ProfileForm({
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 2000);
     } catch {
-      // Fallback
+      // Clipboard can be blocked; the id stays visible to copy by hand.
     }
   };
 
   return (
-    <div className="profile-form" data-clarity-mask="true">
-      <div className="profile-form-heading">
-        <div className="profile-form-avatar" aria-hidden="true">
-          <span className="profile-form-avatar-ring" />
-          {initials}
+    <div className="profile-account" data-clarity-mask="true">
+      <div className="profile-card" style={{ '--card-color': cardColor } as CSSProperties} aria-label="کارت من" role="group">
+        <span className="profile-card__avatar" aria-hidden="true">{shownName.charAt(0) || 'ک'}</span>
+        <div className="profile-card__identity">
+          <label className="profile-card__name">
+            <span className="visually-hidden">نام و نام خانوادگی</span>
+            <input type="text" autoComplete="name" value={profileFormName} onChange={onNameChange} placeholder="اسمت رو بنویس" aria-invalid={Boolean(profileFormErrors.name)} aria-describedby={profileFormErrors.name ? `${appearanceName}-name-error` : undefined} />
+            <Icon name="edit" size={16} className="profile-card__pen" aria-hidden="true" />
+          </label>
+          <div className="profile-card__age">
+            <button type="button" onClick={() => stepAge(-1)} aria-label="یک سال کمتر"><Icon name="minus" size={16} aria-hidden="true" /></button>
+            <label>
+              <span className="visually-hidden">سن (سال)</span>
+              <input type="text" inputMode="numeric" pattern="[0-9۰-۹٠-٩]*" value={profileFormAge} onChange={(event) => onAgeChange(event)} placeholder="۱۲" aria-invalid={Boolean(profileFormErrors.age)} aria-describedby={profileFormErrors.age ? `${appearanceName}-age-error` : undefined} />
+            </label>
+            <span aria-hidden="true">ساله</span>
+            <button type="button" onClick={() => stepAge(1)} aria-label="یک سال بیشتر"><Icon name="plus" size={16} aria-hidden="true" /></button>
+          </div>
         </div>
-        <div>
-          <h2>اطلاعات حساب کاربری</h2>
-          <p>مشخصات فردی خود را مدیریت و به‌روزرسانی کنید.</p>
-        </div>
-      </div>
-
-      <div className="profile-form-fields">
-        <TextField
-          label="نام و نام خانوادگی"
-          type="text"
-          autoComplete="name"
-          placeholder="نام خود را وارد کنید"
-          value={profileFormName}
-          onChange={onNameChange}
-          errorText={profileFormErrors.name}
-        />
-        <TextField
-          label="سن (سال)"
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9۰-۹٠-٩]*"
-          placeholder="مثلاً ۱۲"
-          value={profileFormAge}
-          onChange={(event) => onAgeChange(event)}
-          errorText={profileFormErrors.age}
-        />
-        <TextField
-          label="شماره همراه"
-          type="tel"
-          autoComplete="tel"
-          value={profile.phone || '-'}
-          readOnly
-          helperText="شماره همراه حساب در زمان ورود ثبت شده است."
-        />
-      </div>
-
-      {onColorModeChange ? (
-        <fieldset className="profile-form-appearance">
-          <legend className="profile-form-appearance__label">ظاهر برنامه</legend>
-          <div className="profile-form-appearance__options">
-            {([['system', 'مطابق دستگاه'], ['light', 'روشن'], ['dark', 'تیره']] as const).map(([mode, label]) => (
-              <label
-                key={mode}
-                className={`profile-form-appearance__option${colorMode === mode ? ' is-selected' : ''}`}
-              >
-                <input
-                  className="visually-hidden"
-                  type="radio"
-                  name={appearanceName}
-                  value={mode}
-                  checked={colorMode === mode}
-                  onChange={() => onColorModeChange(mode)}
-                />
-                <span>{label}</span>
-              </label>
+        <p className="profile-card__hello" style={{ fontSize: SAMPLE_SIZE[textSize] }}>سلام{shownName ? <> <bdi>{shownName.split(/\s+/)[0]}</bdi></> : null}! من دانوآ هستم.</p>
+        {onCardColorChange ? (
+          <div className="profile-card__colors" role="radiogroup" aria-label="رنگ کارت">
+            {CARD_COLORS.map((color, index) => (
+              <button key={color} type="button" role="radio" aria-checked={cardColor === color} aria-label={`رنگ ${fa.format(index + 1)}`} style={{ background: color }} onClick={() => onCardColorChange(color)} />
             ))}
           </div>
-        </fieldset>
-      ) : null}
+        ) : null}
+      </div>
+      {profileFormErrors.name ? <p id={`${appearanceName}-name-error`} className="profile-account__error" role="alert">{profileFormErrors.name}</p> : null}
+      {profileFormErrors.age ? <p id={`${appearanceName}-age-error`} className="profile-account__error" role="alert">{profileFormErrors.age}</p> : null}
 
-      {onTextSizeChange ? (
-        <fieldset className="profile-form-appearance">
-          <legend className="profile-form-appearance__label">اندازه نوشته‌ها در گفتگو</legend>
-          <div className="profile-form-appearance__options">
-            {TEXT_SIZE_OPTIONS.map(([size, label]) => (
-              <label
-                key={size}
-                className={`profile-form-appearance__option${textSize === size ? ' is-selected' : ''}`}
-              >
-                <input
-                  className="visually-hidden"
-                  type="radio"
-                  name={`${appearanceName}-text-size`}
-                  value={size}
-                  checked={textSize === size}
-                  onChange={() => onTextSizeChange(size)}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
+      <section className="profile-account__section" aria-labelledby={`${appearanceName}-info`}>
+        <h3 id={`${appearanceName}-info`} className="visually-hidden">اطلاعات تو</h3>
+        <div className="profile-account__locked">
+          <span className="profile-account__locked-icon" aria-hidden="true"><Icon name="shield" size={18} /></span>
+          <div>
+            <small>شماره همراه</small>
+            <strong><bdi dir="ltr">{profile.phone || '—'}</bdi></strong>
           </div>
-        </fieldset>
+          <span className="profile-account__locked-note">با همین شماره وارد می‌شی و عوض نمی‌شه.</span>
+        </div>
+      </section>
+
+      {onColorModeChange || onTextSizeChange ? (
+        <section className="profile-account__section" aria-labelledby={`${appearanceName}-look`}>
+          <h3 id={`${appearanceName}-look`}>ظاهر</h3>
+          {onColorModeChange ? (
+            <fieldset className="profile-account__choice">
+              <legend>ظاهر برنامه</legend>
+              <div className="profile-account__tiles">
+                {COLOR_MODES.map(([mode, label]) => (
+                  <label key={mode} className={`profile-account__tile profile-account__tile--${mode}${colorMode === mode ? ' is-selected' : ''}`}>
+                    <input className="visually-hidden" type="radio" name={appearanceName} value={mode} checked={colorMode === mode} onChange={() => onColorModeChange(mode)} />
+                    <span className="profile-account__tile-picture" aria-hidden="true"><ModePicture mode={mode} /></span>
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          {onTextSizeChange ? (
+            <fieldset className="profile-account__choice">
+              <legend>اندازه نوشته‌ها در گفتگو</legend>
+              <div className="profile-account__tiles">
+                {TEXT_SIZE_OPTIONS.map(([size, label]) => (
+                  <label key={size} className={`profile-account__tile${textSize === size ? ' is-selected' : ''}`}>
+                    <input className="visually-hidden" type="radio" name={`${appearanceName}-text-size`} value={size} checked={textSize === size} onChange={() => onTextSizeChange(size)} />
+                    <span className="profile-account__tile-picture profile-account__tile-letter" aria-hidden="true" style={{ fontSize: size === 'small' ? '.9375rem' : size === 'large' ? '1.5rem' : '1.1875rem' }}>آ</span>
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+        </section>
       ) : null}
 
       {userId ? (
-        <div className="profile-form-id">
-          <div className="profile-form-id__info">
-            <span>شناسه کاربری:</span>
+        <details className="profile-account__id">
+          <summary>شناسه‌ی حساب (برای پشتیبانی)</summary>
+          <div className="profile-account__id-row">
             <code>{userId}</code>
+            <button type="button" onClick={handleCopyId} title="کپی شناسه کاربری" aria-label="کپی شناسه کاربری">
+              <Icon name={copiedId ? 'check' : 'copy'} size={16} aria-hidden="true" />
+              <span>{copiedId ? 'کپی شد' : 'کپی'}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            className="profile-form-id__copy-btn"
-            onClick={handleCopyId}
-            title="کپی شناسه کاربری"
-            aria-label="کپی شناسه کاربری"
-          >
-            {copiedId ? (
-              <>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16" aria-hidden="true">
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-                <span>کپی شد</span>
-              </>
-            ) : (
-              <>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16" aria-hidden="true">
-                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                </svg>
-                <span>کپی</span>
-              </>
-            )}
-          </button>
-        </div>
+        </details>
       ) : null}
 
-      <div className="profile-form-actions">
-        <Button type="button" className="profile-form-save" onClick={onSave}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18" aria-hidden="true">
-            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-            <polyline points="17 21 17 13 7 13 7 21" />
-            <polyline points="7 3 7 8 15 8" />
-          </svg>
+      <div className="profile-account__savebar">
+        <span className="profile-account__savebar-hint">{dirty ? 'تغییرهات هنوز ذخیره نشده.' : 'همه‌چیز ذخیره شده.'}</span>
+        <Button type="button" className="profile-account__save" onClick={onSave} disabled={!dirty}>
+          <Icon name="check" size={18} aria-hidden="true" />
           <span>ذخیره تغییرات</span>
         </Button>
       </div>
 
       {showAccountActions ? (
-        <>
-          <div className="profile-form-divider" />
-          <div className="profile-form-danger">
-            <Button type="button" variant="danger" size="sm" onClick={onDeleteAll}>
-              حذف همه گفتگوها
-            </Button>
-            <Button type="button" variant="danger" size="sm" onClick={onLogout}>
-              خروج از حساب
-            </Button>
-          </div>
-        </>
+        <div className="profile-account__danger">
+          <Button type="button" variant="danger" size="sm" onClick={onDeleteAll}>حذف همه گفتگوها</Button>
+          <Button type="button" variant="danger" size="sm" onClick={onLogout}>خروج از حساب</Button>
+        </div>
       ) : null}
     </div>
   );

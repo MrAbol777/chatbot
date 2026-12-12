@@ -135,6 +135,34 @@ describe('NoaWalletPanel', () => {
     expect(within(balance).queryByText('۰')).not.toBeInTheDocument();
   });
 
+  it('estimates what the balance can make only from active server prices, without rounding up', async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ items: [] }));
+    const user = userEvent.setup();
+    const price = (actionKey: string, unitPrice: string, isActive = true) => ({ actionKey, unit: '', unitPrice, isActive, version: '1', updatedAt: null });
+    const props = { walletLoading: false, walletError: '', onRefreshWallet: async () => wallet, wallet: { ...wallet, availableBalance: '0.600000' } };
+    const { rerender } = render(<NoaWalletPanel {...props} />);
+    const title = 'با نوآهایت چه می‌توانی بسازی؟';
+    expect(screen.queryByRole('region', { name: title })).not.toBeInTheDocument();
+
+    rerender(<NoaWalletPanel {...props} prices={[price('text_chat', '0.120000'), price('image_generation', '1.700000'), price('video_generation', '0.800000', false)]} />);
+    const ideas = screen.getByRole('region', { name: title });
+    // Chat can be billed by tokens, so no message estimate is shown even though a text_chat price exists.
+    expect(within(ideas).getAllByRole('button')).toHaveLength(1);
+    expect(within(ideas).queryByText(/پیام/)).not.toBeInTheDocument();
+    expect(ideas).toHaveTextContent('برای این کار هنوز نوآی کافی نداری.');
+
+    rerender(<NoaWalletPanel {...props} prices={[price('text_chat', '0.120000'), price('image_generation', '0.120000'), price('video_generation', '0.800000')]} />);
+    expect(within(ideas).getAllByRole('button')).toHaveLength(2);
+    expect(within(ideas).queryByText(/پیام/)).not.toBeInTheDocument();
+    // 0.6 / 0.12 is exactly 5, and 0.6 Noa is not enough for one second of video.
+    expect(within(ideas).getByRole('button', { name: /تصویر/ })).toHaveTextContent('۵');
+    const video = within(ideas).getByRole('button', { name: /ثانیه ویدیو/ });
+    await user.click(video);
+    expect(video).toHaveAttribute('aria-pressed', 'true');
+    expect(ideas).toHaveTextContent('هر ثانیه ویدیو ۰٫۸ نوآ است.');
+    expect(ideas).toHaveTextContent('برای این کار هنوز نوآی کافی نداری.');
+  });
+
   it('does not claim the history is empty when receipt loading fails', async () => {
     vi.mocked(fetch).mockResolvedValue(json({ error: 'RECEIPTS_UNAVAILABLE', message: 'دریافت رسیدها موقتاً ممکن نیست.' }, 503));
     render(<NoaWalletPanel wallet={wallet} walletLoading={false} walletError="" onRefreshWallet={async () => wallet} />);
@@ -149,12 +177,12 @@ describe('NoaWalletPanel', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'افزایش موجودی' }));
     expect(screen.getByText('در حال دریافت اطلاعات کارت مقصد…')).toBeInTheDocument();
     expect(screen.queryByText(/اطلاعات کارت واریز در دسترس نیست/)).not.toBeInTheDocument();
-    expect(screen.queryByText('پس از دریافت اطلاعات کارت مقصد، می‌توانید رسید را ثبت کنید.')).not.toBeInTheDocument();
+    expect(screen.queryByText('پس از دریافت اطلاعات کارت مقصد، می‌توانی رسید را ثبت کنی.')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('انتخاب تصویر رسید'), { target: { files: [new File(['image'], 'receipt.png', { type: 'image/png' })] } });
     expect(screen.getByRole('button', { name: 'ادامه و بررسی رسید' })).toBeDisabled();
     rerender(<NoaWalletPanel {...props} wallet={{ ...wallet, bankTransferAccount: null }} walletLoading={false} />);
     expect(screen.getByText(/اطلاعات کارت واریز در دسترس نیست/)).toBeInTheDocument();
-    expect(screen.getByText('پس از دریافت اطلاعات کارت مقصد، می‌توانید رسید را ثبت کنید.')).toBeInTheDocument();
+    expect(screen.getByText('پس از دریافت اطلاعات کارت مقصد، می‌توانی رسید را ثبت کنی.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ادامه و بررسی رسید' })).toBeDisabled();
     rerender(<NoaWalletPanel {...props} wallet={wallet} walletLoading={false} />);
     expect(screen.getByRole('button', { name: 'ادامه و بررسی رسید' })).toBeEnabled();

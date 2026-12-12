@@ -16,275 +16,1055 @@ html[data-color-mode] :is(.noa-page, .noa-wallet-dialog, .noa-success-notice) {
   color: var(--chat-text);
   direction: rtl;
 }
+
+/* Override legacy styles.css / colorMode.css shell gradients so /noa shares the flat workspace canvas. */
+html[data-color-mode] .app-shell.chat-shell.view-noa,
+html[data-color-mode='dark'] .app-shell.chat-shell.view-noa,
+html[data-color-mode] .chat-shell.view-noa .chat-card,
+html[data-color-mode='dark'] .chat-shell.view-noa .chat-card {
+  background: var(--chat-canvas) !important;
+  color: var(--chat-text) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-color-mode] .chat-shell.view-noa .noa-page,
+html[data-color-mode='dark'] .chat-shell.view-noa .noa-page,
 html[data-color-mode] .noa-page {
   display: block;
   width: 100%;
   height: 100dvh;
   min-height: 0;
+  margin: 0;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  background: var(--chat-canvas);
-  padding: 24px clamp(24px, 3vw, 48px) 40px;
+  background: var(--chat-canvas) !important;
+  color: var(--chat-text) !important;
+  padding: max(16px, env(safe-area-inset-top))
+    clamp(16px, 3vw, 32px)
+    max(44px, env(safe-area-inset-bottom));
 }
-html[data-color-mode] .noa-page__header {
-  width: 100%;
-  margin: 0 auto 28px;
-  padding: 0 0 22px;
-  display: flex;
+
+.noa-page__shell {
+  width: min(100%, 880px);
+  margin-inline: auto;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+/* ---------- Top bar (same pattern as /profile) ---------- */
+html[data-color-mode] .noa-page .noa-page__header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
-  gap: 14px;
-  border-bottom: 1px solid var(--chat-border);
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
-.noa-page__header > div { min-width: 0; }
-.noa-page__header h1 { margin: 0; font-size: 24px; font-weight: 650; line-height: 1.6; color: var(--chat-text); }
-.noa-page__header p { margin: 2px 0 0; color: var(--chat-muted); font-size: 13px; line-height: 1.8; }
-html[data-color-mode] .chat-shell.view-noa .noa-page__header .generate-page-back {
-  width: 40px; height: 40px; min-width: 40px; padding: 0;
-  border: 1px solid var(--chat-border); border-radius: 12px;
-  color: var(--chat-text-secondary); background: var(--chat-surface); box-shadow: none;
-}
-html[data-color-mode] .chat-shell.view-noa .noa-page__header .generate-page-back:hover { background: var(--chat-hover); }
-.noa-page__refresh { margin-inline-start: auto; flex-shrink: 0; }
-.noa-page .ds-button, .noa-wallet-dialog .ds-button, .noa-success-notice .ds-button {
-  min-height: 42px; border-radius: 10px; box-shadow: none; font-family: inherit;
-  font-size: var(--font-size-sm); font-weight: 550; letter-spacing: normal; background-image: none;
-}
-.noa-page .ds-button--secondary, .noa-wallet-dialog .ds-button--secondary, .noa-success-notice .ds-button--secondary {
-  background: var(--chat-surface); color: var(--chat-text-secondary); border-color: var(--chat-border);
-}
-.noa-page .ds-button--secondary:hover:not(:disabled), .noa-wallet-dialog .ds-button--secondary:hover:not(:disabled) { background: var(--chat-hover); }
-.noa-page .ds-button--primary, .noa-wallet-dialog .ds-button--primary {
-  color: var(--chat-on-brand); background: var(--chat-brand); border-color: transparent;
-}
-.noa-page .ds-button--primary:hover:not(:disabled), .noa-wallet-dialog .ds-button--primary:hover:not(:disabled) { background: var(--chat-brand-hover); }
-.noa-page .ds-button:disabled, .noa-wallet-dialog .ds-button:disabled { cursor: not-allowed; opacity: .55; }
 
-.noa-wallet { width: 100%; margin-inline: auto; display: grid; gap: 28px; min-width: 0; }
+.noa-page .noa-page__header h1 {
+  margin: 0;
+  font: 700 1.25rem/1.5 var(--chat-font);
+  color: var(--chat-text);
+}
+
+html[data-color-mode] .noa-page .noa-page__back,
+html[data-color-mode] .noa-page .noa-page__refresh.ds-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--chat-border);
+  border-radius: 12px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-surface);
+  box-shadow: none;
+  transform: none;
+  cursor: pointer;
+}
+
+html[data-color-mode] .noa-page .noa-page__back:hover,
+html[data-color-mode] .noa-page .noa-page__refresh.ds-button:hover:not(:disabled) {
+  color: var(--chat-text);
+  background: var(--chat-hover);
+}
+
+/* ---------- Buttons ---------- */
+.noa-page .ds-button,
+.noa-wallet-dialog .ds-button,
+.noa-success-notice .ds-button {
+  min-height: 44px;
+  border-radius: 12px;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: .875rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  background-image: none;
+  transform: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.noa-page .ds-button--secondary,
+.noa-wallet-dialog .ds-button--secondary,
+.noa-success-notice .ds-button--secondary {
+  background: var(--chat-surface);
+  color: var(--chat-text-secondary);
+  border-color: var(--chat-border);
+}
+
+.noa-page .ds-button--secondary:hover:not(:disabled),
+.noa-wallet-dialog .ds-button--secondary:hover:not(:disabled) {
+  background: var(--chat-hover);
+  border-color: var(--chat-border-strong);
+  color: var(--chat-text);
+}
+
+.noa-page .ds-button--primary,
+.noa-wallet-dialog .ds-button--primary {
+  color: var(--chat-on-brand);
+  background: var(--chat-brand);
+  border-color: transparent;
+}
+
+.noa-page .ds-button--primary:hover:not(:disabled),
+.noa-wallet-dialog .ds-button--primary:hover:not(:disabled) {
+  background: var(--chat-brand-hover);
+}
+
+.noa-page .ds-button:disabled,
+.noa-wallet-dialog .ds-button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+/* ---------- Layout ---------- */
+.noa-wallet {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+}
+
 .noa-wallet [hidden] { display: none !important; }
-.noa-wallet__summary, .noa-receipt-form {
-  min-width: 0; border: 1px solid var(--chat-border); border-radius: 16px;
-  background: var(--chat-surface); box-shadow: var(--chat-shadow);
-}
-html[data-color-mode] .noa-wallet__balance { padding: 24px 28px 16px; color: var(--chat-text); border: 0; background: transparent; box-shadow: none; }
-.noa-wallet__balance-heading { margin: 0; font-size: var(--font-size-sm); font-weight: 400; line-height: 1.8; color: var(--chat-text-secondary); }
-.noa-wallet__balance-overview { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.noa-wallet__balance-overview > div { min-width: 0; }
-.noa-wallet__balance-main { margin: 6px 0 0; min-width: 0; }
-html[data-color-mode] .noa-wallet__balance-main strong {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 9px;
-  color: var(--chat-text); font-size: clamp(30px, 3.1vw, 40px); font-weight: 600;
-  font-variant-numeric: tabular-nums; line-height: 1.45; overflow-wrap: anywhere;
-}
-html[data-color-mode] .noa-wallet__balance-main strong > span { font-size: 16px; font-weight: 400; color: var(--chat-muted); }
-.noa-wallet__balance-details { margin-top: 10px; }
-.noa-wallet__balance-details summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding-block: 4px; list-style: none; color: var(--chat-muted); font-size: 13px; cursor: pointer; }
-.noa-wallet__balance-details summary::-webkit-details-marker { display: none; }
-.noa-wallet__balance-details[open] summary > svg { transform: rotate(180deg); }
-.noa-wallet__balance-meta { display: grid; gap: 12px; margin: 10px 0 0; padding: 16px; border-radius: 10px; background: var(--chat-canvas); }
-.noa-wallet__balance-meta > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-html[data-color-mode] .noa-wallet__balance-meta dt { flex-shrink: 0; font-size: 12px; color: var(--chat-muted); }
-html[data-color-mode] .noa-wallet__balance-meta dd { min-width: 0; margin: 0; font-size: 13px; font-weight: 500; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
-.noa-wallet__top-up { flex-shrink: 0; }
 
-.noa-wallet__free { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 16px 28px; border: 0; border-top: 1px solid var(--chat-border); border-radius: 0 0 16px 16px; background: transparent; box-shadow: none; }
-.noa-wallet__free-heading { display: flex; align-items: center; gap: 8px; }
-.noa-wallet__free-heading h2 { font-size: var(--font-size-sm); font-weight: 500; margin: 0; color: var(--chat-text-secondary); }
-.noa-wallet__free-amount { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin: 0; }
-.noa-wallet__free-amount strong { font-size: 18px; font-weight: 500; line-height: 1.3; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; }
-.noa-wallet__free-amount > span { font-size: var(--font-size-xs); color: var(--chat-muted); }
-.noa-wallet__free-progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 10px; overflow: hidden; background: var(--chat-sunken); accent-color: var(--chat-brand); }
-.noa-wallet__free-progress::-webkit-progress-bar { border-radius: 10px; background: var(--chat-sunken); }
-.noa-wallet__free-progress::-webkit-progress-value { border-radius: 10px; background: var(--chat-brand); }
-.noa-wallet__free-progress::-moz-progress-bar { border-radius: 10px; background: var(--chat-brand); }
-.noa-wallet__free-details { grid-column: 1 / -1; font-size: var(--font-size-xs); color: var(--chat-muted); line-height: 1.8; }
-.noa-wallet__free-details summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; cursor: pointer; list-style: none; }
-.noa-wallet__free-details summary::-webkit-details-marker { display: none; }
-.noa-wallet__free-details[open] summary > svg { transform: rotate(180deg); }
-.noa-wallet__free-details p { margin: 6px 0 0; font-size: 13px; }
-.noa-wallet__free-details > span { display: block; margin-top: 4px; }
-.noa-wallet__live:empty { display: none; }
+.noa-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.noa-wallet__summary { display: grid; gap: 16px; min-width: 0; }
+
+html[data-color-mode] .noa-wallet .noa-wallet__balance,
+html[data-color-mode] .noa-wallet .noa-wallet__free,
+.noa-wallet .noa-ideas,
+html[data-color-mode] .noa-wallet .noa-receipts,
+html[data-color-mode] .noa-wallet .noa-receipt-form {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--chat-border);
+  border-radius: 24px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  box-shadow: none;
+}
+
+/* ---------- Balance ---------- */
+.noa-wallet__balance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.noa-wallet__greeting { display: flex; align-items: center; gap: 12px; }
+
+.noa-wallet__greeting img,
+.noa-receipt-form__header img {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  animation: noa-bob 3.6s ease-in-out infinite;
+}
+
+/* Speech bubble: the corner next to Danoa is the tail. */
+.noa-wallet__greeting p {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border-start-start-radius: 4px;
+  background: var(--chat-brand-soft);
+  color: var(--chat-text);
+  font-size: .875rem;
+  line-height: 1.8;
+  text-wrap: pretty;
+}
+
+.noa-wallet__balance-main { display: grid; gap: 2px; min-width: 0; }
+
+.noa-wallet .noa-wallet__balance-heading {
+  margin: 0;
+  color: var(--chat-muted);
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+html[data-color-mode] .noa-wallet .noa-wallet__balance-main strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--chat-text);
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.noa-balance-frac { font-size: .56em; font-weight: 600; }
+/* theme/colorMode.css paints these spans with the on-primary (dark) colour in dark mode,
+   which hid the balance on the dark card. */
+html[data-color-mode] .noa-wallet .noa-wallet__balance-main .noa-balance-int { color: var(--chat-text); }
+html[data-color-mode] .noa-wallet .noa-wallet__balance-main .noa-balance-frac { color: var(--chat-text-secondary); }
+
+html[data-color-mode] .noa-wallet .noa-wallet__balance-main strong > span {
+  color: var(--chat-brand);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.noa-wallet__balance-actions { width: 100%; margin-top: auto; }
+
+.noa-wallet .noa-wallet__top-up.ds-button {
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+  border-radius: 16px;
+  font-size: 1rem;
+}
+
+.noa-wallet__balance-details { width: 100%; }
+
+.noa-wallet__balance-details summary,
+.noa-wallet__free-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  list-style: none;
+  color: var(--chat-muted);
+  font-size: .8125rem;
+  cursor: pointer;
+}
+
+.noa-wallet__balance-details summary { margin-inline-start: -8px; }
+
+.noa-wallet summary::-webkit-details-marker { display: none; }
+.noa-wallet summary:hover { color: var(--chat-text); }
+.noa-wallet details > summary > svg { flex-shrink: 0; transition: transform 180ms ease; }
+.noa-wallet details[open] > summary > svg:last-child { transform: rotate(180deg); }
+
+.noa-wallet__balance-meta {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--chat-sunken);
+}
+
+.noa-wallet__balance-meta > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+
+html[data-color-mode] .noa-wallet .noa-wallet__balance-meta dt { color: var(--chat-muted); font-size: .75rem; }
+
+html[data-color-mode] .noa-wallet .noa-wallet__balance-meta dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--chat-text);
+  font-size: .8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Today's free allowance, as a jar that empties ---------- */
+.noa-wallet__free {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.noa-wallet__free h2 { margin: 0; color: var(--chat-text); font-size: 1rem; font-weight: 700; }
+
+.noa-jar { display: grid; justify-items: center; }
+
+.noa-jar__lid {
+  width: 62px;
+  height: 12px;
+  border: 2px solid var(--chat-brand);
+  border-radius: 6px;
+  background: var(--chat-brand-soft);
+}
+
+.noa-jar__glass {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 112px;
+  margin-top: 3px;
+  overflow: hidden;
+  border: 2px solid var(--chat-brand);
+  border-radius: 20px 20px 30px 30px;
+  background: var(--chat-canvas);
+}
+
+.noa-jar__fill {
+  position: absolute;
+  inset: auto 0 0;
+  background: color-mix(in srgb, var(--chat-brand) 28%, var(--chat-surface));
+  transition: height 500ms ease;
+  animation: noa-fill 900ms ease-out;
+}
+
+/* A soft wave on the surface of the liquid. */
+.noa-jar__fill::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  inset-inline: -20px;
+  height: 10px;
+  background: radial-gradient(circle at 10px 10px, color-mix(in srgb, var(--chat-brand) 28%, var(--chat-surface)) 9px, transparent 10px) 0 0 / 26px 10px repeat-x;
+  animation: noa-wave 2.8s linear infinite;
+}
+
+.noa-jar[data-empty] .noa-jar__fill { display: none; }
+.noa-jar[data-empty] :is(.noa-jar__glass, .noa-jar__lid) { border-color: var(--chat-border-strong); }
+
+.noa-jar__pct {
+  position: relative;
+  color: var(--chat-text);
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.noa-wallet__free-amount { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px; margin: 0; }
+.noa-wallet__free-amount strong { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.noa-wallet__free-amount span { color: var(--chat-muted); font-size: .8125rem; }
+
+.noa-wallet__free-details { color: var(--chat-muted); font-size: .8125rem; line-height: 1.8; }
+.noa-wallet__free-details p { margin: 4px 0 0; }
+.noa-wallet__free-details > span { display: block; margin-top: 2px; }
+
+/* ---------- What can I make? ---------- */
+.noa-ideas { display: grid; gap: 14px; }
+.noa-wallet .noa-ideas h2 { margin: 0; color: var(--chat-text); font-size: 1.0625rem; font-weight: 700; }
+.noa-ideas__cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+
+.noa-page .noa-ideas__cards button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 2px solid var(--chat-border);
+  border-radius: 18px;
+  color: var(--chat-text);
+  background: var(--chat-canvas);
+  font: 400 .875rem/1.7 var(--chat-font);
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.noa-page .noa-ideas__cards button:hover { transform: translateY(-2px); border-color: var(--chat-card-border); }
+.noa-page .noa-ideas__cards button[aria-pressed='true'] { border-color: var(--chat-brand); background: var(--chat-brand-soft); }
+
+.noa-ideas__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: 4px;
+  border-radius: 14px;
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+}
+
+.noa-ideas__cards button[aria-pressed='true'] .noa-ideas__icon { color: var(--chat-on-brand); background: var(--chat-brand); }
+.noa-ideas__about { color: var(--chat-muted); font-size: .75rem; line-height: 1.4; }
+.noa-ideas__cards strong { max-width: 100%; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.noa-ideas__say { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--chat-text-secondary); font-size: .875rem; line-height: 1.8; }
+.noa-ideas__say img { flex: 0 0 auto; width: 32px; height: 32px; object-fit: contain; }
+
 .noa-wallet__live { display: grid; gap: 10px; }
+.noa-wallet__live:empty { display: none; }
 .noa-wallet__live .ds-inline-message { margin: 0; }
+.noa-wallet__grid, .noa-wallet__aside { min-width: 0; }
 
-.noa-wallet__grid { min-width: 0; }
-.noa-receipt-form { padding: 24px 26px; display: grid; gap: 24px; }
-.noa-receipt-form__header, .noa-receipts__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.noa-receipt-form__back { margin-inline-end: -10px; flex-shrink: 0; }
-.noa-receipt-form__rate { margin: -10px 0 0; color: var(--chat-muted); font-size: 13px; line-height: 1.8; }
-.noa-wallet__section-title { display: flex; gap: 10px; align-items: center; min-width: 0; }
-.noa-wallet__section-icon { color: var(--chat-muted); display: inline-flex; flex: 0 0 auto; }
-.noa-wallet__section-title h2 { margin: 0; color: var(--chat-text); font-size: var(--font-size-lg); font-weight: 600; line-height: 1.7; scroll-margin-top: 24px; }
-.noa-wallet__section-title p { margin: 2px 0 0; font-size: var(--font-size-sm); line-height: 1.8; color: var(--chat-muted); text-wrap: pretty; }
-.noa-bank-transfer, .noa-upload-card { min-width: 0; border: none; background: none; padding: 0; box-shadow: none; }
-.noa-bank-transfer__heading, .noa-upload-card__heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
-.noa-workflow-step { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border: 1px solid var(--chat-border); border-radius: 50%; color: var(--chat-text-secondary); font-size: 12px; font-weight: 500; line-height: 1; }
-.noa-bank-transfer__heading h3, .noa-upload-card__heading h3 { margin: 0; font-size: var(--font-size-md); font-weight: 550; line-height: 1.8; color: var(--chat-text); }
-.noa-bank-transfer__heading p, .noa-upload-card__heading p { margin: 2px 0 0; color: var(--chat-muted); font-size: var(--font-size-sm); line-height: 1.8; text-wrap: pretty; }
-.noa-bank-transfer__details > dl { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border: 1px solid var(--chat-border); border-radius: 12px; background: var(--chat-canvas); }
-.noa-bank-transfer__details > dl > div:last-child { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--chat-border); }
-.noa-bank-transfer__details dt { color: var(--chat-muted); font-size: 12px; }
-.noa-bank-transfer__details dd { margin: 0; color: var(--chat-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
-.noa-card-number__copy { display: block; width: 100%; min-height: 76px; padding: 12px 16px; text-align: start; color: var(--chat-text); background: transparent; border: 0; border-radius: 12px 12px 0 0; cursor: pointer; font-family: inherit; }
-.noa-card-number__copy:hover { background: var(--chat-hover); }
-.noa-card-number__label { display: block; color: var(--chat-muted); font-size: var(--font-size-xs); margin-bottom: 5px; }
-.noa-card-number__value { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: clamp(15px, 1.8vw, 21px); font-weight: 500; letter-spacing: .035em; font-variant-numeric: tabular-nums; }
-.noa-card-number__value svg { flex-shrink: 0; color: var(--chat-muted); }
-.noa-bank-transfer__pending { margin: 0; padding: 14px; border-radius: 10px; background: var(--chat-sunken); color: var(--chat-text-secondary); font-size: 12px; line-height: 1.9; }
+/* ---------- Receipts ---------- */
+.noa-receipts__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.noa-wallet__section-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+.noa-wallet__section-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--chat-brand-soft);
+  color: var(--chat-brand);
+}
+
+.noa-wallet .noa-wallet__section-title h2 { margin: 0; color: var(--chat-text); font-size: 1.0625rem; font-weight: 700; line-height: 1.5; scroll-margin-top: 24px; }
+.noa-wallet__section-title p { margin: 0; color: var(--chat-muted); font-size: .8125rem; }
+
+.noa-page .noa-receipts__toggle,
+.noa-receipts__toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--chat-brand);
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+  font: 700 .8125rem var(--chat-font);
+  cursor: pointer;
+}
+
+.noa-receipts__toggle:hover { background: var(--chat-brand-soft); }
+.noa-receipts__content { margin-top: 14px; }
+.noa-receipts__list { display: grid; gap: 10px; }
+
+.noa-receipts__empty,
+.noa-receipts__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 120px;
+  padding: 22px 16px;
+  border: 1px dashed var(--chat-border);
+  border-radius: 16px;
+  color: var(--chat-muted);
+  font-size: .8125rem;
+  line-height: 1.8;
+  text-align: center;
+}
+
+.noa-receipts__empty-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 4px; border-radius: 16px; background: var(--chat-brand-soft); color: var(--chat-brand); }
+.noa-receipts__empty strong { color: var(--chat-text); font-size: .9375rem; }
+
+html[data-color-mode] .noa-wallet .noa-receipt-item {
+  padding: 0;
+  border: 1px solid var(--chat-border);
+  border-radius: 16px;
+  color: var(--chat-text);
+  background: var(--chat-canvas);
+  box-shadow: none;
+}
+
+.noa-receipt-item__details > summary { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 12px 14px; border-radius: 15px; list-style: none; cursor: pointer; }
+.noa-receipt-item__details > summary:hover { background: var(--chat-hover); }
+
+.noa-receipt-item__icon { display: grid; place-items: center; flex: 0 0 42px; width: 42px; height: 42px; border-radius: 14px; }
+
+.noa-receipt-item__icon--pending,
+.noa-wallet .noa-status--pending { color: #7a5608; background: #fdf2d7; }
+.noa-receipt-item__icon--approved,
+.noa-wallet .noa-status--approved { color: #1f5c42; background: #e6f4ec; }
+.noa-receipt-item__icon--rejected,
+.noa-wallet .noa-status--rejected { color: #9c352e; background: #fbece9; }
+html[data-color-mode='dark'] .noa-wallet :is(.noa-receipt-item__icon--pending, .noa-status--pending) { color: #e7c073; background: #3b3223; }
+html[data-color-mode='dark'] .noa-wallet :is(.noa-receipt-item__icon--approved, .noa-status--approved) { color: #94ccad; background: #26372d; }
+html[data-color-mode='dark'] .noa-wallet :is(.noa-receipt-item__icon--rejected, .noa-status--rejected) { color: #edaaa0; background: #412c29; }
+
+.noa-receipt-item__summary-copy { display: grid; flex: 1; gap: 2px; min-width: 0; text-align: start; }
+.noa-receipt-item__summary-copy strong { font-size: .9375rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.noa-receipt-item__summary-copy > span { color: var(--chat-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.noa-receipt-item__chevron { color: var(--chat-muted); }
+
+.noa-wallet .noa-status { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1.7; white-space: nowrap; }
+
+.noa-receipt-item__body { padding: 14px; border-top: 1px solid var(--chat-border); }
+
+/* Three dots on a line: where the receipt is right now. */
+.noa-journey,
+.noa-path {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noa-journey li,
+.noa-path li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  text-align: center;
+}
+
+.noa-journey li + li::before,
+.noa-path li + li::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--dot) / 2 - 1px);
+  inset-inline-start: calc(-50% + var(--dot) / 2 + 4px);
+  width: calc(100% - var(--dot) - 8px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--chat-border);
+}
+
+.noa-journey li:is([data-state='done'], [data-state='now'], [data-state='failed'])::before,
+.noa-path li:is([data-state='done'], [data-state='now'])::before { background: var(--chat-brand); }
+
+.noa-journey { --dot: 22px; margin-bottom: 14px; }
+.noa-path { --dot: 40px; }
+
+.noa-journey li > span,
+.noa-path li > span {
+  display: grid;
+  place-items: center;
+  width: var(--dot);
+  height: var(--dot);
+  border: 2px solid var(--chat-border);
+  border-radius: 50%;
+  color: var(--chat-muted);
+  background: var(--chat-surface);
+}
+
+.noa-journey li[data-state='done'] > span,
+.noa-path li[data-state='done'] > span { border-color: var(--chat-brand); color: var(--chat-on-brand); background: var(--chat-brand); }
+.noa-journey li[data-state='now'] > span,
+.noa-path li[data-state='now'] > span { border-color: var(--chat-brand); color: var(--chat-brand); background: var(--chat-brand-soft); animation: noa-pulse 2s ease-in-out infinite; }
+.noa-journey li[data-state='failed'] > span { border-color: var(--chat-recording); color: var(--chat-recording); background: var(--chat-recording-soft); }
+.noa-journey small,
+.noa-path small { color: var(--chat-muted); font-size: .75rem; line-height: 1.6; }
+.noa-journey li:not([data-state='next']) small,
+.noa-path li:not([data-state='next']) small { color: var(--chat-text); font-weight: 700; }
+
+.noa-receipt-item dl { display: grid; gap: 8px; margin: 0; }
+.noa-receipt-item dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.noa-receipt-item dt { color: var(--chat-muted); font-size: .75rem; }
+.noa-receipt-item dd { margin: 0; color: var(--chat-text); font-size: .8125rem; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.noa-receipt-item__reason { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--chat-border); border-radius: 12px; background: var(--chat-surface); color: var(--chat-text-secondary); font-size: .875rem; line-height: 1.8; overflow-wrap: anywhere; }
+
+.noa-receipt-item__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 6px 14px;
+  border: 1px solid var(--chat-border);
+  border-radius: 12px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-surface);
+  font: 700 .8125rem var(--chat-font);
+  cursor: pointer;
+}
+
+.noa-receipt-item__link:hover { color: var(--chat-brand); background: var(--chat-brand-soft); }
+
+/* ---------- Top-up: three steps ---------- */
+html[data-color-mode] .noa-wallet--top-up { width: min(100%, 640px); }
+
+.noa-receipt-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; animation: noa-panel-in 200ms ease-out; }
+.noa-wallet .noa-receipt-form__back.ds-button { justify-self: start; margin-block-end: -6px; margin-inline-start: -10px; padding-inline: 10px; color: var(--chat-muted); background: transparent; border: 0; }
+.noa-receipt-form__header { display: flex; align-items: center; gap: 12px; }
+.noa-wallet .noa-receipt-form__header h2 { margin: 0; color: var(--chat-text); font-size: 1.25rem; font-weight: 800; line-height: 1.6; }
+.noa-receipt-form__header p { margin: 0; color: var(--chat-text-secondary); font-size: .875rem; line-height: 1.8; text-wrap: pretty; }
+
+.noa-receipt-form__rate { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--chat-brand-soft); color: var(--chat-brand); font-size: .8125rem; font-weight: 700; }
+
+.noa-bank-transfer,
+.noa-upload-card { min-width: 0; }
+
+html[data-color-mode] .noa-wallet :is(.noa-bank-transfer, .noa-upload-card) {
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--chat-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.noa-bank-transfer__heading,
+.noa-upload-card__heading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+
+.noa-workflow-step { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; background: var(--chat-brand); color: var(--chat-on-brand); font-size: .9375rem; font-weight: 800; }
+
+.noa-wallet :is(.noa-bank-transfer__heading, .noa-upload-card__heading) h3 { margin: 0; color: var(--chat-text); font-size: 1rem; font-weight: 700; line-height: 1.9; }
+.noa-bank-transfer__heading p,
+.noa-upload-card__heading p { margin: 0; color: var(--chat-muted); font-size: .8125rem; line-height: 1.8; text-wrap: pretty; }
+
+/* The destination card drawn as a bank card. */
+.noa-bank-transfer__details > dl { margin: 0; max-width: 420px; margin-inline: auto; overflow: hidden; border-radius: 20px; background: var(--chat-brand); color: var(--chat-on-brand); }
+.noa-bank-transfer__details > dl > div:last-child { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 18px 16px; }
+.noa-bank-transfer__details dt { font-size: .75rem; opacity: .85; }
+.noa-bank-transfer__details dd { margin: 0; font-size: .9375rem; font-weight: 700; overflow-wrap: anywhere; }
+
+html[data-color-mode] .noa-wallet .noa-card-number__copy {
+  display: block;
+  width: 100%;
+  padding: 16px 18px 8px;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  color: var(--chat-on-brand);
+  background: transparent;
+  font-family: var(--chat-font);
+  text-align: start;
+  cursor: pointer;
+}
+
+.noa-wallet .noa-card-number__copy:focus-visible { outline: 2px solid var(--chat-on-brand); outline-offset: -6px; }
+.noa-card-number__label { display: block; margin-bottom: 10px; font-size: .75rem; opacity: .85; }
+.noa-card-number__value { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.noa-card-number__digits { font-size: clamp(1.0625rem, 4.6vw, 1.375rem); font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.noa-card-number__copy-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 14px; border-radius: 999px; background: var(--chat-on-brand); color: var(--chat-brand); font-size: .8125rem; font-weight: 700; }
+.noa-card-number__copy[data-copied='true'] .noa-card-number__copy-pill { animation: noa-pop 260ms ease-out; }
+
+.noa-bank-transfer__pending { margin: 0; padding: 14px; border-radius: 14px; background: var(--chat-sunken); color: var(--chat-text-secondary); font-size: .8125rem; line-height: 1.8; }
+
 .noa-file-field { position: relative; min-width: 0; }
 .noa-file-field input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
-.noa-file-field label { display: flex; min-height: 144px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 20px 16px; border: 1px dashed var(--chat-border-strong); border-radius: 12px; color: var(--chat-text-secondary); background: var(--chat-canvas); cursor: pointer; text-align: center; transition: background-color 140ms ease, border-color 140ms ease; }
-.noa-file-field label > svg { color: var(--chat-muted); margin-bottom: 3px; }
-.noa-file-field label > span { max-width: 100%; font-size: var(--font-size-sm); font-weight: 500; overflow-wrap: anywhere; }
-.noa-file-field label small, .noa-file-field label em { font-size: var(--font-size-xs); font-style: normal; color: var(--chat-muted); line-height: 1.8; }
-.noa-file-field label > img { width: 70px; height: 58px; object-fit: contain; border-radius: 5px; margin-bottom: 4px; }
-.noa-file-field label:hover, .noa-file-field[data-dragging='true'] label { background: var(--chat-brand-soft); border-color: var(--chat-brand); }
-.noa-file-field[data-invalid='true'] label { border-color: var(--color-danger); }
+
+.noa-file-field label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 168px;
+  padding: 20px 16px;
+  border: 2px dashed var(--chat-border-strong);
+  border-radius: 18px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-canvas);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.noa-file-field__icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; background: var(--chat-brand-soft); color: var(--chat-brand); }
+.noa-file-field label > span:not(.noa-file-field__icon) { max-width: 100%; color: var(--chat-text); font-size: .9375rem; font-weight: 700; overflow-wrap: anywhere; }
+.noa-file-field label :is(small, em) { color: var(--chat-muted); font-size: .75rem; font-style: normal; line-height: 1.7; }
+.noa-file-field label > img { width: 120px; height: 100px; margin-bottom: 6px; object-fit: cover; border: 3px solid var(--chat-surface); border-radius: 12px; box-shadow: var(--chat-shadow); transform: rotate(-3deg); animation: noa-pop 260ms ease-out; }
+.noa-file-field label:hover,
+.noa-file-field[data-dragging='true'] label { border-color: var(--chat-brand); background: var(--chat-brand-soft); }
+.noa-file-field[data-invalid='true'] label { border-color: var(--chat-recording); }
 .noa-file-field input:disabled + label { cursor: not-allowed; opacity: .55; }
-.noa-file-remove { display: flex; align-items: center; justify-content: flex-start; gap: 5px; padding: 8px 0; min-height: 36px; color: var(--chat-muted); background: none; border: 0; font: inherit; font-size: 13px; cursor: pointer; }
-.noa-file-remove:hover { color: var(--chat-text); }
-.noa-upload-card__actions { margin-top: 16px; display: grid; gap: 14px; }
-.noa-upload-card__feedback { font-size: var(--font-size-sm); line-height: 1.9; color: var(--chat-muted); }
+
+.noa-file-remove { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-top: 8px; padding: 6px 12px; border: 1px solid var(--chat-border); border-radius: 12px; color: var(--chat-muted); background: var(--chat-surface); font: 500 .8125rem var(--chat-font); cursor: pointer; }
+.noa-file-remove:hover { color: var(--chat-text); background: var(--chat-hover); }
+
+.noa-upload-card__actions { display: grid; gap: 12px; margin-top: 14px; }
+.noa-upload-card__feedback { color: var(--chat-muted); font-size: .8125rem; line-height: 1.8; }
 .noa-upload-card__feedback small { font: inherit; }
-.noa-upload-card__feedback [role='alert'] { color: var(--color-danger); }
-.noa-upload-card__review { justify-self: stretch; min-height: 44px !important; }
-.noa-receipt-submit-hint { margin: 0; font-size: 12px; line-height: 1.9; color: var(--chat-muted); }
+.noa-upload-card__feedback [role='alert'] { color: var(--chat-recording); font-weight: 700; }
+.noa-wallet .noa-upload-card__review.ds-button { justify-self: stretch; justify-content: center; min-height: 52px; border-radius: 16px; font-size: 1rem; }
+.noa-receipt-submit-hint { margin: 0; color: var(--chat-muted); font-size: .8125rem; line-height: 1.8; }
 
-.noa-wallet__aside { min-width: 0; display: grid; gap: 22px; }
-html[data-color-mode] .noa-receipts { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.noa-receipts__header .noa-wallet__section-icon { display: none; }
-.noa-receipts__toggle { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; min-height: 36px; margin-inline-end: -6px; padding: 5px 6px; color: var(--chat-text-secondary); background: transparent; border: 0; border-radius: 7px; font-family: inherit; font-size: 11px; cursor: pointer; }
-.noa-receipts__toggle:hover { background: var(--chat-hover); }
-.noa-receipts__content { margin-top: 12px; }
-.noa-receipts__list { display: grid; }
-.noa-receipts__empty, .noa-receipts__loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-height: 120px; padding: 20px 6px; text-align: center; font-size: 13px; color: var(--chat-muted); line-height: 1.9; }
-.noa-receipts__empty > svg { color: var(--chat-muted); margin-bottom: 5px; }
-.noa-receipts__empty strong { font-size: 13px; font-weight: 500; color: var(--chat-text-secondary); }
-html[data-color-mode] .noa-receipt-item { padding: 0; border: 0; border-bottom: 1px solid var(--chat-border); border-radius: 0; background: transparent; box-shadow: none; }
-.noa-receipt-item__details > summary { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 8px; border-radius: 8px; cursor: pointer; list-style: none; }
-.noa-receipt-item__details > summary::-webkit-details-marker { display: none; }
-.noa-receipt-item__details > summary:hover { background: var(--chat-hover); }
-.noa-receipt-item__summary-copy { display: grid; flex: 1; gap: 4px; min-width: 0; }
-.noa-receipt-item__summary-copy strong { font-size: var(--font-size-sm); font-weight: 500; color: var(--chat-text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.noa-receipt-item__summary-copy > span { color: var(--chat-muted); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
-.noa-receipt-item__chevron { flex-shrink: 0; color: var(--chat-muted); }
-.noa-receipt-item__details[open] > summary > .noa-receipt-item__chevron { transform: rotate(180deg); }
-.noa-receipt-item__body { padding: 0 8px 16px; }
-.noa-wallet .noa-status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: var(--font-size-xs); font-weight: 500; line-height: 1.8; white-space: nowrap; }
-.noa-wallet .noa-status--pending { color: #8b620c; background: #fdf2d7; }
-.noa-wallet .noa-status--approved { color: #25664b; background: #eaf5ee; }
-.noa-wallet .noa-status--rejected { color: #aa3c35; background: #fbece9; }
-html[data-color-mode='dark'] .noa-wallet .noa-status--pending { color: #e7c073; background: #3b3223; }
-html[data-color-mode='dark'] .noa-wallet .noa-status--approved { color: #94ccad; background: #26372d; }
-html[data-color-mode='dark'] .noa-wallet .noa-status--rejected { color: #edaaa0; background: #412c29; }
-.noa-receipt-item__link { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; padding: 5px 4px; border: 0; border-radius: 7px; color: var(--chat-muted); background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
-.noa-receipt-item__link:hover { background: var(--chat-hover); color: var(--chat-text); }
-.noa-receipt-item dl { display: grid; gap: 7px; margin: 10px 0 0; }
-.noa-receipt-item dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.noa-receipt-item dt { font-size: var(--font-size-xs); color: var(--chat-muted); }
-.noa-receipt-item dd { margin: 0; font-size: 13px; color: var(--chat-text-secondary); font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
-.noa-receipt-item dl > div:not(:last-child) dd { font-size: var(--font-size-sm); font-weight: 500; }
-.noa-receipt-item__reason { margin: 9px 0 0; padding: 8px 10px; background: var(--chat-canvas); border-radius: 7px; color: var(--chat-text-secondary); font-size: var(--font-size-sm); line-height: 1.9; overflow-wrap: anywhere; }
-.noa-wallet__help { padding: 0; }
-.noa-wallet__help > summary { min-height: 40px; color: var(--chat-muted); font-size: 13px; }
-.noa-wallet__help > div { padding: 8px 0 0; }
-.noa-wallet__help p { color: var(--chat-muted); font-size: var(--font-size-sm); line-height: 1.95; margin: 0; text-wrap: pretty; }
-.noa-wallet__help > div > p { margin-bottom: 12px; }
+/* ---------- Help ---------- */
+.noa-wallet__help { padding: 2px 20px; border: 1px solid var(--chat-border); border-radius: 18px; background: var(--chat-surface); }
+.noa-wallet__help summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; list-style: none; color: var(--chat-text-secondary); font-size: .875rem; cursor: pointer; }
+.noa-wallet__help > summary { color: var(--chat-text); font-weight: 700; }
+.noa-wallet__help-title { display: inline-flex; align-items: center; gap: 10px; }
+.noa-wallet__help-title svg { color: var(--chat-brand); }
+.noa-wallet__help > div { padding-bottom: 8px; }
 .noa-wallet__help details { border-top: 1px solid var(--chat-border); }
-.noa-wallet__help summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 0; list-style: none; color: var(--chat-text-secondary); font-size: var(--font-size-sm); cursor: pointer; }
-.noa-wallet__help summary::-webkit-details-marker { display: none; }
-.noa-wallet__help details[open] summary > svg { transform: rotate(180deg); }
-.noa-wallet__help details > p { padding-bottom: 14px; }
+.noa-wallet__help p { margin: 0; color: var(--chat-muted); font-size: .875rem; line-height: 1.9; text-wrap: pretty; }
+.noa-wallet__help > div > p { margin-bottom: 10px; }
+.noa-wallet__help details > p { padding-bottom: 12px; }
 
-html[data-color-mode] .noa-wallet-dialog { width: min(520px, calc(100vw - 24px)); padding: 22px; border: 1px solid var(--chat-border); border-radius: 16px; background: var(--chat-surface); box-shadow: var(--chat-overlay-shadow); }
-.noa-wallet-dialog .ds-dialog-header h2 { font-size: 18px; font-weight: 600; }
-html[data-color-mode] :is(.noa-wallet-dialog--review, .noa-wallet-dialog--receipt-expanded) { display: flex; flex-direction: column; gap: 18px; max-height: calc(100dvh - 32px); overflow: hidden; }
-.noa-wallet-dialog--review .ds-dialog-header, .noa-wallet-dialog--receipt-expanded .ds-dialog-header { flex-shrink: 0; margin-bottom: 0; }
-.noa-submit-dialog { display: flex; flex-direction: column; min-height: 0; gap: 18px; }
-.noa-submit-dialog__body { display: grid; gap: 18px; min-height: 0; padding: 6px; margin: -6px; overflow-y: auto; }
-.noa-submit-dialog__body > p { margin: 0; font-size: var(--font-size-sm); color: var(--chat-text-secondary); line-height: 1.9; text-wrap: pretty; }
-.noa-submit-dialog__enlarge { display: grid; justify-items: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-canvas); color: var(--chat-text-secondary); font: inherit; cursor: zoom-in; }
-.noa-submit-dialog__enlarge:hover { border-color: var(--chat-border-strong); }
-.noa-submit-dialog__enlarge > span { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-size-sm); }
-.noa-submit-dialog__image { display: block; max-width: 100%; max-height: 210px; margin: 0 auto; object-fit: contain; border-radius: 8px; }
-.noa-submit-dialog dl { display: grid; gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-canvas); }
-.noa-submit-dialog dl > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-.noa-submit-dialog dt { flex-shrink: 0; font-size: var(--font-size-xs); color: var(--chat-muted); }
-.noa-submit-dialog dd { margin: 0; font-size: 13px; color: var(--chat-text); overflow-wrap: anywhere; text-align: end; min-width: 0; }
-.noa-submit-dialog__actions { display: flex; gap: 10px; justify-content: flex-end; flex-shrink: 0; }
-html[data-color-mode] .noa-wallet-dialog--receipt-expanded { width: min(960px, calc(100vw - 24px)); }
-.noa-receipt-zoom { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-.noa-receipt-zoom > p { margin: 0; color: var(--chat-muted); font-size: 13px; line-height: 1.8; }
-.noa-receipt-zoom__canvas { overflow: auto; min-height: 0; max-height: 65dvh; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-canvas); overscroll-behavior: contain; direction: ltr; }
-.noa-receipt-zoom__canvas img { display: block; width: auto; max-width: 100%; max-height: 65dvh; height: auto; margin-inline: auto; }
-.noa-receipt-zoom__canvas--original img { max-width: none; max-height: none; }
-.noa-receipt-zoom__actions { display: flex; flex-shrink: 0; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
-.noa-receipt-preview { display: grid; place-items: center; min-height: 160px; }
-.noa-receipt-preview > img { max-width: 100%; max-height: 65dvh; object-fit: contain; border-radius: 8px; }
-.noa-receipt-preview__loading { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--chat-muted); }
-.noa-success-notice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; position: fixed; z-index: calc(var(--z-toast, 70) + 2); inset: max(16px, env(safe-area-inset-top)) auto auto 50%; width: min(480px, calc(100vw - 24px)); padding: 16px; border: 1px solid var(--chat-border); border-radius: 14px; background: var(--chat-surface); box-shadow: var(--chat-overlay-shadow); transform: translateX(-50%); }
-.noa-success-notice__icon { display: grid; place-items: center; width: 32px; height: 32px; color: var(--color-success); }
-.noa-success-notice__meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 10px; color: var(--chat-muted); }
-.noa-success-notice__content strong { font-size: 13px; font-weight: 550; }
-.noa-success-notice__content p { margin: 3px 0 0; color: var(--chat-muted); font-size: 12px; line-height: 1.8; }
-.noa-success-notice__dismiss.ds-button { width: 32px; min-width: 32px; min-height: 32px; padding: 0; color: var(--chat-muted); background: transparent; }
-.noa-success-notice__action { grid-column: 2 / -1; justify-self: start; }
-.noa-spinner { animation: noa-spin .85s linear infinite; }
-@keyframes noa-spin { to { transform: rotate(360deg); } }
+/* ---------- Motion ---------- */
+@keyframes noa-panel-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes noa-bob { 50% { transform: translateY(-4px) rotate(-3deg); } }
+@keyframes noa-fill { from { height: 0; } }
+@keyframes noa-wave { to { background-position-x: 26px; } }
+@keyframes noa-pulse { 50% { box-shadow: 0 0 0 5px var(--chat-focus); } }
+@keyframes noa-pop { 40% { scale: 1.12; } }
 
-.noa-page :is(button, summary):focus-visible, .noa-wallet-dialog :is(button, [tabindex]):focus-visible,
-.noa-file-field input:focus-visible + label, .noa-wallet__section-title h2:focus-visible, .noa-wallet__balance:focus-visible {
+/* ---------- Dialogs and notice ---------- */
+html[data-color-mode] .noa-wallet-dialog {
+  width: min(520px, calc(100vw - 24px));
+  padding: 24px;
+  border: 1px solid var(--chat-border);
+  border-radius: 20px;
+  background: var(--chat-surface);
+  box-shadow: var(--chat-overlay-shadow);
+}
+
+.noa-wallet-dialog .ds-dialog-header h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+html[data-color-mode] :is(.noa-wallet-dialog--review, .noa-wallet-dialog--receipt-expanded) {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+
+.noa-wallet-dialog--review .ds-dialog-header,
+.noa-wallet-dialog--receipt-expanded .ds-dialog-header {
+  flex-shrink: 0;
+  margin-bottom: 0;
+}
+
+.noa-submit-dialog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 18px;
+}
+
+.noa-submit-dialog__body {
+  display: grid;
+  gap: 16px;
+  min-height: 0;
+  padding: 6px;
+  margin: -6px;
+  overflow-y: auto;
+}
+
+.noa-submit-dialog__body > p {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--chat-text-secondary);
+  line-height: 1.85;
+  text-wrap: pretty;
+}
+
+.noa-submit-dialog__enlarge {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--chat-border);
+  border-radius: 14px;
+  background: var(--chat-canvas);
+  color: var(--chat-text-secondary);
+  font: inherit;
+  cursor: zoom-in;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.noa-submit-dialog__enlarge:hover {
+  border-color: var(--chat-border-strong);
+  background: var(--chat-hover);
+}
+
+.noa-submit-dialog__enlarge > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  font-weight: 550;
+}
+
+.noa-submit-dialog__image {
+  display: block;
+  max-width: 100%;
+  max-height: 210px;
+  margin: 0 auto;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.noa-submit-dialog dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--chat-border);
+  border-radius: 14px;
+  background: var(--chat-canvas);
+}
+
+.noa-submit-dialog dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.noa-submit-dialog dt {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--chat-muted);
+}
+
+.noa-submit-dialog dd {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--chat-text);
+  overflow-wrap: anywhere;
+  text-align: end;
+  min-width: 0;
+}
+
+.noa-submit-dialog__actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+html[data-color-mode] .noa-wallet-dialog--receipt-expanded {
+  width: min(960px, calc(100vw - 24px));
+}
+
+.noa-receipt-zoom {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.noa-receipt-zoom > p {
+  margin: 0;
+  color: var(--chat-muted);
+  font-size: 0.8125rem;
+  line-height: 1.8;
+}
+
+.noa-receipt-zoom__canvas {
+  overflow: auto;
+  min-height: 0;
+  max-height: 65dvh;
+  border: 1px solid var(--chat-border);
+  border-radius: 14px;
+  background: var(--chat-canvas);
+  overscroll-behavior: contain;
+  direction: ltr;
+}
+
+.noa-receipt-zoom__canvas img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 65dvh;
+  height: auto;
+  margin-inline: auto;
+}
+
+.noa-receipt-zoom__canvas--original img {
+  max-width: none;
+  max-height: none;
+}
+
+.noa-receipt-zoom__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.noa-receipt-preview {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+}
+
+.noa-receipt-preview > img {
+  max-width: 100%;
+  max-height: 65dvh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+.noa-receipt-preview__loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--chat-muted);
+}
+
+.noa-success-notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  position: fixed;
+  z-index: calc(var(--z-toast, 70) + 2);
+  inset: max(16px, env(safe-area-inset-top)) auto auto 50%;
+  width: min(480px, calc(100vw - 24px));
+  padding: 16px;
+  border: 1px solid var(--chat-border);
+  border-radius: 16px;
+  background: var(--chat-surface);
+  box-shadow: var(--chat-overlay-shadow);
+  transform: translateX(-50%);
+}
+
+.noa-success-notice__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-success) 14%, transparent);
+  color: var(--color-success);
+}
+
+.noa-success-notice__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 0.6875rem;
+  color: var(--chat-muted);
+}
+
+.noa-success-notice__content strong {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.noa-success-notice__content p {
+  margin: 3px 0 0;
+  color: var(--chat-muted);
+  font-size: 0.78rem;
+  line-height: 1.75;
+}
+
+.noa-success-notice__dismiss.ds-button {
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--chat-muted);
+  background: transparent;
+}
+
+.noa-success-notice__action {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
+.noa-spinner {
+  animation: noa-spin .85s linear infinite;
+}
+
+@keyframes noa-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.noa-page :is(button, summary):focus-visible,
+.noa-wallet-dialog :is(button, [tabindex]):focus-visible,
+.noa-file-field input:focus-visible + label,
+.noa-wallet__section-title h2:focus-visible,
+.noa-wallet__balance:focus-visible {
   outline: 2px solid var(--chat-brand);
-  outline-offset: 4px;
+  outline-offset: 3px;
 }
-@media (min-width: 1024px) {
-  .noa-wallet__summary:has(.noa-wallet__free) { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .noa-wallet__free { align-content: center; border-top: 0; border-inline-start: 1px solid var(--chat-border); border-radius: 0; }
-  .noa-receipt-form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px 32px; }
-  .noa-receipt-form__header, .noa-receipt-form__rate, .noa-receipt-submit-hint { grid-column: 1 / -1; }
-  .noa-receipt-item__summary-copy { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 24px; }
-  .noa-receipt-item__body { max-width: 720px; }
+
+@media (min-width: 760px) {
+  .noa-wallet__summary:has(.noa-wallet__free) { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; }
 }
+
 @media (max-width: 767px) {
-  html[data-color-mode] .noa-page { padding: 20px 18px 32px; }
-  html[data-color-mode] .noa-page__header { margin-bottom: 22px; gap: 10px; padding-bottom: 18px; }
-  .noa-page__header h1 { font-size: 21px; }
-  .noa-page__header p { display: none; }
-  .noa-page__refresh.ds-button { padding-inline: 10px; font-size: 12px; }
-  .noa-wallet { gap: 24px; }
-  html[data-color-mode] .noa-wallet__balance { padding: 20px 20px 12px; }
-  .noa-wallet__balance-overview { flex-direction: column; align-items: stretch; gap: 16px; }
-  .noa-wallet__top-up.ds-button { width: 100%; min-height: 44px; justify-content: center; }
-  .noa-wallet__balance-meta { padding: 12px; }
-  .noa-wallet__balance-meta > div { flex-wrap: wrap; gap: 4px 10px; }
-  .noa-receipt-form { padding: 20px; }
-  .noa-receipt-form__header { flex-direction: column; gap: 10px; }
-  .noa-receipt-form__back { order: -1; padding-inline: 0; margin: 0; min-height: 32px; font-size: 13px; }
-  .noa-receipts { padding: 0; }
-  .noa-wallet__free { gap: 8px 10px; padding: 14px 20px; }
-  .noa-wallet__free-amount { display: block; margin: 0; text-align: end; }
-  .noa-wallet__free-amount strong { font-size: 18px; }
-  .noa-wallet__free-amount > span { display: block; font-size: var(--font-size-xs); }
-  .noa-receipt-item__details > summary { gap: 8px; padding-inline: 0; }
+  html[data-color-mode] .chat-shell.view-noa .noa-page,
+  html[data-color-mode='dark'] .chat-shell.view-noa .noa-page,
+  html[data-color-mode] .noa-page { padding: max(12px, env(safe-area-inset-top)) 14px 32px; }
+
+  .noa-page__shell { gap: 14px; }
+  .noa-wallet { gap: 12px; }
+  .noa-wallet__summary { gap: 12px; }
+
+  html[data-color-mode] .noa-wallet .noa-wallet__balance,
+  html[data-color-mode] .noa-wallet .noa-wallet__free,
+  .noa-wallet .noa-ideas,
+  html[data-color-mode] .noa-wallet .noa-receipts,
+  html[data-color-mode] .noa-wallet .noa-receipt-form { padding: 16px; border-radius: 20px; }
+
+  .noa-ideas__cards { gap: 8px; }
+  .noa-receipt-item__details > summary { gap: 8px; padding: 10px; }
+  .noa-wallet__help { padding: 2px 16px; }
   .noa-submit-dialog__actions { flex-direction: column-reverse; }
-  .noa-submit-dialog__actions .ds-button { width: 100%; min-height: 44px; }
+  .noa-submit-dialog__actions .ds-button,
   .noa-receipt-zoom__actions .ds-button { width: 100%; }
-  .noa-wallet__aside { gap: 20px; }
-  .noa-card-number__value { font-size: 19px; letter-spacing: .01em; }
 }
-@media (max-width: 390px) {
-  html[data-color-mode] .noa-page { padding-inline: 12px; }
-  .noa-page__header { flex-wrap: wrap; }
-  .noa-page__refresh { min-width: 38px; }
-  .noa-page__refresh.ds-button > span:last-child { display: none; }
-  .noa-receipt-form { padding: 16px; }
-  .noa-card-number__value { font-size: 17px; }
-  .noa-submit-dialog__actions { flex-wrap: wrap; }
+
+/* Phones: one idea per row, so big numbers never break mid-word. */
+@media (max-width: 520px) {
+  .noa-ideas__cards { grid-auto-flow: row; }
+  .noa-page .noa-ideas__cards button { justify-content: flex-start; min-height: 64px; padding: 10px 12px; }
+  .noa-page .noa-ideas__cards button:hover { transform: none; }
+  .noa-ideas__icon { flex-basis: 40px; width: 40px; height: 40px; }
+  .noa-ideas__cards strong { font-size: 1.0625rem; }
+
+  /* The jar sits beside its numbers to keep the phone screen short. */
+  html[data-color-mode] .noa-wallet .noa-wallet__free { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; gap: 2px 16px; text-align: start; }
+  .noa-wallet__free > .noa-jar { grid-column: 1; grid-row: 1 / span 3; align-self: center; }
+  .noa-wallet__free > :is(h2, p, details) { grid-column: 2; }
+  .noa-wallet__free-amount { justify-content: flex-start; }
+  .noa-wallet__free-details summary { margin-inline-start: -8px; }
+  .noa-jar__lid { width: 44px; height: 10px; }
+  .noa-jar__glass { width: 68px; height: 80px; border-radius: 15px 15px 22px 22px; }
+  .noa-jar__pct { font-size: .9375rem; }
 }
+
+@media (max-width: 360px) {
+  .noa-receipt-item__icon { display: none; }
+  .noa-card-number__digits { font-size: 1rem; letter-spacing: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .noa-page *, .noa-wallet-dialog *, .noa-success-notice * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .noa-page *,
+  .noa-page *::before,
+  .noa-wallet-dialog *,
+  .noa-success-notice * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

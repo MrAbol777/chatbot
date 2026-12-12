@@ -1,5 +1,7 @@
 import { FormEvent, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Button, InlineMessage, TextAreaField, TextField } from '../design-system/components';
+import Icon, { type IconName } from '../components/Icon';
+import { PUBLIC_ASSETS } from '../config/publicAssets';
 import {
   addPersonalizationMemory,
   deleteAutoSummary,
@@ -11,6 +13,7 @@ import {
   saveAutoSummary,
   savePersonalization,
   type PersonalizationSettings as Settings,
+  type PersonaId,
   type PersonalizationState
 } from './personalization.service';
 import { buildPreview } from './previewSample';
@@ -21,6 +24,7 @@ type Notice = { scope: Scope; kind: 'success' | 'error'; text: string } | null;
 
 const GRADES = Array.from({ length: 12 }, (_, index) => index + 1);
 const faNumber = new Intl.NumberFormat('fa-IR');
+const PERSONA_ICONS: Record<PersonaId, IconName> = { friendly: 'sparkles', patient_teacher: 'book', curious_coach: 'lightbulb' };
 
 const formatDate = (iso: string | null) => {
   if (!iso) return '';
@@ -30,21 +34,6 @@ const formatDate = (iso: string | null) => {
     return '';
   }
 };
-
-function CompletenessRing({ percent }: { percent: number }) {
-  const radius = 20;
-  const circumference = 2 * Math.PI * radius;
-  return (
-    <div className="personalization__ring" role="img" aria-label={`پروفایل دانوآ ${faNumber.format(percent)} درصد کامل است`}>
-      <svg viewBox="0 0 48 48" aria-hidden="true">
-        <circle className="personalization__ring-track" cx="24" cy="24" r={radius} />
-        <circle className="personalization__ring-fill" cx="24" cy="24" r={radius}
-          strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)} />
-      </svg>
-      <span aria-hidden="true">{faNumber.format(percent)}٪</span>
-    </div>
-  );
-}
 
 function PersonalizationSettings() {
   const baseId = useId();
@@ -56,6 +45,7 @@ function PersonalizationSettings() {
   const [memoryDraft, setMemoryDraft] = useState('');
   const [summaryDraft, setSummaryDraft] = useState('');
   const [confirmForget, setConfirmForget] = useState(false);
+  const [step, setStep] = useState(0);
 
   const applyState = useCallback((next: PersonalizationState) => {
     setState(next);
@@ -166,77 +156,114 @@ function PersonalizationSettings() {
   const summaryOn = policy.autoUpdate && state.settings.autoUpdateEnabled;
   const showLearning = policy.memory || policy.autoUpdate;
   const unsaved = JSON.stringify(form) !== JSON.stringify(state.settings);
+  const steps = [
+    { id: 'tone', label: 'لحن', done: true },
+    { id: 'length', label: 'طول جواب', done: true },
+    { id: 'name', label: 'اسم و پایه', done: Boolean(form.nickname.trim()) || form.grade !== null },
+    { id: 'interests', label: 'علاقه‌ها', done: form.interests.length > 0 },
+    { id: 'learning', label: 'یادگیری', done: !policy.freeText || Boolean(form.aboutText.trim()) }
+  ] as const;
+  const current = steps[step];
+  const goTo = (index: number) => setStep(Math.max(0, Math.min(steps.length - 1, index)));
+  // Single-choice steps move on by themselves, after a short beat so the choice is seen.
+  const advanceFrom = (from: number) => window.setTimeout(() => setStep((currentStep) => (currentStep === from ? from + 1 : currentStep)), 420);
+  const saved = notice?.scope === 'form' && notice.kind === 'success';
 
   return (
     <section className="personalization" aria-labelledby={`${baseId}-title`} data-clarity-mask="true">
-      <header className="personalization__header">
-        <div>
-          <span className="personalization__eyebrow">دانوآ مخصوص تو</span>
-          <h2 id={`${baseId}-title`}>شخصی‌سازی دانوآ</h2>
-          <p className="personalization__muted">انتخاب کن دانوآ چطور با تو حرف بزند. هر وقت خواستی عوضش کن.</p>
+      <header className="pz-hero">
+        <div className="pz-hero__mascot" aria-hidden="true">
+          <img key={form.persona} src={PUBLIC_ASSETS.danoaMark} width={72} height={72} alt="" className="pz-hero__mark" />
+          <span className="pz-hero__badge"><Icon name={PERSONA_ICONS[form.persona] || 'sparkles'} size={18} /></span>
         </div>
-        <div className="personalization__progress">
-          <CompletenessRing percent={completeness} />
-          <p>{completeness === 100 ? 'دانوآ تو را خوب می‌شناسد!' : 'هر چه بیشتر بگویی، جواب‌ها شبیه‌تر به خودت می‌شود.'}</p>
+        <div className="pz-hero__talk" role="group" aria-label="دانوآ اینطوری جواب می‌دهد">
+          <span className="pz-hero__question">{preview.question}</span>
+          <p className="pz-hero__bubble" key={`${form.persona}-${form.responseLevel}-${form.nickname}`}><span className="pz-clamp">{preview.answer}</span></p>
         </div>
       </header>
+      <div className="pz-title">
+        <h2 id={`${baseId}-title`}>دانوآی خودت رو بساز</h2>
+        <div className="pz-hero__progress" role="img" aria-label={`پروفایل دانوآ ${faNumber.format(completeness)} درصد کامل است`}>
+          <span className="pz-hero__progress-bar" aria-hidden="true"><i style={{ width: `${completeness}%` }} /></span>
+          <strong aria-hidden="true">{completeness === 100 ? 'دانوآ کاملاً مال توئه!' : `دانوآ ٪${faNumber.format(completeness)} مال توئه`}</strong>
+        </div>
+      </div>
 
-      <div className="personalization__layout">
-        <aside className="personalization__preview" aria-labelledby={`${baseId}-preview`}>
-          <h3 id={`${baseId}-preview`}>دانوآ اینطوری جواب می‌دهد</h3>
-          <div className="personalization__chat" dir="rtl">
-            <p className="personalization__bubble personalization__bubble--user">{preview.question}</p>
-            <p className="personalization__bubble personalization__bubble--bot">{preview.answer}</p>
-          </div>
-          <p className="personalization__muted personalization__muted--small">
-            نمونه‌ای ساده با تنظیمات فعلی تو. جواب واقعی دانوآ به سؤالت بستگی دارد.
-          </p>
-        </aside>
+      <form className="pz-builder" onSubmit={onSave}>
+        <ol className="pz-steps" aria-label="مرحله‌های ساختن دانوآ">
+          {steps.map((item, index) => (
+            <li key={item.id}>
+              <button type="button" className={`pz-steps__btn${index === step ? ' is-current' : ''}${item.done ? ' is-done' : ''}`} aria-current={index === step ? 'step' : undefined} onClick={() => goTo(index)}>
+                <span className="pz-steps__dot" aria-hidden="true">{item.done && index !== step ? <Icon name="check" size={12} /> : faNumber.format(index + 1)}</span>
+                <span className="pz-steps__label">{item.label}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
 
-        <div className="personalization__main">
-          <form className="personalization__form" onSubmit={onSave}>
+        <div className="pz-step" key={current.id}>
+          {current.id === 'tone' ? (
             <fieldset className="personalization__group">
               <legend>لحن دانوآ</legend>
+              <p className="pz-step__ask">دانوآ چطوری باهات حرف بزنه؟</p>
               <div className="personalization__cards">
                 {options.personas.map((persona) => (
                   <label key={persona.id} className={`personalization__card${form.persona === persona.id ? ' is-selected' : ''}`}>
                     <input className="visually-hidden" type="radio" name={`${baseId}-persona`} value={persona.id}
-                      checked={form.persona === persona.id} onChange={() => patch({ persona: persona.id })} />
+                      checked={form.persona === persona.id} onChange={() => { patch({ persona: persona.id }); advanceFrom(0); }} />
+                    <span className="pz-card__icon" aria-hidden="true"><Icon name={PERSONA_ICONS[persona.id] || 'sparkles'} size={22} /></span>
                     <strong>{persona.label}</strong>
                     <span>{persona.description}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
+          ) : null}
 
+          {current.id === 'length' ? (
             <fieldset className="personalization__group">
               <legend>طول پاسخ</legend>
-              <div className="personalization__segments">
-                {options.levels.map((level) => (
-                  <label key={level.id} className={`personalization__segment${form.responseLevel === level.id ? ' is-selected' : ''}`}>
+              <p className="pz-step__ask">جواب‌هاش چقدر باشه؟</p>
+              <div className="pz-lengths">
+                {options.levels.map((level, index) => (
+                  <label key={level.id} className={`pz-length${form.responseLevel === level.id ? ' is-selected' : ''}`}>
                     <input className="visually-hidden" type="radio" name={`${baseId}-level`} value={level.id}
-                      checked={form.responseLevel === level.id} onChange={() => patch({ responseLevel: level.id })} />
+                      checked={form.responseLevel === level.id} onChange={() => { patch({ responseLevel: level.id }); advanceFrom(1); }} />
+                    <span className="pz-length__lines" aria-hidden="true">{Array.from({ length: index + 1 }, (_, line) => <i key={line} />)}</span>
                     <span>{level.label}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
+          ) : null}
 
-            <div className="personalization__row">
+          {current.id === 'name' ? (
+            <div className="personalization__group">
+              <p className="pz-step__ask">دانوآ تو رو چی صدا بزنه؟</p>
               <TextField label="دانوآ تو را چه صدا بزند؟" value={form.nickname} maxLength={options.limits.nickname}
-                placeholder="مثلاً سارا" autoComplete="off" onChange={(event) => patch({ nickname: event.target.value })} />
-              <label className="ds-field">
-                <span className="ds-field__label">پایه تحصیلی</span>
-                <select className="ds-field__input" value={form.grade ?? ''}
-                  onChange={(event) => patch({ grade: event.target.value ? Number(event.target.value) : null })}>
-                  <option value="">نمی‌خواهم بگویم</option>
-                  {GRADES.map((grade) => <option key={grade} value={grade}>پایه {faNumber.format(grade)}</option>)}
-                </select>
-              </label>
+                placeholder="مثلاً سارا جون" autoComplete="off" onChange={(event) => patch({ nickname: event.target.value })} />
+              <fieldset className="personalization__group">
+                <legend>پایه تحصیلی</legend>
+                <div className="pz-grades">
+                  <label className={form.grade === null ? 'is-selected' : undefined}>
+                    <input className="visually-hidden" type="radio" name={`${baseId}-grade`} checked={form.grade === null} onChange={() => patch({ grade: null })} />
+                    <span>نمی‌خوام بگم</span>
+                  </label>
+                  {GRADES.map((grade) => (
+                    <label key={grade} className={form.grade === grade ? 'is-selected' : undefined}>
+                      <input className="visually-hidden" type="radio" name={`${baseId}-grade`} checked={form.grade === grade} onChange={() => patch({ grade })} />
+                      <span>پایه {faNumber.format(grade)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </div>
+          ) : null}
 
+          {current.id === 'interests' ? (
             <fieldset className="personalization__group">
               <legend>به چه چیزهایی علاقه داری؟ <small>({faNumber.format(form.interests.length)} از {faNumber.format(options.limits.interestCount)})</small></legend>
+              <p className="pz-step__ask">هر چی دوست داری انتخاب کن؛ دانوآ مثال‌هاش رو از همینا می‌زنه.</p>
               <div className="personalization__chips">
                 {options.interests.map((interest) => {
                   const selected = form.interests.includes(interest);
@@ -244,83 +271,104 @@ function PersonalizationSettings() {
                   return (
                     <button key={interest} type="button" className={`personalization__chip${selected ? ' is-selected' : ''}`}
                       aria-pressed={selected} disabled={locked} onClick={() => toggleInterest(interest)}>
-                      {interest}
+                      {selected ? <Icon name="check" size={14} aria-hidden="true" /> : null}{interest}
                     </button>
                   );
                 })}
               </div>
             </fieldset>
+          ) : null}
 
-            {policy.freeText ? (
-              <TextAreaField label="چیزی که دوست داری دانوآ درباره‌ات بداند" rows={3} maxLength={options.limits.about}
-                value={form.aboutText} helperText={`شماره تلفن، ایمیل، آدرس یا رمز ننویس. (${faNumber.format(form.aboutText.length)} از ${faNumber.format(options.limits.about)})`}
-                onChange={(event) => patch({ aboutText: event.target.value })} />
-            ) : (
-              <p className="personalization__note">
-                نوشتن توضیح دلخواه، حافظه و یادگیری شبانه برای کاربران ۱۳ سال به بالا فعال می‌شود.
-              </p>
-            )}
-
-            {showLearning ? (
-              <fieldset className="personalization__group">
-                <legend>یادگیری دانوآ درباره تو</legend>
-                {policy.memory ? (
-                  <label className="personalization__switch">
-                    <input type="checkbox" role="switch" checked={form.memoryEnabled}
-                      onChange={(event) => patch({ memoryEnabled: event.target.checked })} />
-                    <span className="personalization__switch-copy">
-                      <strong>حافظه</strong>
-                      <span>دانوآ فقط چیزهایی را یادش بماند که خودت اضافه می‌کنی.</span>
-                    </span>
-                  </label>
-                ) : null}
-                {policy.autoUpdate ? (
-                  <label className="personalization__switch">
-                    <input type="checkbox" role="switch" checked={form.autoUpdateEnabled}
-                      onChange={(event) => patch({ autoUpdateEnabled: event.target.checked })} />
-                    <span className="personalization__switch-copy">
-                      <strong>به‌روزرسانی شبانه</strong>
-                      <span>هر شب پیام‌های خودت در ۲۴ ساعت گذشته خلاصه می‌شود تا دانوآ تو را بهتر بشناسد. هر لحظه می‌توانی آن را ببینی، ویرایش یا پاک کنی.</span>
-                    </span>
-                  </label>
-                ) : null}
-              </fieldset>
-            ) : null}
-
-            <div className="personalization__savebar">
-              <Button type="submit" loading={saving}>ذخیره شخصی‌سازی</Button>
-              {unsaved ? <span className="personalization__unsaved">تغییرات ذخیره نشده</span> : null}
+          {current.id === 'learning' ? (
+            <div className="personalization__group">
+              <p className="pz-step__ask">دانوآ چیزایی که بهش می‌گی رو یادش بمونه؟</p>
+              {policy.freeText ? (
+                <TextAreaField label="چیزی که دوست داری دانوآ درباره‌ات بداند" rows={3} maxLength={options.limits.about}
+                  value={form.aboutText} helperText={`شماره تلفن، ایمیل، آدرس یا رمز ننویس. (${faNumber.format(form.aboutText.length)} از ${faNumber.format(options.limits.about)})`}
+                  onChange={(event) => patch({ aboutText: event.target.value })} />
+              ) : (
+                <p className="personalization__note">نوشتن توضیح دلخواه، حافظه و یادگیری شبانه برای کاربران ۱۳ سال به بالا فعال می‌شود.</p>
+              )}
+              {showLearning ? (
+                <fieldset className="personalization__group">
+                  <legend>یادگیری دانوآ درباره تو</legend>
+                  {policy.memory ? (
+                    <label className="personalization__switch">
+                      <input type="checkbox" role="switch" checked={form.memoryEnabled}
+                        onChange={(event) => patch({ memoryEnabled: event.target.checked })} />
+                      <span className="personalization__switch-copy">
+                        <strong>حافظه</strong>
+                        <span>دانوآ فقط چیزهایی را یادش بماند که خودت اضافه می‌کنی.</span>
+                      </span>
+                    </label>
+                  ) : null}
+                  {policy.autoUpdate ? (
+                    <label className="personalization__switch">
+                      <input type="checkbox" role="switch" checked={form.autoUpdateEnabled}
+                        onChange={(event) => patch({ autoUpdateEnabled: event.target.checked })} />
+                      <span className="personalization__switch-copy">
+                        <strong>به‌روزرسانی شبانه</strong>
+                        <span>هر شب پیام‌های خودت در ۲۴ ساعت گذشته خلاصه می‌شود تا دانوآ تو را بهتر بشناسد. هر لحظه می‌توانی آن را ببینی، ویرایش یا پاک کنی.</span>
+                      </span>
+                    </label>
+                  ) : null}
+                </fieldset>
+              ) : null}
             </div>
-            {noticeFor('form')}
-          </form>
+          ) : null}
+
+          <div className="pz-step__nav">
+            {step > 0 ? <button type="button" className="pz-btn pz-btn--ghost" onClick={() => goTo(step - 1)}><Icon name="chevron-right" size={16} aria-hidden="true" />قبلی</button> : <span />}
+            {step < steps.length - 1
+              ? <button type="button" className="pz-btn pz-btn--soft" onClick={() => goTo(step + 1)}>بعدی<Icon name="chevron-left" size={16} aria-hidden="true" /></button>
+              : <button type="submit" className="pz-btn pz-btn--hero" disabled={saving}><Icon name="sparkles" size={18} aria-hidden="true" />دانوآمو بساز!</button>}
+          </div>
+        </div>
+
+        <div className="personalization__savebar">
+          {unsaved ? <span className="personalization__unsaved">تغییرات ذخیره نشده</span> : <span className="personalization__muted personalization__muted--small">همه‌چیز ذخیره شده.</span>}
+          <Button type="submit" loading={saving}>ذخیره شخصی‌سازی</Button>
+        </div>
+        {saved ? (
+          <div className="pz-done" role="status">
+            <span className="pz-confetti" aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <i key={index} />)}</span>
+            <span className="pz-done__icon" aria-hidden="true"><Icon name="check" size={22} /></span>
+            <div><strong>دانوآ آماده‌ست!</strong><p>{notice?.text}</p></div>
+          </div>
+        ) : noticeFor('form')}
+      </form>
+
+      {memoryOn || summaryOn || showLearning ? (
+        <section className="pz-notebook" aria-labelledby={`${baseId}-notebook`}>
+          <h3 id={`${baseId}-notebook`} className="pz-notebook__title"><Icon name="book" size={18} aria-hidden="true" />دفترچه‌ی دانوآ</h3>
 
           {memoryOn ? (
             <section className="personalization__block" aria-labelledby={`${baseId}-memories`}>
               <h3 id={`${baseId}-memories`}>خاطره‌های من <small>({faNumber.format(state.memories.length)} از {faNumber.format(options.limits.memoryCount)})</small></h3>
-              {state.memories.length === 0 ? (
-                <p className="personalization__muted">هنوز چیزی اضافه نکرده‌ای.</p>
-              ) : (
-                <ul className="personalization__memories">
-                  {state.memories.map((memory) => (
-                    <li key={memory.id}>
-                      <span>{memory.content}</span>
-                      <button type="button" className="personalization__link" disabled={saving}
-                        aria-label={`پاک کردن خاطره: ${memory.content}`} onClick={() => onDeleteMemory(memory.id)}>
-                        پاک کن
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {state.memories.length < options.limits.memoryCount ? (
-                <form className="personalization__memory-form" onSubmit={onAddMemory}>
-                  <TextField label="چیز تازه‌ای که دانوآ یادش بماند" value={memoryDraft} maxLength={options.limits.memoryItem}
-                    placeholder="مثلاً: عاشق نجوم هستم" autoComplete="off" onChange={(event) => setMemoryDraft(event.target.value)} />
-                  <Button type="submit" variant="secondary" disabled={!memoryDraft.trim() || saving}>اضافه کن</Button>
-                </form>
-              ) : (
+              <ul className="pz-notes">
+                {state.memories.map((memory) => (
+                  <li key={memory.id} className="pz-note">
+                    <span>{memory.content}</span>
+                    <button type="button" className="pz-note__remove" disabled={saving}
+                      aria-label={`پاک کردن خاطره: ${memory.content}`} onClick={() => onDeleteMemory(memory.id)}>
+                      <Icon name="x-close" size={14} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+                {state.memories.length < options.limits.memoryCount ? (
+                  <li className="pz-note pz-note--new">
+                    <form className="pz-note__form" onSubmit={onAddMemory}>
+                      <TextField label="چیز تازه‌ای که دانوآ یادش بماند" value={memoryDraft} maxLength={options.limits.memoryItem}
+                        placeholder="مثلاً: عاشق نجوم هستم" autoComplete="off" onChange={(event) => setMemoryDraft(event.target.value)} />
+                      <Button type="submit" variant="secondary" disabled={!memoryDraft.trim() || saving}>اضافه کن</Button>
+                    </form>
+                  </li>
+                ) : null}
+              </ul>
+              {state.memories.length === 0 ? <p className="personalization__muted">هنوز چیزی اضافه نکرده‌ای.</p> : null}
+              {state.memories.length >= options.limits.memoryCount ? (
                 <p className="personalization__note">به سقف خاطره‌ها رسیدی؛ برای افزودن مورد تازه، یکی را پاک کن.</p>
-              )}
+              ) : null}
               {noticeFor('memory')}
             </section>
           ) : null}
@@ -373,8 +421,8 @@ function PersonalizationSettings() {
               {noticeFor('forget')}
             </div>
           ) : null}
-        </div>
-      </div>
+        </section>
+      ) : null}
     </section>
   );
 }

@@ -17,13 +17,12 @@ import { Button, Dialog, useNotification } from './design-system/components';
 import Icon from './components/Icon';
 import InsufficientBalanceDialog from './components/InsufficientBalanceDialog';
 import ProfileForm from './components/ProfileForm';
-import ProfileHub, { ProfilePanel } from './profile/ProfileHub';
+import ProfilePage from './profile/ProfilePage';
 import StarterIdeasDialog from './components/chat/StarterIdeasDialog';
 import { getColorModePreference, persistColorMode, subscribeColorMode } from './theme/colorMode';
 import { getTextSize, persistTextSize, subscribeTextSize } from './theme/textSize';
 import './theme/textSize.css';
-import NoaWalletPanel from './noa/NoaWalletPanel';
-import { formatDecimalFa } from './noa/decimal';
+import NoaPage from './noa/NoaPage';
 import { fetchPendingNoaNotifications } from './noa/noa.service';
 import { useNoaWallet } from './noa/useNoaWallet';
 import { useWebSearch } from './services/useWebSearch';
@@ -4200,193 +4199,42 @@ function ChatApp() {
           </main>
         ) : null}
         {currentView === 'profile' ? (
-          <main className="profile-page">
-            <header className="profile-page-header">
-              <button
-                className="generate-page-back"
-                type="button"
-                onClick={handleBackToHome}
-                aria-label="بازگشت به گفتگوها"
-                title="بازگشت"
-              >
-                <svg className="chat-header-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </button>
-              <div className="profile-page-header-title">
-                <span>حساب کاربری</span>
-                <h1>پروفایل من</h1>
-              </div>
-              <BroadcastMessageLayer userId={profile.id} enabled={Boolean(hasAuthToken && profile.id)} placement="profile" />
-            </header>
-
-            <ProfileHub
-              name={profileFormName || profile.name}
-              age={profile.age}
-              phone={profile.phone}
-              balanceLabel={noaWallet.loading && !noaWallet.wallet ? '…' : formatDecimalFa(noaWallet.wallet?.availableBalance)}
-              onOpenWallet={handleOpenNoaWallet}
-            >
-              <ProfilePanel id="account" label="حساب" order={1}>
-                <ProfileForm
-                  profile={profile}
-                  profileFormName={profileFormName}
-                  profileFormAge={profileFormAge}
-                  profileFormErrors={profileFormErrors}
-                  onNameChange={(event) => setProfileFormName(event.target.value)}
-                  onAgeChange={(event) => setProfileFormAge(filterLocalizedDigits(event.target.value))}
-                  onSave={() => { handleSaveProfileSettings(); notify.success('تغییرات با موفقیت ذخیره شد'); }}
-                  onDeleteAll={handleDeleteAllConversations}
-                  onLogout={handleLogout}
-                  colorMode={colorMode}
-                  onColorModeChange={handleColorModeChange}
-                  textSize={textSize}
-                  onTextSizeChange={persistTextSize}
-                  showAccountActions={false}
-                />
-              </ProfilePanel>
-              {hasAuthToken && profile.id ? (
-                <ProfilePanel id="personalization" label="شخصی‌سازی" order={2}>
-                  <Suspense fallback={null}>
-                    <PersonalizationSettings />
-                  </Suspense>
-                </ProfilePanel>
-              ) : null}
-              <ProfilePanel id="overview" label="نمای کلی" order={0}>
-                <div className="profile-stats">
-                  <div className="profile-stats-header">
-                    <span>خلاصه وضعیت و فعالیت</span>
-                  </div>
-                  <div className="profile-stats-grid">
-                    <div className="profile-stat-card">
-                      <span className="profile-stat-icon profile-stat-icon--chat">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M6.5 17.5 4 20V7.7C4 5.7 5.7 4 7.7 4h8.6C18.3 4 20 5.7 20 7.7v6.1c0 2-1.7 3.7-3.7 3.7H6.5Z" />
-                          <path d="M8 9h8M8 12.3h5.6" />
-                        </svg>
-                      </span>
-                      <strong>{new Intl.NumberFormat('fa-IR').format(conversations.length)}</strong>
-                      <span>گفتگوهای ذخیره‌شده</span>
-                    </div>
-
-                    <div className="profile-stat-card">
-                      <span className="profile-stat-icon profile-stat-icon--plan">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="m12 4 2.2 4.5 5 .7-3.6 3.5.8 5-4.4-2.4-4.4 2.4.8-5-3.6-3.5 5-.7L12 4Z" />
-                        </svg>
-                      </span>
-                      <strong>{noaWallet.loading && !noaWallet.wallet ? '…' : formatDecimalFa(noaWallet.wallet?.availableBalance)}</strong>
-                      <span>موجودی نوآ (توکن)</span>
-                    </div>
-
-                    <div className="profile-stat-card">
-                      <span className="profile-stat-icon profile-stat-icon--messages">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                        </svg>
-                      </span>
-                      <strong>{new Intl.NumberFormat('fa-IR').format(conversations.reduce((sum, c) => sum + (c.messages?.length || 0), 0))}</strong>
-                      <span>کل پیام‌ها</span>
-                    </div>
-
-                    <div className="profile-stat-card">
-                      <span className="profile-stat-icon profile-stat-icon--age">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <circle cx="12" cy="8" r="3.2" />
-                          <path d="M6 18.8c.4-2.8 2.2-4.3 6-4.3s5.6 1.5 6 4.3" />
-                        </svg>
-                      </span>
-                      <strong>{profile?.age ? new Intl.NumberFormat('fa-IR').format(profile.age) : 'ثبت‌نشده'}</strong>
-                      <span>سن ثبت‌شده</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="profile-quick-actions">
-                  <div className="profile-quick-actions-header">
-                    <span>دسترسی سریع</span>
-                  </div>
-                  <button type="button" className="profile-quick-action-btn" onClick={handleOpenNoaWallet}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" width="20" height="20">
-                      <path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3z" />
-                    </svg>
-                    <span>مدیریت و افزایش موجودی نوآ</span>
-                  </button>
-                  <button type="button" className="profile-quick-action-btn" onClick={() => navigateToView('studio')}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" width="20" height="20">
-                      <path d="m12 2 1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2Z" />
-                    </svg>
-                    <span>استودیوی ابزارهای هوش مصنوعی</span>
-                  </button>
-                </div>
-              </ProfilePanel>
-              <ProfilePanel id="privacy" label="حریم خصوصی" order={3}>
-                <div className="profile-danger-zone">
-                  <div className="profile-danger-zone-header">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16" aria-hidden="true">
-                      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                      <line x1="12" y1="9" x2="12" y2="13" />
-                      <line x1="12" y1="17" x2="12.01" y2="17" />
-                    </svg>
-                    <span>مدیریت حساب و حریم خصوصی</span>
-                  </div>
-                  <div className="profile-danger-zone-actions">
-                    <button type="button" className="profile-danger-btn" onClick={handleDeleteAllConversations}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" width="18" height="18">
-                        <path d="M5 6.5h14M8.5 6.5V5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v1.5M9.5 10v6a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-6" />
-                      </svg>
-                      <span>پاک کردن تاریخچه گفتگوها</span>
-                    </button>
-                    {profile?.id ? (
-                      <button type="button" className="profile-danger-btn" onClick={handleLogout}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" width="18" height="18">
-                          <path d="M10.5 7.2 15.3 12l-4.8 4.8" /><path d="M4 12h11" /><path d="M14 5h3.5A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19H14" />
-                        </svg>
-                        <span>خروج از حساب کاربری</span>
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </ProfilePanel>
-            </ProfileHub>
-          </main>
+          <ProfilePage
+            profile={profile}
+            signedIn={Boolean(hasAuthToken && profile.id)}
+            profileFormName={profileFormName}
+            profileFormAge={profileFormAge}
+            profileFormErrors={profileFormErrors}
+            onNameChange={(event) => setProfileFormName(event.target.value)}
+            onAgeChange={(event) => setProfileFormAge(filterLocalizedDigits(event.target.value))}
+            onSave={handleSaveProfileSettings}
+            onSaved={() => notify.success('تغییرات با موفقیت ذخیره شد')}
+            onDeleteAll={handleDeleteAllConversations}
+            onLogout={handleLogout}
+            colorMode={colorMode}
+            onColorModeChange={handleColorModeChange}
+            textSize={textSize}
+            onTextSizeChange={persistTextSize}
+            walletBalance={noaWallet.wallet?.availableBalance ?? null}
+            walletLoading={noaWallet.loading}
+            onOpenWallet={handleOpenNoaWallet}
+            onOpenStudio={() => navigateToView('studio')}
+            onBack={handleBackToHome}
+            conversationCount={conversations.length}
+            personalization={hasAuthToken && profile.id ? <Suspense fallback={null}><PersonalizationSettings /></Suspense> : null}
+            notifications={<BroadcastMessageLayer userId={profile.id} enabled={Boolean(hasAuthToken && profile.id)} placement="profile" />}
+          />
         ) : null}
         {currentView === 'noa' ? (
-          <main className="noa-page">
-            <header className="noa-page__header">
-              <button
-                className="generate-page-back"
-                type="button"
-                onClick={handleBackToHome}
-                aria-label="بازگشت به گفتگوها"
-                title="بازگشت"
-              >
-                <Icon name="chevron-left" size={24} aria-hidden="true" />
-              </button>
-              <div>
-                <h1>کیف پول نوآ</h1>
-              </div>
-              <Button
-                className="noa-page__refresh"
-                aria-label="بروزرسانی کیف پول و رسیدها"
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void refreshNoaWorkspace()}
-                disabled={noaWallet.loading}
-                startIcon={<Icon name="retry" size={18} aria-hidden="true" />}
-              >
-                {noaWallet.loading ? 'در حال بروزرسانی' : 'بروزرسانی'}
-              </Button>
-            </header>
-            <NoaWalletPanel
-              wallet={noaWallet.wallet}
-              walletLoading={noaWallet.loading}
-              walletError={noaWallet.error}
-              onRefreshWallet={noaWallet.refresh}
-              refreshVersion={noaRefreshVersion}
-            />
-          </main>
+          <NoaPage
+            wallet={noaWallet.wallet}
+            walletLoading={noaWallet.loading}
+            walletError={noaWallet.error}
+            onRefreshWallet={noaWallet.refresh}
+            onRefreshAll={() => void refreshNoaWorkspace()}
+            refreshVersion={noaRefreshVersion}
+            onBack={handleBackToHome}
+          />
         ) : null}
         <InsufficientBalanceDialog
           open={Boolean(insufficientBalance)}

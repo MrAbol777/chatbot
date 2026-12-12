@@ -53,7 +53,9 @@ describe('PersonalizationSettings', () => {
     expect(await screen.findByText('لحن دانوآ')).toBeTruthy();
     expect(screen.queryByLabelText(/چیزی که دوست داری دانوآ درباره‌ات/)).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /یادگیری/ }));
     expect(screen.getByText(/برای کاربران ۱۳ سال به بالا فعال می‌شود/)).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   it('saves chosen preferences including opt-in switches for eligible users', async () => {
@@ -61,6 +63,7 @@ describe('PersonalizationSettings', () => {
     api.savePersonalization.mockResolvedValue(baseState());
     render(<PersonalizationSettings />);
     fireEvent.click(await screen.findByLabelText(/معلم صبور/));
+    fireEvent.click(screen.getByRole('button', { name: /علاقه‌ها/ }));
     fireEvent.click(screen.getByRole('button', { name: 'ورزش' }));
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره شخصی‌سازی' }));
     await waitFor(() => expect(api.savePersonalization).toHaveBeenCalledTimes(1));
@@ -110,8 +113,20 @@ describe('PersonalizationSettings', () => {
     expect(preview.textContent).toContain('سؤال خیلی خوبی بود');
     fireEvent.click(screen.getByLabelText(/مربی کنجکاو/));
     expect(preview.textContent).toContain('حدس بزن');
+    fireEvent.click(screen.getByRole('button', { name: /طول جواب/ }));
     fireEvent.click(screen.getByLabelText('عمیق'));
     expect(preview.textContent).toContain('پراکندگی ریلی');
+  });
+
+  it('walks through the steps and shows the switches on the learning step', async () => {
+    api.getPersonalization.mockResolvedValue(baseState());
+    render(<PersonalizationSettings />);
+    expect(await screen.findByText('دانوآ چطوری باهات حرف بزنه؟')).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+    for (let index = 0; index < 4; index += 1) fireEvent.click(screen.getByRole('button', { name: /بعدی/ }));
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /بعدی/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'ذخیره شخصی‌سازی' })).toBeTruthy();
   });
 
   it('renders nothing sensitive when the admin switch is off', async () => {

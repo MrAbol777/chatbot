@@ -16,6 +16,10 @@ type HubProps = {
   phone?: string;
   balanceLabel?: string;
   onOpenWallet?: () => void;
+  /** Colour the child picked for their card; tints the avatar. */
+  avatarColor?: string;
+  /** Panels that show the account themselves, so the top card is not repeated. */
+  heroHiddenOn?: readonly string[];
   children: ReactNode;
 };
 
@@ -30,7 +34,7 @@ const readHash = () => {
   }
 };
 
-function ProfileHub({ name, age, phone, balanceLabel, onOpenWallet, children }: HubProps) {
+function ProfileHub({ name, age, phone, balanceLabel, onOpenWallet, avatarColor, heroHiddenOn = [], children }: HubProps) {
   const baseId = useId();
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const panels = useMemo(() => Children.toArray(children)
@@ -79,8 +83,8 @@ function ProfileHub({ name, age, phone, balanceLabel, onOpenWallet, children }: 
 
   return (
     <div className="profile-hub">
-      <section className="profile-hub__hero" aria-label="خلاصه حساب">
-        <div className="profile-hub__avatar" aria-hidden="true">{initial}</div>
+      <section className="profile-hub__hero" aria-label="خلاصه حساب" hidden={Boolean(active && heroHiddenOn.includes(active.id))}>
+        <div className={`profile-hub__avatar${avatarColor ? ' has-color' : ''}`} aria-hidden="true" style={avatarColor ? { background: avatarColor } : undefined}>{initial}</div>
         <div className="profile-hub__identity">
           <h2>{name || 'کاربر دانوآ'}</h2>
           <ul className="profile-hub__meta">
@@ -89,8 +93,8 @@ function ProfileHub({ name, age, phone, balanceLabel, onOpenWallet, children }: 
           </ul>
         </div>
         {balanceLabel ? (
-          <button type="button" className="profile-hub__balance" onClick={onOpenWallet} disabled={!onOpenWallet}>
-            <span>موجودی نوآ</span>
+          <button type="button" className="profile-hub__balance" onClick={onOpenWallet} disabled={!onOpenWallet} title="کیف پول نوآ">
+            <span className="profile-hub__balance-label">موجودی نوآ</span>
             <strong>{balanceLabel}</strong>
           </button>
         ) : null}

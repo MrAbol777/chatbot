@@ -106,7 +106,7 @@ describe('SupportCenter', () => {
     const description = await screen.findByLabelText(/^توضیح مشکل/) as HTMLTextAreaElement;
     expect(description.value).toContain('ساخت تصویر خطا داد');
     expect(description.value.length).toBeLessThan(2100);
-    expect(screen.getByLabelText('نوع درخواست')).toHaveValue('technical');
+    expect(within(screen.getByRole('group', { name: 'نوع درخواست' })).getByRole('radio', { name: 'خطای فنی' })).toBeChecked();
     // Consumed once; the text survives a reload through the new-request draft instead.
     expect(sessionStorage.getItem('danoa:support-issue-summary')).toBeNull();
     expect(sessionStorage.getItem('danoa:support-draft:new')).toContain('ساخت تصویر خطا داد');
@@ -114,7 +114,7 @@ describe('SupportCenter', () => {
     fireEvent.change(screen.getByLabelText('موضوع'), { target: { value: '  خطای تصویر  ' } });
     fireEvent.click(screen.getByRole('button', { name: 'ثبت درخواست' }));
 
-    expect(await screen.findByText('درخواست شما با کد SUP-9 ثبت شد.')).toBeInTheDocument();
+    expect(await screen.findByText('درخواستت با کد SUP-9 ثبت شد.')).toBeInTheDocument();
     expect(api.createSupportTicket).toHaveBeenCalledWith(expect.objectContaining({ subject: 'خطای تصویر', category: 'technical', context: expect.objectContaining({ sourcePath: '/c/abc' }) }));
     expect(sessionStorage.getItem('danoa:support-issue-summary')).toBeNull();
     expect(sessionStorage.getItem('danoa:support-source-path')).toBeNull();
@@ -146,10 +146,10 @@ describe('SupportCenter', () => {
     fireEvent.change(screen.getByLabelText(/^توضیح مشکل/), { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'ثبت درخواست' }));
 
-    expect(await screen.findByText('موضوع را بنویسید.')).toBeInTheDocument();
-    expect(screen.getByText('توضیح مشکل را بنویسید.')).toBeInTheDocument();
-    expect(screen.getByLabelText(/^موضوع/)).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByLabelText(/^موضوع/)).toHaveFocus();
+    expect(await screen.findByText('موضوع را بنویس.')).toBeInTheDocument();
+    expect(screen.getByText('توضیح مشکل را بنویس.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'موضوع' })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('textbox', { name: 'موضوع' })).toHaveFocus();
     expect(screen.getByRole('textbox', { name: 'موضوع' })).toHaveFocus();
     expect(screen.getByRole('textbox', { name: 'توضیح مشکل' })).toHaveAttribute('aria-invalid', 'true');
     expect(api.createSupportTicket).not.toHaveBeenCalled();

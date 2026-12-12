@@ -102,6 +102,15 @@ export function formatDecimalFa(value: string | null | undefined, maximumFractio
   }).format(parsed);
 }
 
+/** A Noa balance for small UI spots: one decimal, big amounts in short form ("۷٫۹ میلیارد"). */
+export function formatNoaShort(value: string | null | undefined): string {
+  const amount = Number(value);
+  if (value && Number.isFinite(amount) && Math.abs(amount) >= 100_000) {
+    return new Intl.NumberFormat('fa-IR', { notation: 'compact', maximumFractionDigits: 1 }).format(amount);
+  }
+  return formatDecimalFa(value, 1);
+}
+
 export function formatTomanFa(value: string | null | undefined): string {
   if (!value) return '—';
   return `${formatDecimalFa(value, 0)} تومان`;

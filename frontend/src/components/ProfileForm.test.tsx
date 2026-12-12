@@ -70,4 +70,24 @@ describe('ProfileForm', () => {
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('radio', { name: 'تیره' })).toBeChecked();
   });
+
+  it('steps the age with buttons and shows it on the live card', () => {
+    const onAgeChange = vi.fn();
+    render(<ProfileForm {...defaultProps} profileFormAge="۱۲" onAgeChange={onAgeChange} />);
+    expect(screen.getByRole('group', { name: 'کارت من' })).toHaveTextContent('ساله');
+    expect(screen.getByLabelText('سن (سال)')).toHaveValue('۱۲');
+    fireEvent.click(screen.getByRole('button', { name: 'یک سال بیشتر' }));
+    expect(onAgeChange.mock.calls[0][0].target.value).toBe('13');
+    fireEvent.click(screen.getByRole('button', { name: 'یک سال کمتر' }));
+    expect(onAgeChange.mock.calls[1][0].target.value).toBe('11');
+  });
+
+  it('offers card colours only when a change handler is supplied', () => {
+    const onCardColorChange = vi.fn();
+    const { rerender } = render(<ProfileForm {...defaultProps} />);
+    expect(screen.queryByRole('radiogroup', { name: 'رنگ کارت' })).not.toBeInTheDocument();
+    rerender(<ProfileForm {...defaultProps} cardColor="#7c5cd6" onCardColorChange={onCardColorChange} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'رنگ ۲' }));
+    expect(onCardColorChange).toHaveBeenCalledWith('#1d9e75');
+  });
 });

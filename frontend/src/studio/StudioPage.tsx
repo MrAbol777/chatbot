@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '../design-system/components';
 import Icon, { type IconName } from '../components/Icon';
 import { PUBLIC_ASSETS } from '../config/publicAssets';
-import { formatDecimalFa } from '../noa/decimal';
+import { formatNoaShort as formatBalance } from '../noa/decimal';
 import { fetchProtectedImageBlobUrl, listGalleryImages } from '../services/imageGeneration';
 import { videoGenerationService } from '../video-generation/video-generation.service';
 import { promptPreview } from '../video-generation/video-generation.utils';
@@ -48,13 +48,6 @@ type RecentItem = {
 const KIND_LABEL: Record<RecentItem['kind'], string> = { image: 'آخرین تصویر', video: 'آخرین ویدیو', story: 'آخرین داستان' };
 const KIND_ICON: Record<RecentItem['kind'], IconName> = { image: 'studio-image', video: 'studio-video', story: 'book' };
 const RUNNING_VIDEO = new Set(['queued', 'routing', 'submitting', 'submitted', 'processing', 'storing']);
-// Big balances in short form ("۷٫۹ میلیارد") instead of cutting digits off.
-const formatBalance = (value: string) => {
-  const amount = Number(value);
-  return Number.isFinite(amount) && Math.abs(amount) >= 100_000
-    ? new Intl.NumberFormat('fa-IR', { notation: 'compact', maximumFractionDigits: 1 }).format(amount)
-    : formatDecimalFa(value, 1);
-};
 const newest = <T,>(items: T[], date: (item: T) => string) => [...items].sort((a, b) => new Date(date(b)).getTime() - new Date(date(a)).getTime())[0];
 
 export default function StudioPage({ onBackToHome, onOpenAnimation, onOpenStory, onOpenCharacters, onOpenStoryboard, onOpenImage, onOpenVideo, onOpenDirectVideo, walletBalance = null, onOpenWallet, onOpenStoryWorkspace, childName }: Props) {

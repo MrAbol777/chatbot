@@ -1,0 +1,434 @@
+/* Profile page (/profile) — same flat surfaces and --chat-* tokens as the
+   studio pages. The page scrolls as a document. */
+html:has(.view-profile),
+body:has(.view-profile),
+#root:has(> .view-profile) { height: auto; }
+
+.app-shell.chat-shell.view-profile {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 100dvh;
+  padding: 0;
+  overflow: visible;
+  background: var(--chat-canvas);
+}
+.app-shell.chat-shell.view-profile > .chat-card {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  min-height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.view-profile .bg-blob { display: none; }
+
+.profile-studio {
+  min-height: 100dvh;
+  padding: max(16px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(40px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  color: var(--chat-text);
+  background: var(--chat-canvas);
+  font: 400 1rem/1.65 var(--chat-font);
+}
+.profile-studio__shell { display: grid; gap: 16px; width: min(100%, 1000px); margin-inline: auto; }
+.profile-studio button { font-family: var(--chat-font); }
+.profile-studio :is(button, summary):focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+
+/* Top bar */
+.profile-studio__topbar { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.profile-studio__topbar h1 { margin: 0; color: var(--chat-text); font: 700 1.25rem/1.5 var(--chat-font); }
+.profile-studio__topbar-end { display: flex; justify-content: flex-end; min-width: 44px; }
+html[data-color-mode] .profile-studio .profile-studio__back.ds-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--chat-border);
+  border-radius: 12px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-surface);
+  box-shadow: none;
+  transform: none;
+}
+.profile-studio__back > span { display: flex; }
+/* An older phone rule nudges the bell up by 18px; keep it in line with the top bar. */
+.profile-studio .profile-studio__topbar-end > .broadcast-user-center--profile { inset: auto; }
+.profile-studio .broadcast-user-center--profile .broadcast-user-bell { width: 44px; height: 44px; border: 1px solid var(--chat-border); border-radius: 12px; color: var(--chat-text-secondary); background: var(--chat-surface); box-shadow: none; }
+
+/* Panels */
+.profile-studio__panel-body { display: grid; gap: 22px; }
+.profile-studio__section-title { margin: 0 0 10px; color: var(--chat-text-secondary); font-size: .875rem; font-weight: 700; }
+
+.profile-studio__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.profile-studio__stats li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 14px 8px;
+  border: 1px solid var(--chat-border);
+  border-radius: 16px;
+  background: var(--chat-canvas);
+  text-align: center;
+}
+.profile-studio__stat-icon { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 4px; border-radius: 12px; color: var(--chat-brand); background: var(--chat-brand-soft); }
+.profile-studio__stats strong { font-size: 1.375rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.profile-studio__stats li > span:last-child { color: var(--chat-muted); font-size: .8125rem; }
+
+.profile-studio__shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.profile-studio__shortcut {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--chat-border);
+  border-radius: 16px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  text-align: start;
+  cursor: pointer;
+}
+.profile-studio__shortcut-icon { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 14px; color: var(--chat-brand); background: var(--chat-brand-soft); }
+.profile-studio__shortcut-copy { display: grid; flex: 1; min-width: 0; }
+.profile-studio__shortcut-copy strong { font-size: .9375rem; }
+.profile-studio__shortcut-copy small { color: var(--chat-muted); font-size: .8125rem; }
+.profile-studio__shortcut-arrow { flex-shrink: 0; color: var(--chat-muted); }
+
+/* Privacy */
+.profile-studio__action-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  padding: 14px;
+  border: 1px solid var(--chat-border);
+  border-radius: 16px;
+  background: var(--chat-surface);
+}
+.profile-studio__action-card.is-danger { border-color: color-mix(in srgb, var(--chat-recording) 35%, var(--chat-border)); }
+.profile-studio__action-icon { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px; color: var(--chat-text-secondary); background: var(--chat-sunken); }
+.profile-studio__action-card.is-danger .profile-studio__action-icon { color: var(--chat-recording); background: var(--chat-recording-soft); }
+.profile-studio__action-copy { flex: 1; min-width: 200px; }
+.profile-studio__action-copy strong { font-size: .9375rem; }
+.profile-studio__action-copy p { margin: 2px 0 0; color: var(--chat-text-secondary); font-size: .8125rem; line-height: 1.8; }
+.profile-studio__btn { min-height: 42px; padding: 0 16px; border-radius: 12px; font-size: .875rem; font-weight: 700; cursor: pointer; }
+.profile-studio__btn--secondary { border: 1px solid var(--chat-border); color: var(--chat-text); background: var(--chat-surface); }
+.profile-studio__btn--danger { border: 0; color: #fff; background: var(--chat-recording); }
+
+/* Account form */
+.profile-account { display: grid; gap: 18px; }
+.profile-account__section { display: grid; gap: 12px; }
+.profile-account__section + .profile-account__section { padding-top: 18px; border-top: 1px solid var(--chat-border); }
+.profile-account__section h3 { margin: 0; color: var(--chat-text-secondary); font-size: .875rem; font-weight: 700; }
+.profile-account__fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 180px); gap: 12px; }
+.profile-account__locked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--chat-sunken);
+}
+.profile-account__locked-icon { display: grid; place-items: center; color: var(--chat-muted); }
+.profile-account__locked > div { display: grid; }
+.profile-account__locked small { color: var(--chat-muted); font-size: .75rem; }
+.profile-account__locked strong { font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.profile-account__locked-note { margin-inline-start: auto; color: var(--chat-muted); font-size: .75rem; }
+
+.profile-account__choice { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.profile-account__choice legend { margin-bottom: 8px; padding: 0; color: var(--chat-text); font-size: .875rem; font-weight: 500; }
+.profile-account__segmented { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--chat-sunken); }
+.profile-account__segmented label {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--chat-muted);
+  font-size: .875rem;
+  cursor: pointer;
+}
+.profile-account__segmented label.is-selected { color: var(--chat-brand); background: var(--chat-surface); box-shadow: var(--chat-shadow); font-weight: 700; }
+.profile-account__segmented label:has(input:focus-visible) { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+
+.profile-account__id { border: 1px solid var(--chat-border); border-radius: 14px; }
+.profile-account__id summary { padding: 10px 12px; color: var(--chat-muted); font-size: .8125rem; cursor: pointer; }
+.profile-account__id-row { display: flex; align-items: center; gap: 10px; padding: 0 12px 12px; }
+.profile-account__id code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--chat-text-secondary); font-size: .75rem; direction: ltr; text-align: left; }
+.profile-account__id button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--chat-border);
+  border-radius: 10px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  font-size: .8125rem;
+  cursor: pointer;
+}
+
+.profile-account__savebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--chat-border);
+}
+/* On the profile page the save bar sticks to the bottom of the screen. */
+.profile-hub__panel .profile-account__savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 calc(-1 * clamp(16px, 2.4vw, 24px)) calc(-1 * clamp(16px, 2.4vw, 24px));
+  padding: 12px clamp(16px, 2.4vw, 24px);
+  border-radius: 0 0 20px 20px;
+  background: var(--chat-surface);
+}
+.profile-account__savebar-hint { color: var(--chat-muted); font-size: .8125rem; }
+.profile-account__danger { display: flex; gap: 8px; }
+
+/* Design-system fields and buttons inside the page, in the chat look. */
+.profile-studio .ds-field__label { color: var(--chat-text); font-size: .875rem; font-weight: 500; }
+.profile-studio :is(.ds-field__input, .ds-field__textarea, select.ds-field__input) {
+  min-height: 44px;
+  border: 1px solid var(--chat-border);
+  border-radius: 12px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  box-shadow: none;
+  font-family: var(--chat-font);
+}
+.profile-studio :is(.ds-field__input, .ds-field__textarea):focus {
+  border-color: color-mix(in srgb, var(--chat-brand) 50%, var(--chat-border));
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--chat-focus);
+}
+.profile-studio .ds-button:not(.profile-studio__back) { min-height: 44px; border-radius: 14px; font-family: var(--chat-font); font-weight: 700; box-shadow: none; transform: none; }
+.profile-studio .ds-button--primary { border: 0; color: var(--chat-on-brand); background: var(--chat-brand); }
+.profile-studio .ds-button--primary:disabled { color: color-mix(in srgb, var(--chat-brand) 62%, var(--chat-surface)); background: var(--chat-brand-soft); opacity: 1; }
+.profile-studio .ds-button--secondary { border: 1px solid var(--chat-border); color: var(--chat-text); background: var(--chat-surface); }
+
+@media (hover: hover) {
+  .profile-studio .profile-studio__back.ds-button:hover,
+  .profile-studio__btn--secondary:hover,
+  .profile-account__id button:hover { background: var(--chat-hover); }
+  .profile-studio__shortcut:hover { border-color: color-mix(in srgb, var(--chat-brand) 45%, var(--chat-border)); }
+  .profile-studio__btn--danger:hover { filter: brightness(.92); }
+  .profile-studio .ds-button--primary:hover:not(:disabled) { background: var(--chat-brand-hover); }
+}
+
+@media (max-width: 700px) {
+  .profile-studio {
+    padding-block-start: max(12px, env(safe-area-inset-top));
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+  .profile-studio__shell { gap: 12px; }
+  .profile-studio__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-studio__shortcuts { grid-template-columns: minmax(0, 1fr); }
+  .profile-account__fields { grid-template-columns: minmax(0, 1fr); }
+  .profile-account__locked-note { margin-inline-start: 0; flex-basis: 100%; }
+  .profile-studio__action-card .profile-studio__btn { flex: 1 1 100%; }
+  .profile-account__savebar-hint { display: none; }
+  .profile-account__savebar .ds-button { flex: 1; }
+}
+
+/* Dark mode: the bell keeps the page surface (an older dark rule paints it purple),
+   and the light-coral danger colour needs dark text to stay readable. */
+html[data-color-mode] .app-shell .profile-studio .broadcast-user-center--profile .broadcast-user-bell { border-color: var(--chat-border) !important; color: var(--chat-text-secondary) !important; background: var(--chat-surface) !important; box-shadow: none !important; }
+html[data-color-mode='dark'] .profile-studio__btn--danger { color: #2b0d06; }
+
+/* ---------- "My card" (account tab) ---------- */
+.profile-card {
+  --card-color: #7c5cd6;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
+  overflow: hidden;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--card-color) 35%, var(--chat-border));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--card-color) 10%, var(--chat-surface));
+  transition: background-color .25s ease, border-color .25s ease;
+}
+.profile-card::after {
+  position: absolute;
+  inset-block-start: -40px;
+  inset-inline-start: -40px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card-color) 14%, transparent);
+  content: '';
+}
+.profile-card__avatar {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--card-color);
+  font-size: 1.625rem;
+  font-weight: 700;
+  transition: background-color .25s ease;
+}
+.profile-card__identity { position: relative; z-index: 1; display: grid; min-width: 0; }
+.profile-card__identity strong { overflow: hidden; font-size: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+.profile-card__identity small { color: var(--chat-text-secondary); font-size: .875rem; }
+.profile-card__hello {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 16px 16px 16px 4px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  line-height: 1.8;
+  transition: font-size .2s ease;
+}
+.profile-card__colors { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; gap: 8px; }
+.profile-card__colors button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--chat-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--chat-border);
+  cursor: pointer;
+  transition: transform .15s ease;
+}
+.profile-card__colors button[aria-checked='true'] { box-shadow: 0 0 0 2px var(--chat-text); transform: scale(1.1); }
+
+.profile-account__age { position: relative; }
+.profile-account__age .ds-field__input { padding-inline-end: 92px; text-align: center; font-size: 1.0625rem; font-weight: 700; }
+.profile-account__age-buttons {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-start: 30px;
+  display: flex;
+  gap: 4px;
+}
+.profile-account__age-buttons button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+  cursor: pointer;
+}
+
+.profile-account__tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.profile-account__tile {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1px solid var(--chat-border);
+  border-radius: 14px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-surface);
+  font-size: .8125rem;
+  cursor: pointer;
+  transition: border-color .15s ease;
+}
+.profile-account__tile.is-selected { border: 2px solid var(--chat-brand); padding: 9px 5px; color: var(--chat-brand); font-weight: 700; }
+.profile-account__tile:has(input:focus-visible) { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+.profile-account__tile-picture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 88px;
+  height: 46px;
+  border-radius: 10px;
+  color: var(--chat-text-secondary);
+  background: var(--chat-sunken);
+}
+.profile-account__tile--light .profile-account__tile-picture { color: #b07800; background: #fff7e0; }
+.profile-account__tile--dark .profile-account__tile-picture { color: #e9e4ff; background: #2b2838; }
+.profile-account__tile--system .profile-account__tile-picture { background: linear-gradient(90deg, #fff7e0 50%, #2b2838 50%); color: #7c5cd6; }
+.profile-account__tile-letter { color: var(--chat-text); font-weight: 700; line-height: 1; }
+
+@media (hover: hover) {
+  .profile-account__tile:not(.is-selected):hover { border-color: color-mix(in srgb, var(--chat-brand) 45%, var(--chat-border)); }
+  .profile-account__age-buttons button:hover { background: color-mix(in srgb, var(--chat-brand) 18%, var(--chat-surface)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-card, .profile-card__avatar, .profile-card__hello, .profile-card__colors button { transition: none; }
+}
+
+/* ---------- Editable card: name and age are edited on the card itself ---------- */
+.profile-card__name { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.profile-card__name input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-bottom: 2px dashed color-mix(in srgb, var(--card-color) 45%, transparent);
+  border-radius: 4px 4px 0 0;
+  color: var(--chat-text);
+  background: transparent;
+  font: 700 1.25rem/1.5 var(--chat-font);
+  outline: 0;
+}
+.profile-card__name input:focus { border-bottom-style: solid; border-bottom-color: var(--card-color); background: color-mix(in srgb, var(--card-color) 8%, transparent); }
+.profile-card__pen { flex-shrink: 0; color: var(--card-color); }
+.profile-card__age { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--chat-text-secondary); font-size: .875rem; }
+.profile-card__age input {
+  width: 44px;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 2px dashed color-mix(in srgb, var(--card-color) 45%, transparent);
+  color: var(--chat-text);
+  background: transparent;
+  font: 700 1rem/1.5 var(--chat-font);
+  text-align: center;
+  outline: 0;
+}
+.profile-card__age input:focus { border-bottom-style: solid; border-bottom-color: var(--card-color); }
+.profile-card__age button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--card-color);
+  cursor: pointer;
+}
+.profile-card [aria-invalid='true'] { border-bottom-color: var(--chat-recording) !important; }
+.profile-account__error { margin: -6px 0 0; padding-inline: 4px; color: var(--chat-recording); font-size: .8125rem; }
