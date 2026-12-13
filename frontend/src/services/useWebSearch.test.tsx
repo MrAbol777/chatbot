@@ -37,17 +37,19 @@ describe('useWebSearch', () => {
     expect(result.current.requestFor(false)).toBeUndefined();
   });
 
-  it('is remembered across a reload, and the level with it', async () => {
+  it('is remembered across a reload, and always starts with the quick level', async () => {
     mockOffer();
     const first = renderHook(() => useWebSearch(true));
     await waitFor(() => expect(first.result.current.available).toBe(true));
-    act(() => { first.result.current.setOn(true); first.result.current.selectLevel('high'); });
+    act(() => first.result.current.setOn(true));
+    // Someone who picked a deeper level in an older version must not keep paying for it unseen.
+    window.localStorage.setItem('danoa.webSearch.level', 'high');
     first.unmount();
 
     const second = renderHook(() => useWebSearch(true));
     await waitFor(() => expect(second.result.current.available).toBe(true));
     expect(second.result.current.on).toBe(true);
-    expect(second.result.current.requestFor(false)).toEqual({ level: 'high' });
+    expect(second.result.current.requestFor(false)).toEqual({ level: 'low' });
   });
 
   it('sends nothing with a picture, and is on again as soon as the picture is gone', async () => {

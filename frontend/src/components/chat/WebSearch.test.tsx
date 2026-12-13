@@ -8,9 +8,7 @@ import {
   NO_WEB_SEARCH,
   fetchWebSearchOptions,
   pickWebSearchLevel,
-  readSavedWebSearchLevel,
   readWebSearch,
-  saveWebSearchLevel,
   type WebSearchOptions
 } from '../../services/webSearch';
 
@@ -185,17 +183,9 @@ describe('web search levels', () => {
     });
   });
 
-  describe('remembered level and server options', () => {
+  describe('server options', () => {
     beforeEach(() => window.localStorage.clear());
     afterEach(() => vi.restoreAllMocks());
-
-    it('remembers the level and ignores a corrupted value', () => {
-      expect(readSavedWebSearchLevel()).toBe('low');
-      saveWebSearchLevel('high');
-      expect(readSavedWebSearchLevel()).toBe('high');
-      window.localStorage.setItem('danoa.webSearch.level', 'ultra');
-      expect(readSavedWebSearchLevel()).toBe('low');
-    });
 
     it('reads only well-formed levels and treats any failure as "no search"', async () => {
       const respond = (body: unknown, ok = true) => vi.spyOn(globalThis, 'fetch').mockResolvedValue({

@@ -2,8 +2,7 @@ import React from 'react';
 import Icon, { type IconName } from '../Icon';
 import ImageAttachmentList from './ImageAttachmentList';
 import { ImageAttachment, DocumentAttachment } from '../../types/chat.types';
-import { type WebSearchControlProps } from './WebSearchControl';
-import { WEB_SEARCH_DEPTH_ZONES } from './SearchDepthPicker';
+import './WebSearchToggle.css';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
 const COMPOSER_MENU_ITEM_SELECTOR = ':is([role="menuitem"], [role="menuitemcheckbox"])';
@@ -91,7 +90,14 @@ interface ChatInputBarProps {
   onStartFileSummary?: () => void;
   starterIdeasOpen?: boolean;
   /** Search settings for the tools menu when the server offers search. */
-  webSearch?: WebSearchControlProps;
+  /** The "search the internet" switch; absent when the server offers no search. */
+  webSearch?: {
+    on: boolean;
+    onToggle: (next: boolean) => void;
+    /** Why search cannot be used for the current draft. */
+    disabledReason?: string;
+    onBlockedClick?: (reason: string) => void;
+  };
 }
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
@@ -146,21 +152,14 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const [fileOverComposer, setFileOverComposer] = React.useState(false);
   const [filesExpanded, setFilesExpanded] = React.useState(false);
   const [recordingSeconds, setRecordingSeconds] = React.useState(0);
-  // Bumped on each depth change so the little "where am I" bubble replays.
-  const [depthFlash, setDepthFlash] = React.useState(0);
   const [isTouchDevice, setIsTouchDevice] = React.useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(pointer: coarse)').matches
       : false
   );
-  const searchPillRef = React.useRef<HTMLDivElement>(null);
-  const searchLevelTriggerRef = React.useRef<HTMLButtonElement>(null);
   const filesSummaryRef = React.useRef<HTMLButtonElement>(null);
   const filesCollapseRef = React.useRef<HTMLButtonElement>(null);
   const codeModeUnavailable = attachments.length > 0;
-  const currentSearchLevel = webSearch
-    ? webSearch.options.levels.find((item) => item.level === webSearch.level) || null
-    : null;
 
   const prepareStarterDraft = (prompt: string) => {
     onInputChange(prompt);
@@ -215,22 +214,6 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   React.useEffect(() => {
     if (!isMobileKeyboardOpen || documentAttachments.length === 0) setFilesExpanded(false);
   }, [isMobileKeyboardOpen, documentAttachments.length]);
-
-  React.useEffect(() => {
-    if (!depthFlash) return undefined;
-    const timer = window.setTimeout(() => setDepthFlash(0), 1400);
-    return () => window.clearTimeout(timer);
-  }, [depthFlash]);
-
-  // One tap goes one step deeper (and back to the top after the deepest).
-  const cycleSearchDepth = () => {
-    if (!webSearch || webSearch.disabledReason) return;
-    const levels = webSearch.options.levels;
-    if (levels.length < 2) return;
-    const index = Math.max(0, levels.findIndex((item) => item.level === webSearch.level));
-    webSearch.onSelectLevel(levels[(index + 1) % levels.length].level);
-    setDepthFlash(Date.now());
-  };
 
   React.useLayoutEffect(() => {
     const composer = composerRef.current;
@@ -540,15 +523,15 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
 
                 {webSearch ? (
                   <div
-                    ref={searchPillRef}
                     className={`chat-composer__search-pill ${webSearch.on ? 'is-active' : ''}`}
                   >
                     <button
                       type="button"
                       className="chat-composer__search-toggle"
+                      aria-label="بگرد تو اینترنت"
                       aria-pressed={webSearch.on}
                       aria-disabled={Boolean(webSearch.disabledReason) || undefined}
-                      title={webSearch.disabledReason || 'جستجو در اینترنت برای پیام بعدی'}
+                      title={webSearch.disabledReason || (webSearch.on ? 'دانوآ می‌تونه تو اینترنت بگرده' : 'بزن تا دانوآ تو اینترنت هم بگرده')}
                       onClick={() => {
                         if (webSearch.disabledReason) {
                           webSearch.onBlockedClick?.(webSearch.disabledReason);
@@ -558,31 +541,8 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                       }}
                     >
                       <Icon name="globe" size={15} aria-hidden="true" />
-                      <span>جستجوی عمیق</span>
+                      <span className="web-search-toggle__label"><span className="web-search-toggle__verb">بگرد تو </span>اینترنت</span>
                     </button>
-                    {webSearch.on && webSearch.options.levels.length > 1 && currentSearchLevel ? (
-                      <>
-                        <span className="chat-composer__search-sep" aria-hidden="true" />
-                        <button
-                          ref={searchLevelTriggerRef}
-                          type="button"
-                          className={`chat-composer__search-level-trigger depth-cycle depth-cycle--${currentSearchLevel.level}`}
-                          aria-label={`عمق جستجو: ${currentSearchLevel.label}. بزن تا عمیق‌تر بشه`}
-                          title="بزن تا عمیق‌تر بگرده"
-                          disabled={Boolean(webSearch.disabledReason)}
-                          onClick={cycleSearchDepth}
-                        >
-                          <i className="depth-gauge" data-depth={currentSearchLevel.level} aria-hidden="true"><b /><b /><b /></i>
-                          <span>{currentSearchLevel.label}</span>
-                        </button>
-                        {depthFlash ? (
-                          <span key={depthFlash} className="depth-cycle__bubble" role="status">
-                            <strong>{currentSearchLevel.label}</strong>
-                            <small>{WEB_SEARCH_DEPTH_ZONES[currentSearchLevel.level]}</small>
-                          </span>
-                        ) : null}
-                      </>
-                    ) : null}
                   </div>
                 ) : null}
 

@@ -290,6 +290,9 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-sen
 /* The white rounded square that reads as "stop". */
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop::before {
   content: '';
+  /* styles.css hides and positions .send-btn pseudo-elements; undo both. */
+  display: block;
+  position: static;
   width: 13px;
   height: 13px;
   border-radius: 4px;
@@ -299,8 +302,12 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-sen
 /* A soft ring that pulses outward while Danoa is answering. */
 html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop::after {
   content: '';
+  display: block;
   position: absolute;
   inset: 0;
+  width: auto;
+  height: auto;
+  background: transparent;
   border-radius: 50%;
   border: 2px solid var(--chat-brand);
   pointer-events: none;
@@ -329,3 +336,11 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-sen
     transition: none;
   }
 }
+
+/* "بیشتر بگرد": ask the same question again with a deeper web search. */
+html[data-color-mode] .chat-shell.view-chat .chat-next__chip.chat-next__chip--deeper {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(135deg, #2a7bd6, #2f4fb4 60%, #2b2a85);
+}
+html[data-color-mode] .chat-shell.view-chat .chat-next__chip.chat-next__chip--deeper .chat-next__chip-icon { color: #2f4fb4; background: #fff; }

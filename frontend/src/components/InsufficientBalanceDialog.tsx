@@ -23,7 +23,7 @@ const actionLabels: Record<string, string> = {
   image_edit: 'ویرایش تصویر',
   image_to_image: 'ویرایش تصویر',
   video_generation: 'ساخت ویدیو',
-  web_search: 'جستجوی عمیق'
+  web_search: 'جستجو در اینترنت'
 };
 
 const formatNoa = (value?: string) => value ? `${formatDecimalFa(value)} نوآ` : '—';

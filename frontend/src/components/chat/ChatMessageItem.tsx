@@ -13,7 +13,6 @@ import { collectTextMap, rangeFor, setSpeakingHighlight } from './speechHighligh
 import { buildExplainLineMessage, buildFollowupChips, codeLanguageLabel } from './followupChips';
 import { ChatThinking } from './ChatThinking';
 import './ChatMessageExtras.css';
-import './SearchDepthPicker.css';
 
 interface ChatMessageItemProps {
   message: ChatMessage;
@@ -287,7 +286,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const canSearchDeeper = Boolean(onSearchDeeper) && isAssistant && isLastAssistant
     && (!message.streamStatus || message.streamStatus === 'completed')
     && Boolean(message.webSearch) && message.webSearch?.level !== 'high';
-  const nextChips = React.useMemo(() => (showNextChips ? buildFollowupChips(displayContent) : []), [showNextChips, displayContent]);
+  const nextChips = React.useMemo(() => {
+    if (!showNextChips) return [];
+    const chips = buildFollowupChips(displayContent);
+    // "بیشتر بگرد" and "بیشتر بگو" side by side are too alike to tell apart.
+    return canSearchDeeper ? chips.filter((chip) => chip.label !== 'بیشتر بگو') : chips;
+  }, [showNextChips, displayContent, canSearchDeeper]);
 
   const handleCopyContent = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.clipboard && displayContent) {
@@ -544,7 +548,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                     onClick={() => onSearchDeeper?.(message)}
                   >
                     <span className="chat-next__chip-icon" aria-hidden="true"><Icon name="globe" size={14} /></span>
-                    <span>عمیق‌تر بگرد</span>
+                    <span>بیشتر بگرد</span>
                   </button>
                 ) : null}
                 {nextChips.map((chip, chipIndex) => (

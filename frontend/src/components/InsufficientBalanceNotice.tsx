@@ -18,7 +18,7 @@ const actionLabels: Record<string, string> = {
   image_edit: 'ویرایش تصویر',
   image_understanding: 'تحلیل تصویر',
   video_generation: 'ساخت ویدئو',
-  web_search: 'جستجوی عمیق'
+  web_search: 'جستجو در اینترنت'
 };
 
 function valueOrDash(value: string | undefined): string {

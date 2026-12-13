@@ -224,24 +224,10 @@ describe('chat composer modes', () => {
     }
   });
 
-  it('exposes quick mode toggles and a one-tap search depth on the composer toolbar', () => {
+  it('exposes quick mode toggles and a plain internet switch on the composer toolbar', () => {
     const onToggleCodeMode = vi.fn();
     const onWebToggle = vi.fn();
-    const onSelectLevel = vi.fn();
-    const webSearch = {
-      options: {
-        enabled: true,
-        levels: [
-          { level: 'low' as const, label: 'سریع' },
-          { level: 'medium' as const, label: 'متوسط' },
-          { level: 'high' as const, label: 'عمیق' }
-        ]
-      },
-      level: 'medium' as const,
-      on: true,
-      onToggle: onWebToggle,
-      onSelectLevel
-    };
+    const webSearch = { on: true, onToggle: onWebToggle };
     const { unmount } = renderInput({
       attachmentMenuOpen: false,
       codeMode: true,
@@ -254,23 +240,18 @@ describe('chat composer modes', () => {
     fireEvent.click(codeChip);
     expect(onToggleCodeMode).toHaveBeenCalledOnce();
 
-    const webChip = screen.getByRole('button', { name: 'جستجوی عمیق' });
+    const webChip = screen.getByRole('button', { name: 'بگرد تو اینترنت' });
     expect(webChip).toHaveAttribute('aria-pressed', 'true');
-
-    // One tap goes one step deeper; there is no menu to open.
-    const levelTrigger = screen.getByRole('button', { name: /عمق جستجو: متوسط/ });
-    expect(levelTrigger).not.toHaveAttribute('aria-haspopup');
-    fireEvent.click(levelTrigger);
-    expect(onSelectLevel).toHaveBeenCalledWith('high');
-    // The level is owned by the parent (a mock here), so the bubble names the current one.
-    expect(screen.getByText('زیر آب')).toBeInTheDocument();
-    expect(screen.queryByRole('menu', { name: 'عمق جستجوی وب' })).not.toBeInTheDocument();
+    fireEvent.click(webChip);
+    expect(onWebToggle).toHaveBeenCalledWith(false);
+    // Depth is never asked before the question.
+    expect(screen.queryByText(/سریع|متوسط|عمیق/)).not.toBeInTheDocument();
 
     unmount();
     renderInput({
       attachmentMenuOpen: false,
       webSearch: { ...webSearch, on: false }
     });
-    expect(screen.queryByRole('button', { name: /عمق جستجو/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'بگرد تو اینترنت' })).toHaveAttribute('aria-pressed', 'false');
   });
 });

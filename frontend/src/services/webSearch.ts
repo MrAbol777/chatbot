@@ -34,20 +34,10 @@ export type WebSearchResult = {
 
 export const NO_WEB_SEARCH: WebSearchOptions = { enabled: false, levels: [] };
 
-const LEVEL_STORAGE_KEY = 'danoa.webSearch.level';
 const DEFAULT_LEVEL: WebSearchLevel = 'low';
 
 export const isWebSearchLevel = (value: unknown): value is WebSearchLevel =>
   typeof value === 'string' && (WEB_SEARCH_LEVELS as ReadonlyArray<string>).includes(value);
-
-export const readSavedWebSearchLevel = (): WebSearchLevel => {
-  try {
-    const saved = window.localStorage.getItem(LEVEL_STORAGE_KEY);
-    return isWebSearchLevel(saved) ? saved : DEFAULT_LEVEL;
-  } catch {
-    return DEFAULT_LEVEL;
-  }
-};
 
 const ON_STORAGE_KEY = 'danoa.webSearch.on';
 
@@ -75,14 +65,6 @@ export const clearSavedWebSearchOn = () => {
 export const saveWebSearchOn = (on: boolean) => {
   try {
     window.localStorage.setItem(ON_STORAGE_KEY, on ? '1' : '0');
-  } catch {
-    /* a private window just forgets the choice */
-  }
-};
-
-export const saveWebSearchLevel = (level: WebSearchLevel) => {
-  try {
-    window.localStorage.setItem(LEVEL_STORAGE_KEY, level);
   } catch {
     /* a private window just forgets the choice */
   }

@@ -1,0 +1,18 @@
+/* "بگرد تو اینترنت": one on/off switch in the composer. */
+
+/* On phones the switch is just the globe; once on, it also says "اینترنت" so a
+   child can see that it is on. Placed over the older icon-only rules. */
+@media (max-width: 767px) {
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-composer__search-pill.is-active .chat-composer__search-toggle {
+    gap: 6px;
+    padding-inline: 12px !important;
+  }
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-composer__search-pill.is-active .chat-composer__search-toggle > .web-search-toggle__label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .web-search-toggle__verb { display: none; }
+}

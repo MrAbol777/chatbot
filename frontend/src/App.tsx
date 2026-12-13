@@ -2687,7 +2687,7 @@ function ChatApp() {
     if (!sendSnapshot) return;
     sendInFlightRef.current = true;
     // Web search applies to a plain text message only; the server prices it.
-    // "عمیق‌تر بگرد" asks with a given depth even if search is switched off, when it is on offer.
+    // "بیشتر بگرد" asks with a given depth even if search is switched off, when it is on offer.
     const overrideLevel = override?.webSearchLevel;
     const webSearchRequest = overrideLevel && !hasAttachments && webSearch.options.levels.some((item) => item.level === overrideLevel)
       ? { level: overrideLevel }
@@ -3012,7 +3012,7 @@ function ChatApp() {
       // A refused search (switched off, no longer for sale) is explained in
       // words; the code the server sends is not for the child.
       if (requestError.payload?.error?.startsWith('WEB_SEARCH_')) {
-        const refusal = requestError.payload.message || 'جستجوی عمیق فعلاً در دسترس نیست.';
+        const refusal = requestError.payload.message || 'الان نمی‌تونم تو اینترنت بگردم.';
         // The switch stays as the user left it; if search really is off now, the
         // refreshed offer hides it.
         void webSearch.refresh();
@@ -4603,14 +4603,11 @@ function ChatApp() {
             onOpenStarterIdeas={openStarterIdeas}
             starterIdeasOpen={starterIdeasOpen}
             webSearch={webSearch.available ? {
-              options: webSearch.options,
-              level: webSearch.level,
               on: webSearch.on && attachments.length === 0 && documentAttachments.length === 0,
               onToggle: webSearch.setOn,
-              onSelectLevel: webSearch.selectLevel,
               onBlockedClick: (reason: string) => notify.info(reason),
               disabledReason: attachments.length > 0 || documentAttachments.length > 0
-                ? 'جستجوی عمیق برای پیام همراه پیوست کار نمی‌کند.'
+                ? 'وقتی فایل یا عکس همراه پیامته، نمی‌تونم تو اینترنت بگردم.'
                 : isSending
                   ? 'تا پایان پاسخ صبر کن.'
                   : undefined
