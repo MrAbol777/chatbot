@@ -1,0 +1,94 @@
+/* Waiting for the first word: one changing line and a soft wave of glossy
+   balls. The wave is the loading sign; popping the balls is the fun part. */
+
+.chat-waiting { width: 236px; max-width: 100%; white-space: normal; }
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-waiting .chat-waiting__line {
+  margin: 0;
+  color: transparent !important;
+  background: linear-gradient(90deg, var(--chat-text-secondary) 30%, var(--chat-brand) 50%, var(--chat-text-secondary) 70%) 100% 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  font-size: .98rem;
+  font-weight: 600;
+  line-height: 1.8;
+  animation: waiting-line-in .35s ease both, waiting-shine 2.4s linear infinite;
+}
+
+.chat-waiting__balls { display: flex; justify-content: space-between; height: 58px; margin: 4px -6px 0; align-items: center; touch-action: manipulation; }
+
+html[data-color-mode] .chat-shell.view-chat .chat-waiting__ball {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: waiting-wave 1.7s ease-in-out infinite;
+  animation-delay: calc(var(--i) * .14s);
+}
+.chat-waiting__ball--1 { --ball: var(--ball-1); }
+.chat-waiting__ball--2 { --ball: var(--ball-2); }
+.chat-waiting__ball--3 { --ball: var(--ball-3); }
+.chat-waiting__ball--4 { --ball: var(--ball-4); }
+.chat-waiting__ball--5 { --ball: var(--ball-5); }
+
+.chat-waiting__ball b {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, .9) 0 8%, transparent 22%),
+    radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ball) 60%, #fff), var(--ball) 68%);
+  box-shadow: 0 6px 12px -5px color-mix(in srgb, var(--ball) 70%, transparent);
+  animation: waiting-ball-in .4s cubic-bezier(.3, 1.6, .5, 1) backwards;
+  transition: transform .18s cubic-bezier(.3, 1.6, .5, 1);
+}
+@media (hover: hover) { .chat-waiting__ball:hover:not(.is-popped) b { transform: scale(1.16); } }
+
+.chat-waiting__ball.is-popped { pointer-events: none; }
+.chat-waiting__ball.is-popped b { animation: waiting-ball-pop .22s ease-out forwards; }
+.chat-waiting__ball i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px;
+  border-radius: 50%;
+  background: var(--ball);
+  animation: waiting-splash .55s cubic-bezier(.15, .8, .4, 1) forwards;
+}
+.chat-waiting__ball i:nth-of-type(1) { --x: 0px; --y: -25px; }
+.chat-waiting__ball i:nth-of-type(2) { --x: 22px; --y: -12px; }
+.chat-waiting__ball i:nth-of-type(3) { --x: 21px; --y: 14px; }
+.chat-waiting__ball i:nth-of-type(4) { --x: 0px; --y: 25px; }
+.chat-waiting__ball i:nth-of-type(5) { --x: -22px; --y: 13px; }
+.chat-waiting__ball i:nth-of-type(6) { --x: -21px; --y: -13px; }
+
+/* Always takes its line, so the card does not jump when the words appear. */
+.chat-waiting__note { display: block; min-height: 1.7em; color: var(--chat-muted); font-size: .8rem; line-height: 1.7; opacity: 0; }
+.chat-waiting__note.is-shown { opacity: 1; animation: waiting-line-in .35s ease; }
+
+@keyframes waiting-wave { 0%, 60%, 100% { transform: translateY(3px); } 30% { transform: translateY(-7px); } }
+@keyframes waiting-shine { to { background-position: -60% 0; } }
+@keyframes waiting-line-in { from { opacity: 0; transform: translateY(5px); } }
+@keyframes waiting-ball-in { from { opacity: 0; transform: scale(.2); } }
+@keyframes waiting-ball-pop { 40% { opacity: 1; transform: scale(1.3); } to { opacity: 0; transform: scale(1.5); } }
+@keyframes waiting-splash { from { opacity: 1; } to { opacity: 0; transform: translate(var(--x), var(--y)) scale(.4); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-color-mode] .chat-shell.view-chat .chat-waiting__ball,
+  .chat-waiting__ball b,
+  .chat-waiting__note.is-shown { animation: none; }
+  .chat-waiting__ball.is-popped b { opacity: 0; animation: none; }
+  .chat-waiting__ball i { display: none; }
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-waiting .chat-waiting__line { color: var(--chat-text-secondary) !important; background: none; animation: none; }
+}

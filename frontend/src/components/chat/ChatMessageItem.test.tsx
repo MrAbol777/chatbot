@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatMessageItem } from './ChatMessageItem';
@@ -218,4 +218,79 @@ it('offers "بیشتر بگرد" under a web answer that was not already the dee
 
   rerender(<ChatMessageItem message={{ ...message, webSearch: { ...message.webSearch, level: 'high' as const } }} {...props} />);
   expect(screen.queryByRole('button', { name: /بیشتر بگرد/ })).toBeNull();
+});
+
+describe('what a child can do with an answer', () => {
+  const answer = { id: 't1-assistant', role: 'assistant' as const, content: 'ماه دور زمین می‌چرخه.', timestamp: '2026-12-13T12:00:00Z', streamStatus: 'completed' as const };
+  const setup = (extra: { isLastAssistant?: boolean; isSending?: boolean; message?: object } = {}) => {
+    const onFeedback = vi.fn();
+    const onSendMessage = vi.fn();
+    const { message, ...rest } = extra;
+    render(<ChatMessageItem
+      message={{ ...answer, ...message }} index={1} isLastAssistant isSending={false} renderBotAvatar={() => null}
+      onRetryStreamMessage={vi.fn()} onFeedback={onFeedback} onOpenStudio={vi.fn()} onOpenNoaWallet={vi.fn()}
+      onSendMessage={onSendMessage} onOpenImagePreview={vi.fn()} {...rest}
+    />);
+    return { onFeedback, onSendMessage };
+  };
+
+  it('"نفهمیدم" records the feedback and asks for a simpler answer', () => {
+    const { onFeedback, onSendMessage } = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'نفهمیدم' }));
+    expect(onFeedback).toHaveBeenCalledWith(expect.objectContaining({ id: 't1-assistant' }), 'down');
+    expect(onSendMessage).toHaveBeenCalledOnce();
+    expect(onSendMessage.mock.calls[0][0]).toContain('ساده‌تر');
+  });
+
+  it('taking "نفهمیدم" back, or tapping it on an older answer, sends nothing', () => {
+    const undo = setup({ message: { feedback: 'down' } });
+    fireEvent.click(screen.getByRole('button', { name: 'نفهمیدم' }));
+    expect(undo.onFeedback).toHaveBeenCalledWith(expect.anything(), null);
+    expect(undo.onSendMessage).not.toHaveBeenCalled();
+    cleanup();
+
+    const older = setup({ isLastAssistant: false });
+    fireEvent.click(screen.getByRole('button', { name: 'نفهمیدم' }));
+    expect(older.onFeedback).toHaveBeenCalledWith(expect.anything(), 'down');
+    expect(older.onSendMessage).not.toHaveBeenCalled();
+  });
+
+  it('"عالی بود" only records the feedback', () => {
+    const { onFeedback, onSendMessage } = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'عالی بود' }));
+    expect(onFeedback).toHaveBeenCalledWith(expect.anything(), 'up');
+    expect(onSendMessage).not.toHaveBeenCalled();
+  });
+
+  it('a key word offers "یعنی چی؟" first and only then asks', () => {
+    const { onSendMessage } = setup({ message: { content: 'گیاه با **فتوسنتز:** غذا می‌سازه.\n\n## **برگ**' } });
+    expect(screen.getByRole('heading', { name: 'برگ' }).querySelector('[role="button"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'فتوسنتز:' }));
+    expect(onSendMessage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'فتوسنتز یعنی چی؟' }));
+    expect(onSendMessage).toHaveBeenCalledWith('«فتوسنتز» یعنی چی؟ ساده و کوتاه بگو.');
+  });
+
+  it('steps can be ticked off, with a cheer at the end, and nothing is sent', () => {
+    const { onSendMessage } = setup({ message: { content: '1. آب بریز\n2. هم بزن' } });
+    const balls = screen.getAllByRole('button', { name: 'این قدم رو انجام دادم' });
+    expect(balls).toHaveLength(2);
+    fireEvent.click(balls[0]);
+    expect(balls[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(/همه‌ش رو انجام دادی/)).toBeNull();
+    fireEvent.click(balls[1]);
+    expect(screen.getByText(/همه‌ش رو انجام دادی/)).toBeInTheDocument();
+    expect(onSendMessage).not.toHaveBeenCalled();
+  });
+
+  it('is not tappable while it is still being written', () => {
+    setup({ message: { content: '1. **آب** بریز', streamStatus: 'streaming' } });
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getByLabelText('در حال نوشتن')).toBeInTheDocument();
+  });
+
+  it('shows no buttons under an answer with no text', () => {
+    setup({ message: { content: '' } });
+    expect(screen.queryByRole('toolbar', { name: 'عملیات پیام' })).toBeNull();
+  });
 });

@@ -114,3 +114,9 @@
 .chat-shell.view-chat .chat-card--empty .messages-area > .chat-jump-bottom-anchor {
   margin-block-start: 0;
 }
+
+/* With words, unless Danoa is still writing (then it is the small dots circle). */
+.chat-jump-bottom:not(.is-busy) { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 38px; padding: 0 14px 0 12px; border-radius: 999px; font: 600 .82rem var(--chat-font, Tahoma, sans-serif); }
+.chat-jump-bottom:not(.is-busy)::before { border-radius: 999px; }
+.chat-jump-bottom.is-busy .chat-jump-bottom__label { display: none; }
+.chat-workspace .chat-jump-bottom { color: var(--chat-brand); border-color: var(--chat-border); background: var(--chat-surface); }

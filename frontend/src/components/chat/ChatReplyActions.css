@@ -1,0 +1,123 @@
+/* ---------- What a child can do with an answer ---------- */
+html[data-color-mode] .chat-shell.view-chat .reply-actions { gap: 6px; flex-wrap: wrap; direction: rtl; opacity: 1; }
+
+html[data-color-mode] .chat-shell.view-chat .reply-action {
+  --tone: var(--chat-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--chat-muted);
+  background: transparent;
+  font-family: var(--chat-font, Tahoma, Arial, sans-serif);
+  font-size: .82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, transform .15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-color-mode] .chat-shell.view-chat .reply-action--love { --tone: #d6336c; }
+html[data-color-mode] .chat-shell.view-chat .reply-action--lost { --tone: #b45309; }
+html[data-color-mode='dark'] .chat-shell.view-chat .reply-action--love { --tone: #ff8fb5; }
+html[data-color-mode='dark'] .chat-shell.view-chat .reply-action--lost { --tone: #fbbf6b; }
+
+html[data-color-mode] .chat-shell.view-chat .reply-action:is(:hover, .is-on):not(:disabled) {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+html[data-color-mode] .chat-shell.view-chat .reply-action:active:not(:disabled) { transform: scale(.94); }
+html[data-color-mode] .chat-shell.view-chat .reply-action:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+html[data-color-mode] .chat-shell.view-chat .reply-action:disabled { opacity: .5; cursor: not-allowed; }
+
+/* The latest answer: real buttons with words. Older answers: icons only. */
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action {
+  min-height: 38px;
+  padding: 0 13px;
+  border-color: var(--chat-border);
+  color: var(--chat-text-secondary);
+  background: var(--chat-surface);
+}
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action svg { color: var(--tone); }
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action:is(:hover, .is-on):not(:disabled) {
+  border-color: color-mix(in srgb, var(--tone) 40%, transparent);
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--chat-surface));
+}
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action--read {
+  border-color: transparent;
+  color: var(--chat-brand);
+  background: var(--chat-brand-soft);
+}
+.reply-actions:not(.is-latest) .reply-action__label { display: none; }
+.reply-actions__tools { display: inline-flex; gap: 2px; }
+
+/* Loved it: the heart fills and little dots fly out. */
+.reply-action__heart { position: relative; display: inline-grid; place-items: center; }
+.reply-action--love.is-on .reply-action__heart svg { fill: currentColor; }
+.reply-action--love.is-thanking .reply-action__heart svg { animation: reply-heart-beat .5s cubic-bezier(.3, 1.5, .5, 1); }
+.reply-action__heart i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: #ff7eb6;
+  pointer-events: none;
+  animation: reply-heart-burst .7s ease-out both;
+}
+.reply-action__heart i:nth-of-type(1) { --x: -16px; --y: -14px; }
+.reply-action__heart i:nth-of-type(2) { --x: 15px; --y: -17px; background: #f7b731; }
+.reply-action__heart i:nth-of-type(3) { --x: -5px; --y: -22px; background: #8a5cf6; }
+.reply-action__heart i:nth-of-type(4) { --x: 19px; --y: 3px; background: #4cc9a4; }
+
+/* Reading aloud: a small moving sound wave. */
+.reply-action__wave { display: inline-flex; align-items: center; gap: 2px; width: 18px; height: 18px; justify-content: center; }
+.reply-action__wave i { width: 3px; height: 14px; border-radius: 2px; background: currentColor; animation: reply-wave .9s ease-in-out infinite; }
+.reply-action__wave i:nth-child(2) { animation-delay: .15s; }
+.reply-action__wave i:nth-child(3) { animation-delay: .3s; }
+.reply-action__wave i:nth-child(4) { animation-delay: .45s; }
+
+@keyframes reply-heart-beat { 0% { transform: scale(.6); } 55% { transform: scale(1.35); } 100% { transform: none; } }
+@keyframes reply-heart-burst { 0% { opacity: 0; transform: none; } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.6); } }
+@keyframes reply-wave { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+
+@media (max-width: 767px) {
+  html[data-color-mode] .chat-shell.view-chat .reply-action { min-width: 44px; min-height: 44px; }
+  html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action { min-height: 44px; padding: 0 11px; gap: 5px; }
+}
+
+/* ---------- The child's own message: a bright bubble that pops in ---------- */
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.user .bubble.chatgpt-user-bubble {
+  --chat-user-surface: #6d2fd6;
+  border: 0 !important;
+  color: #fff !important;
+  background: linear-gradient(135deg, #7c3aed, #5b21b6) !important;
+  box-shadow: 0 4px 14px rgba(91, 33, 182, .2) !important;
+  transform-origin: 100% 0;
+  animation: user-bubble-pop .28s cubic-bezier(.3, 1.35, .5, 1);
+}
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.user .chatgpt-user-bubble :is(.chatgpt-user-text, .message-document__name) { color: #fff !important; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.user .chatgpt-user-bubble .message-document__info small { color: rgba(255, 255, 255, .85); }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.user .chatgpt-user-bubble .message-document-list { border-top-color: rgba(255, 255, 255, .28); }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.user .chatgpt-user-bubble .message-document__type { color: #5b21b6; background: #fff; }
+.chatgpt-user-bubble ::selection { color: #3b1380; background: #fff; }
+@keyframes user-bubble-pop { from { opacity: 0; transform: scale(.88); } }
+
+/* ---------- Danoa's answer: more air between paragraphs ---------- */
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-reply__content > :is(p, ul, ol, blockquote) + :is(p, ul, ol, blockquote) { margin-top: .9em !important; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-reply__content li + li { margin-top: .35em !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reply-action__heart i { display: none; }
+  .reply-action--love.is-thanking .reply-action__heart svg,
+  .reply-action__wave i,
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.user .bubble.chatgpt-user-bubble { animation: none; }
+}

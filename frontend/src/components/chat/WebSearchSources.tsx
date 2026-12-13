@@ -1,13 +1,9 @@
 import React, { useId, useState } from 'react';
 import Icon from '../Icon';
 import type { WebSearchResult } from '../../services/webSearch';
-import { ChatThinking } from './ChatThinking';
 import './WebSearch.css';
 
 const faNumber = new Intl.NumberFormat('fa-IR');
-
-/** Shown in place of the answer while it is prepared, before the first word. */
-export const WebSearchProgress: React.FC = () => <ChatThinking />;
 
 // A small round mark for a site: its first letter on a colour taken from its
 // name. No icon is fetched from anywhere, so showing a source tells no third

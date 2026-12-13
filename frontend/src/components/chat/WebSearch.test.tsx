@@ -240,7 +240,7 @@ describe('searched answers', () => {
     // It says the answer is being prepared, never that a search is running: whether
     // the model searches is only known when it answers.
     expect(screen.getByRole('status')).toHaveTextContent('دارم فکر می‌کنم');
-    expect(screen.getByText('داره فکر می‌کنه', { selector: '.chat-reply__status' })).toBeInTheDocument();
+    expect(screen.queryByText('داره می‌نویسه')).toBeNull();
     expect(document.body).not.toHaveTextContent('جستجو در اینترنت');
     expect(screen.queryByLabelText('در حال نوشتن')).toBeNull();
   });

@@ -96,7 +96,7 @@ import {
 } from './authTransition';
 import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
-import { ChatThinking } from './components/chat/ChatThinking';
+import { ChatWaiting } from './components/chat/ChatWaiting';
 import { useChatScrollAnchor } from './components/chat/useChatScrollAnchor';
 import { ChatInputBar } from './components/chat/ChatInputBar';
 import { ChatWelcome } from './components/chat/ChatWelcome';
@@ -148,12 +148,6 @@ const PersonalizationSettings = lazy(() => import('./personalization/Personaliza
 const StudioRouteFallback = () => <RouteLoader label="در حال آماده‌سازی استودیو…" />;
 
 const PROFILES_KEY = 'chat_profiles';
-const WAITING_MESSAGES = [
-  'دارم فکر می‌کنم',
-  'دارم جواب رو آماده می‌کنم',
-  'تقریباً آماده‌ست',
-  'یه لحظه دیگه'
-];
 const IMAGE_PROMPT_EXAMPLES = [
   'یک ربات مهربان در حال کمک به کودک برای حل تمرین، سبک کارتونی نرم',
   'یک شهر آینده‌نگر رنگی در غروب، پرجزئیات و شاد',
@@ -693,7 +687,6 @@ function ChatApp() {
   };
   const [documentUploadState, setDocumentUploadState] = useState<{ messageId: string; statuses: AttachmentStatus[] } | null>(null);
  const [isSending, setIsSending] = useState(false);
- const [waitingTextIndex, setWaitingTextIndex] = useState(0);
  const [isRecording, setIsRecording] = useState(false);
  const [isFinalizingRecording, setIsFinalizingRecording] = useState(false);
  const [showImageGenModal, setShowImageGenModal] = useState(false);
@@ -1793,21 +1786,6 @@ function ChatApp() {
       writeLocalActiveConversation(activeConversationId);
     }
   }, [activeConversationId, conversationsOwnerId]);
-
-  useEffect(() => {
-    if (!isSending) {
-      setWaitingTextIndex(0);
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      setWaitingTextIndex((prev) => (prev + 1) % WAITING_MESSAGES.length);
-    }, 1500);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [isSending]);
 
   useEffect(() => {
     if (!attachmentMenuOpen) {
@@ -4535,9 +4513,9 @@ function ChatApp() {
           {isSending && !visibleMessages.some((message) => message.streamStatus === 'streaming') ? (
             <div className="message-row chatgpt-message-row assistant">
               <div className="bubble markdown-body chatgpt-assistant-body">
-                <ChatReplyIdentity avatar={renderBotAvatar()} isWriting />
-                <div className="chat-reply__content" dir="auto">
-                  <ChatThinking label={`${WAITING_MESSAGES[waitingTextIndex]}…`} />
+                <ChatReplyIdentity avatar={renderBotAvatar()} isWaiting />
+                <div className="chat-reply__content" dir="rtl">
+                  <ChatWaiting />
                 </div>
               </div>
             </div>
@@ -4545,9 +4523,10 @@ function ChatApp() {
           <div ref={messagesSpacerRef} className="messages-scroll-spacer" aria-hidden="true" />
           <div className="chat-jump-bottom-anchor" aria-live="off">
             {showJumpToBottom ? (
-              <button type="button" className={`chat-jump-bottom ${isSending ? 'is-busy' : ''} ${unseenReply ? 'has-new' : ''}`} onClick={(event) => { const usedKeyboard = event.currentTarget.matches(':focus-visible'); scrollToBottom(); if (usedKeyboard) messagesContainerRef.current?.focus({ preventScroll: true }); }} aria-label={unseenReply ? 'پاسخ جدید؛ رفتن به آخر گفتگو' : isSending ? 'رفتن به آخر گفتگو (دانوآ در حال نوشتن است)' : 'رفتن به آخر گفتگو'} title="رفتن به آخر گفتگو">
+              <button type="button" className={`chat-jump-bottom ${isSending ? 'is-busy' : ''} ${unseenReply ? 'has-new' : ''}`} onClick={(event) => { const usedKeyboard = event.currentTarget.matches(':focus-visible'); scrollToBottom(); if (usedKeyboard) messagesContainerRef.current?.focus({ preventScroll: true }); }} aria-label={unseenReply ? 'جواب تازه؛ رفتن به آخر گفتگو' : isSending ? 'آخرین پیام (دانوآ داره می‌نویسه)' : 'آخرین پیام'} title="رفتن به آخر گفتگو">
                 <span className="chat-jump-bottom__dots" aria-hidden="true"><i /><i /><i /></span>
                 <Icon className="chat-jump-bottom__arrow" name="arrow-down" size={18} aria-hidden="true" />
+                <span className="chat-jump-bottom__label">{unseenReply ? 'جواب تازه' : 'آخرین پیام'}</span>
               </button>
             ) : hasResume ? (
               <button type="button" className="chat-resume-reading" onClick={resumeReading}>

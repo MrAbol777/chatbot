@@ -17,8 +17,8 @@ const CODE_CHIPS: FollowupChip[] = [
 ];
 
 const BASE_CHIPS: FollowupChip[] = [
-  { label: 'ساده‌تر بگو', icon: 'lightbulb' },
-  { label: 'یه مثال بزن', icon: 'sparkle' },
+  // "Say it simpler" is the «نفهمیدم» button right above the chips.
+  { label: 'یه مثال بزن', icon: 'lightbulb' },
   { label: 'بیشتر بگو', icon: 'plus' }
 ];
 

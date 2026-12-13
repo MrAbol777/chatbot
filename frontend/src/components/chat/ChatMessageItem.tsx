@@ -8,11 +8,14 @@ import { formatMessageTime, getDisplayContent, withoutTeachingImageData } from '
 import MessageImage from './MessageImage';
 import { TeachingFlow, TeachingImages } from './ChatTeachingVisuals';
 import InsufficientBalanceNotice from '../InsufficientBalanceNotice';
-import { WebSearchProgress, WebSearchSources } from './WebSearchSources';
+import { WebSearchSources } from './WebSearchSources';
 import { collectTextMap, rangeFor, setSpeakingHighlight } from './speechHighlight';
 import { buildExplainLineMessage, buildFollowupChips, codeLanguageLabel } from './followupChips';
 import { ChatThinking } from './ChatThinking';
+import { ChatWaiting } from './ChatWaiting';
 import { WebPlanet } from './WebPlanet';
+import { AnswerActionsContext, AnswerBullets, AnswerHeading, AnswerItem, AnswerSteps, AnswerTerm, WritingBalls, type AnswerActions } from './AnswerParts';
+import { ChatReplyActions, EXPLAIN_SIMPLER_MESSAGE } from './ChatReplyActions';
 import './ChatMessageExtras.css';
 
 interface ChatMessageItemProps {
@@ -222,6 +225,14 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
 };
 
 const markdownComponents: Components = {
+  h1: ({ children }) => <AnswerHeading level={1}>{children}</AnswerHeading>,
+  h2: ({ children }) => <AnswerHeading level={2}>{children}</AnswerHeading>,
+  h3: ({ children }) => <AnswerHeading level={3}>{children}</AnswerHeading>,
+  h4: ({ children }) => <AnswerHeading level={4}>{children}</AnswerHeading>,
+  strong: ({ children }) => <AnswerTerm>{children}</AnswerTerm>,
+  ol: ({ children, start }) => <AnswerSteps start={start}>{children}</AnswerSteps>,
+  ul: ({ children, className }) => <AnswerBullets className={className}>{children}</AnswerBullets>,
+  li: ({ children, className }) => <AnswerItem className={className}>{children}</AnswerItem>,
   pre: CodeBlockComponent,
   code: ({ className, children }) => <code className={`chatgpt-inline-code ${className || ''}`}>{children}</code>,
   table: ({ children }) => <div className="chat-markdown-table" tabIndex={0} role="region" aria-label="جدول پاسخ"><table>{children}</table></div>
@@ -237,12 +248,12 @@ const displayDocumentName = (name: string): string => {
   } catch { return name; }
 };
 
-export function ChatReplyIdentity({ avatar, isWriting = false, isSearching = false }: { avatar: React.ReactNode; isWriting?: boolean; isSearching?: boolean }) {
+export function ChatReplyIdentity({ avatar, isWriting = false, isWaiting = false }: { avatar: React.ReactNode; isWriting?: boolean; isWaiting?: boolean }) {
   return (
-    <div className="chat-reply__identity" dir="rtl">
+    <div className={`chat-reply__identity ${isWriting || isWaiting ? 'is-busy' : ''}`} dir="rtl">
       {avatar}
       <span className="chat-reply__name">دانوآ</span>
-      {isWriting ? <span className="chat-reply__status">{isSearching ? 'داره فکر می‌کنه' : 'در حال نوشتن'}</span> : null}
+      {isWriting ? <span className="chat-reply__status">داره می‌نویسه</span> : null}
     </div>
   );
 }
@@ -272,12 +283,16 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   // A search-enabled answer can take a while before its first word. Whether the
   // model searches is only known when it answers, so this says it is working,
   // never that it is searching.
-  const isSearching = message.streamStatus === 'streaming' && message.streamPhase === 'working' && !displayContent;
+  const isWaiting = message.streamStatus === 'streaming' && !displayContent;
 
   const isStreamingNow = message.streamStatus === 'streaming';
   const isWritingCode = isStreamingNow && displayContent.includes('```');
   const lineActions = React.useMemo<CodeLineActions | null>(
     () => (isAssistant && !isStreamingNow ? { onAskLine: (line: string) => onSendMessage(buildExplainLineMessage(line)), disabled: isSending } : null),
+    [isAssistant, isStreamingNow, isSending, onSendMessage]
+  );
+  const answerActions = React.useMemo<AnswerActions | null>(
+    () => (isAssistant && !isStreamingNow ? { onAsk: (text: string) => onSendMessage(text), disabled: isSending } : null),
     [isAssistant, isStreamingNow, isSending, onSendMessage]
   );
   const showNextChips = isAssistant && isLastAssistant && (!message.streamStatus || message.streamStatus === 'completed')
@@ -388,10 +403,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     >
       {isAssistant ? (
         <div className={`bubble markdown-body chatgpt-assistant-body ${message.streamStatus === 'streaming' ? 'streaming-bubble' : ''}`}>
-          <ChatReplyIdentity avatar={renderBotAvatar()} isWriting={message.streamStatus === 'streaming'} isSearching={isSearching} />
-          <div className="chat-reply__content" dir="auto" ref={contentRef}>
+          <ChatReplyIdentity avatar={renderBotAvatar()} isWriting={message.streamStatus === 'streaming' && !isWaiting} isWaiting={isWaiting} />
+          <div className="chat-reply__content" dir={isWaiting ? 'rtl' : 'auto'} ref={contentRef}>
             {displayContent ? (
               <StreamingMarkdownContext.Provider value={message.streamStatus === 'streaming'}>
+                <AnswerActionsContext.Provider value={answerActions}>
                 <CodeLineActionsContext.Provider value={lineActions}>
                   {HAS_MATH.test(displayContent) ? (
                     <React.Suspense fallback={<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>}>
@@ -401,14 +417,15 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                     <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>
                   )}
                 </CodeLineActionsContext.Provider>
+                </AnswerActionsContext.Provider>
               </StreamingMarkdownContext.Provider>
             ) : null}
-            {isSearching ? <WebSearchProgress /> : null}
-            {isStreamingNow && !isSearching ? (
+            {isWaiting ? <ChatWaiting /> : null}
+            {isStreamingNow && !isWaiting ? (
               isWritingCode ? (
                 <ChatThinking label="دارم کد می‌نویسم…" className="chat-thinking--inline" />
               ) : (
-                <span className="stream-cursor chatgpt-cursor" aria-label="در حال نوشتن" />
+                <WritingBalls />
               )
             ) : null}
           </div>
@@ -466,59 +483,20 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           ) : null}
 
           {/* Response actions stay outside the direction-sensitive markdown. */}
-          {!message.streamStatus || message.streamStatus === 'completed' ? (
-            <div className="chatgpt-message-actions" role="toolbar" aria-label="عملیات پیام">
-              <button
-                type="button"
-                className={`chatgpt-action-btn ${copied ? 'is-active' : ''}`}
-                onClick={handleCopyContent}
-                title={copied ? 'کپی شد' : 'کپی متن'}
-                aria-label={copied ? 'کپی شد' : 'کپی متن'}
-              >
-                <Icon name={copied ? 'check' : 'copy'} size={18} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className={`chatgpt-action-btn ${feedback === 'up' ? 'is-active' : ''}`}
-                onClick={() => onFeedback(message, feedback === 'up' ? null : 'up')}
-                aria-pressed={feedback === 'up'}
-                title="پاسخ مفید بود"
-                aria-label="پسندیدن پاسخ"
-              >
-                <Icon name="thumbs-up" size={18} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className={`chatgpt-action-btn ${feedback === 'down' ? 'is-active' : ''}`}
-                onClick={() => onFeedback(message, feedback === 'down' ? null : 'down')}
-                aria-pressed={feedback === 'down'}
-                title="پاسخ مناسب نبود"
-                aria-label="نپسندیدن پاسخ"
-              >
-                <Icon name="thumbs-down" size={18} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className={`chatgpt-action-btn ${isSpeaking ? 'is-speaking is-active' : ''}`}
-                onClick={handleSpeak}
-                title={isSpeaking ? 'توقف خواندن' : 'خواندن با صدا'}
-                aria-label={isSpeaking ? 'توقف خواندن' : 'خواندن با صدا'}
-              >
-                <Icon name="volume" size={18} aria-hidden="true" />
-              </button>
-              {isLastAssistant ? (
-                <button
-                  type="button"
-                  className="chatgpt-action-btn"
-                  onClick={() => onRetryStreamMessage(message)}
-                  disabled={isSending}
-                  title="تولید مجدد پاسخ"
-                  aria-label="تولید مجدد پاسخ"
-                >
-                  <Icon name="retry" size={18} aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
+          {(!message.streamStatus || message.streamStatus === 'completed') && displayContent.trim() ? (
+            <ChatReplyActions
+              isLatest={isLastAssistant}
+              isSending={isSending}
+              feedback={feedback}
+              onFeedback={(rating) => onFeedback(message, rating)}
+              onExplainSimpler={() => onSendMessage(EXPLAIN_SIMPLER_MESSAGE)}
+              canSpeak={typeof window !== 'undefined' && 'speechSynthesis' in window}
+              isSpeaking={isSpeaking}
+              onSpeak={handleSpeak}
+              copied={copied}
+              onCopy={handleCopyContent}
+              onRetry={() => onRetryStreamMessage(message)}
+            />
           ) : null}
 
           {isLastAssistant && !isSending && message.streamStatus === 'completed' && message.followups?.length ? (
