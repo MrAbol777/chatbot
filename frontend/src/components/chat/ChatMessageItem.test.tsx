@@ -212,10 +212,10 @@ it('offers "بیشتر بگرد" under a web answer that was not already the dee
     onOpenNoaWallet: vi.fn(), onSendMessage: vi.fn(), onOpenImagePreview: vi.fn(), onSearchDeeper
   };
   const { rerender } = render(<ChatMessageItem message={message} {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: 'بیشتر بگرد' }));
+  fireEvent.click(screen.getByRole('button', { name: /بیشتر بگرد/ }));
   expect(onSearchDeeper).toHaveBeenCalledWith(message);
   expect(screen.queryByRole('button', { name: 'بیشتر بگو' })).toBeNull();
 
   rerender(<ChatMessageItem message={{ ...message, webSearch: { ...message.webSearch, level: 'high' as const } }} {...props} />);
-  expect(screen.queryByRole('button', { name: 'بیشتر بگرد' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /بیشتر بگرد/ })).toBeNull();
 });

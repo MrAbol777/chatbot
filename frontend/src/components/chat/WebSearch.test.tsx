@@ -239,8 +239,8 @@ describe('searched answers', () => {
     });
     // It says the answer is being prepared, never that a search is running: whether
     // the model searches is only known when it answers.
-    expect(screen.getByRole('status')).toHaveTextContent('در حال فکر کردن');
-    expect(screen.getByText('در حال فکر کردن', { selector: '.chat-reply__status' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('دارم فکر می‌کنم');
+    expect(screen.getByText('داره فکر می‌کنه', { selector: '.chat-reply__status' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('جستجو در اینترنت');
     expect(screen.queryByLabelText('در حال نوشتن')).toBeNull();
   });
@@ -265,7 +265,7 @@ describe('searched answers', () => {
   it('is one small closed row until it is opened: the count, no links yet', () => {
     renderAnswer(searched);
     const region = screen.getByRole('region', { name: 'منابع جستجو' });
-    const toggle = within(region).getByRole('button', { name: /منابع/ });
+    const toggle = within(region).getByRole('button', { name: /پیدا کردم/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveTextContent('۴');
     expect(within(region).queryAllByRole('link')).toHaveLength(0);
@@ -278,7 +278,7 @@ describe('searched answers', () => {
     const user = userEvent.setup();
     renderAnswer(searched);
     const region = screen.getByRole('region', { name: 'منابع جستجو' });
-    const toggle = within(region).getByRole('button', { name: /منابع/ });
+    const toggle = within(region).getByRole('button', { name: /پیدا کردم/ });
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -290,7 +290,7 @@ describe('searched answers', () => {
     expect(links[0].getAttribute('rel')).toContain('noopener');
     expect(links[0].getAttribute('rel')).toContain('noreferrer');
     expect(links[0]).toHaveAccessibleName(/alanchand\.com/);
-    expect(region).toHaveTextContent('جستجو شد');
+    expect(region).toHaveTextContent('دنبال این گشتم');
     expect(region).toHaveTextContent('قیمت دلار امروز');
     expect(region).toHaveTextContent('با اجازه‌ی بزرگ‌ترها');
 
@@ -301,7 +301,7 @@ describe('searched answers', () => {
   it('opens and closes from the keyboard', async () => {
     const user = userEvent.setup();
     renderAnswer(searched);
-    const toggle = screen.getByRole('button', { name: /منابع/ });
+    const toggle = screen.getByRole('button', { name: /پیدا کردم/ });
     toggle.focus();
     await user.keyboard('{Enter}');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -312,7 +312,7 @@ describe('searched answers', () => {
   it('shows each site as a letter on a colour and fetches no icon from anywhere', async () => {
     const user = userEvent.setup();
     const { container } = renderAnswer(searched);
-    await user.click(screen.getByRole('button', { name: /منابع/ }));
+    await user.click(screen.getByRole('button', { name: /پیدا کردم/ }));
     const marks = [...container.querySelectorAll('.web-sources__list .web-sources__mark')];
     expect(marks.map((mark) => mark.textContent)).toEqual(['A', 'I', 'T', 'D']);
     expect(marks.every((mark) => (mark as HTMLElement).style.getPropertyValue('--mark-hue') !== '')).toBe(true);
@@ -325,7 +325,7 @@ describe('searched answers', () => {
       webSearch: { level: 'low', queries: [], sources: [] }
     });
     expect(screen.queryByRole('region', { name: 'منابع جستجو' })).toBeNull();
-    expect(document.body).not.toHaveTextContent('منبع');
+    expect(document.body).not.toHaveTextContent('پیدا کردم');
     expect(document.body).not.toHaveTextContent('جستجو');
   });
 

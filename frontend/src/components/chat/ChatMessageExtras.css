@@ -336,11 +336,3 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-sen
     transition: none;
   }
 }
-
-/* "بیشتر بگرد": ask the same question again with a deeper web search. */
-html[data-color-mode] .chat-shell.view-chat .chat-next__chip.chat-next__chip--deeper {
-  color: #fff;
-  border-color: transparent;
-  background: linear-gradient(135deg, #2a7bd6, #2f4fb4 60%, #2b2a85);
-}
-html[data-color-mode] .chat-shell.view-chat .chat-next__chip.chat-next__chip--deeper .chat-next__chip-icon { color: #2f4fb4; background: #fff; }

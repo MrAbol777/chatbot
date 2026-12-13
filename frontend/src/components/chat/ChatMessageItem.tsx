@@ -12,6 +12,7 @@ import { WebSearchProgress, WebSearchSources } from './WebSearchSources';
 import { collectTextMap, rangeFor, setSpeakingHighlight } from './speechHighlight';
 import { buildExplainLineMessage, buildFollowupChips, codeLanguageLabel } from './followupChips';
 import { ChatThinking } from './ChatThinking';
+import { WebPlanet } from './WebPlanet';
 import './ChatMessageExtras.css';
 
 interface ChatMessageItemProps {
@@ -241,7 +242,7 @@ export function ChatReplyIdentity({ avatar, isWriting = false, isSearching = fal
     <div className="chat-reply__identity" dir="rtl">
       {avatar}
       <span className="chat-reply__name">دانوآ</span>
-      {isWriting ? <span className="chat-reply__status">{isSearching ? 'در حال فکر کردن' : 'در حال نوشتن'}</span> : null}
+      {isWriting ? <span className="chat-reply__status">{isSearching ? 'داره فکر می‌کنه' : 'در حال نوشتن'}</span> : null}
     </div>
   );
 }
@@ -285,7 +286,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   // An answer built from a web search that was not already the deepest one.
   const canSearchDeeper = Boolean(onSearchDeeper) && isAssistant && isLastAssistant
     && (!message.streamStatus || message.streamStatus === 'completed')
-    && Boolean(message.webSearch) && message.webSearch?.level !== 'high';
+    && Boolean(message.webSearch?.sources.length || message.webSearch?.queries.length) && message.webSearch?.level !== 'high';
   const nextChips = React.useMemo(() => {
     if (!showNextChips) return [];
     const chips = buildFollowupChips(displayContent);
@@ -538,19 +539,25 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           {nextChips.length || canSearchDeeper ? (
             <div className="chat-next" role="group" aria-labelledby={`chat-next-title-${message.id ?? message.timestamp}`}>
               <span className="chat-next__title" id={`chat-next-title-${message.id ?? message.timestamp}`}>بعدش چی؟</span>
+              {canSearchDeeper ? (
+                <button
+                  type="button"
+                  className="search-deeper"
+                  disabled={isSending}
+                  onClick={() => onSearchDeeper?.(message)}
+                >
+                  <span className="search-deeper__art" aria-hidden="true">
+                    <WebPlanet size={44} />
+                    <span className="search-deeper__lens"><Icon name="search" size={13} /></span>
+                  </span>
+                  <span className="search-deeper__copy">
+                    <strong>بیشتر بگرد</strong>
+                    <small>دقیق‌تر می‌گردم؛ یه کم طول می‌کشه</small>
+                  </span>
+                  <Icon name="chevron-left" size={16} aria-hidden="true" />
+                </button>
+              ) : null}
               <div className="chat-next__chips">
-                {canSearchDeeper ? (
-                  <button
-                    type="button"
-                    className="chat-next__chip chat-next__chip--deeper"
-                    style={{ ['--chip-i' as string]: 0 }}
-                    disabled={isSending}
-                    onClick={() => onSearchDeeper?.(message)}
-                  >
-                    <span className="chat-next__chip-icon" aria-hidden="true"><Icon name="globe" size={14} /></span>
-                    <span>بیشتر بگرد</span>
-                  </button>
-                ) : null}
                 {nextChips.map((chip, chipIndex) => (
                   <button
                     key={chip.label}

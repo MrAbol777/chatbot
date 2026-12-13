@@ -1,17 +1,13 @@
 import React, { useId, useState } from 'react';
 import Icon from '../Icon';
 import type { WebSearchResult } from '../../services/webSearch';
+import { ChatThinking } from './ChatThinking';
 import './WebSearch.css';
 
 const faNumber = new Intl.NumberFormat('fa-IR');
 
 /** Shown in place of the answer while it is prepared, before the first word. */
-export const WebSearchProgress: React.FC = () => (
-  <div className="web-search-progress" role="status" aria-live="polite">
-    <span className="web-search-progress__dots" aria-hidden="true"><i /><i /><i /></span>
-    <span>در حال فکر کردن…</span>
-  </div>
-);
+export const WebSearchProgress: React.FC = () => <ChatThinking />;
 
 // A small round mark for a site: its first letter on a colour taken from its
 // name. No icon is fetched from anywhere, so showing a source tells no third
@@ -51,7 +47,7 @@ const PREVIEW_MARKS = 3;
 
 /**
  * The pages a searched answer is based on: one small row under the answer
- * ("منابع · ۳"), opened on demand into the list of sites. An answer the model
+ * ("از این‌جاها پیدا کردم · ۳ سایت"), opened on demand into the list of sites. An answer the model
  * wrote without searching has nothing to cite and shows nothing.
  */
 export const WebSearchSources: React.FC<{ webSearch: WebSearchResult }> = ({ webSearch }) => {
@@ -74,17 +70,17 @@ export const WebSearchSources: React.FC<{ webSearch: WebSearchResult }> = ({ web
             <SiteMark key={source.url} name={siteName(source.title, source.url)} />
           ))}
         </span>
-        <span className="web-sources__label">منابع</span>
-        <span className="web-sources__count">{faNumber.format(sources.length)}</span>
+        <span className="web-sources__label">از این‌جاها پیدا کردم</span>
+        <span className="web-sources__count">{faNumber.format(sources.length)} سایت</span>
         <Icon name="chevron-down" size={14} aria-hidden="true" />
       </button>
       {open ? (
         <div id={panelId} className="web-sources__panel">
           <ul className="web-sources__list">
-            {sources.map((source) => {
+            {sources.map((source, index) => {
               const name = siteName(source.title, source.url);
               return (
-                <li key={source.url}>
+                <li key={source.url} style={{ ['--source-i' as string]: index }}>
                   <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" title={name}>
                     <SiteMark name={name} />
                     <span className="web-sources__name"><bdi>{name}</bdi></span>
@@ -97,7 +93,7 @@ export const WebSearchSources: React.FC<{ webSearch: WebSearchResult }> = ({ web
           </ul>
           {queries.length > 0 ? (
             <p className="web-sources__queries">
-              جستجو شد: {queries.map((query, index) => (
+              دنبال این گشتم: {queries.map((query, index) => (
                 <React.Fragment key={query}>
                   {index > 0 ? '، ' : ''}
                   <bdi>«{query}»</bdi>
@@ -105,7 +101,7 @@ export const WebSearchSources: React.FC<{ webSearch: WebSearchResult }> = ({ web
               ))}
             </p>
           ) : null}
-          <p className="web-sources__note">این لینک‌ها به سایت‌های دیگر می‌روند؛ با اجازه‌ی بزرگ‌ترها بازشان کن.</p>
+          <p className="web-sources__note">این لینک‌ها می‌رن به سایت‌های دیگه؛ با اجازه‌ی بزرگ‌ترها بازشون کن.</p>
         </div>
       ) : null}
     </section>

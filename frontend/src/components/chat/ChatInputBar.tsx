@@ -2,6 +2,7 @@ import React from 'react';
 import Icon, { type IconName } from '../Icon';
 import ImageAttachmentList from './ImageAttachmentList';
 import { ImageAttachment, DocumentAttachment } from '../../types/chat.types';
+import { WebPlanet } from './WebPlanet';
 import './WebSearchToggle.css';
 
 export const ATTACHMENT_MENU_ID = 'chat-attachment-menu';
@@ -540,7 +541,9 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                         webSearch.onToggle(!webSearch.on);
                       }}
                     >
-                      <Icon name="globe" size={15} aria-hidden="true" />
+                      {webSearch.on
+                        ? <i className="web-search-toggle__planet" aria-hidden="true"><WebPlanet size={18} /><i /><i /><i /></i>
+                        : <Icon name="globe" size={18} aria-hidden="true" />}
                       <span className="web-search-toggle__label"><span className="web-search-toggle__verb">بگرد تو </span>اینترنت</span>
                     </button>
                   </div>

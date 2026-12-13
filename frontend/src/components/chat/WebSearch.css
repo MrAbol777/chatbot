@@ -1,36 +1,6 @@
 /* Under an answer --------------------------------------------------------- */
 
-.web-search-progress {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 0;
-  color: var(--chat-muted);
-  font-size: 0.9rem;
-}
-
-.web-search-progress__dots {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.web-search-progress__dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--chat-brand);
-  animation: web-search-pulse 1.1s ease-in-out infinite;
-}
-
-.web-search-progress__dots i:nth-child(2) { animation-delay: 0.15s; }
-.web-search-progress__dots i:nth-child(3) { animation-delay: 0.3s; }
-
-@keyframes web-search-pulse {
-  0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
-  40% { opacity: 1; transform: scale(1); }
-}
-
-/* Sources under a searched answer: one small row ("منابع · ۳") that opens into
+/* Sources under a searched answer: one small row ("از این‌جاها پیدا کردم · ۳ سایت") that opens into
    the list of sites, the way ChatGPT and Gemini show them. Round marks are the
    first letter of the site on a colour taken from its name; nothing is fetched. */
 
@@ -134,7 +104,11 @@
   margin: 0 !important;
   padding: 0 !important;
   list-style: none !important;
+  animation: web-source-in 240ms ease both;
+  animation-delay: calc(min(var(--source-i, 0), 6) * 45ms);
 }
+
+@keyframes web-source-in { from { opacity: 0; transform: translateY(6px); } }
 
 .web-sources .web-sources__list li::marker {
   content: '';
@@ -214,5 +188,5 @@
   .web-sources__list a,
   .web-sources__toggle,
   .web-sources__toggle svg { transition: none; }
-  .web-search-progress__dots i { animation: none; }
+  .web-sources .web-sources__list li { animation: none; }
 }
