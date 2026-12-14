@@ -26,7 +26,7 @@ describe('AnimationMakerPage', () => {
   it('accepts a short idea and advances to one question at a time', async () => {
     const user = userEvent.setup();
     render(<ToastProvider><AnimationMakerPage onBack={vi.fn()} onOpenCharacterMaker={vi.fn()} /></ToastProvider>);
-    await user.click(screen.getByRole('button', { name: 'شروع ساخت فیلم' }));
+    await user.click(screen.getByRole('button', { name: 'شروع ساخت انیمیشن' }));
     await user.type(screen.getByLabelText('ایدهٔ فیلم'), 'یک گربه به دوستش کمک می‌کند.');
     await user.click(screen.getByRole('button', { name: 'ادامه' }));
     expect(await screen.findByRole('heading', { name: 'فیلمت چقدر طول بکشد؟' })).toBeInTheDocument();
@@ -36,7 +36,7 @@ describe('AnimationMakerPage', () => {
   it('allows user to select and enter custom duration in seconds', async () => {
     const user = userEvent.setup();
     render(<ToastProvider><AnimationMakerPage onBack={vi.fn()} onOpenCharacterMaker={vi.fn()} /></ToastProvider>);
-    await user.click(screen.getByRole('button', { name: 'شروع ساخت فیلم' }));
+    await user.click(screen.getByRole('button', { name: 'شروع ساخت انیمیشن' }));
     await user.type(screen.getByLabelText('ایدهٔ فیلم'), 'ماجرای کارآگاه برفی');
     await user.click(screen.getByRole('button', { name: 'ادامه' }));
     expect(await screen.findByRole('heading', { name: 'فیلمت چقدر طول بکشد؟' })).toBeInTheDocument();
