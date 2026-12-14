@@ -159,6 +159,18 @@ export const isInternalDocumentLeak = (content: string | undefined): boolean => 
 export const withoutTeachingImageData = (content: string): string =>
   askAsText(content.split('\n```danoa-images', 1)[0]).trimEnd();
 
+const toAsciiDigits = (digits: string) => digits.replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) % 16));
+
+/** Models often number steps as "۱." which Markdown does not read as a list. Code blocks are left alone. */
+export const withMarkdownLists = (content: string): string => {
+  if (!/^\s*[۰-۹٠-٩]{1,2}\s*[.)-]/m.test(content)) return content;
+  let inFence = false;
+  return content.split('\n').map((line) => {
+    if (/^\s*(?:```|~~~)/.test(line)) inFence = !inFence;
+    return inFence ? line : line.replace(/^(\s*)([۰-۹٠-٩]{1,2})\s*[.)-]\s+(?=\S)/, (_match, indent: string, digits: string) => `${indent}${toAsciiDigits(digits)}. `);
+  }).join('\n');
+};
+
 /** What to show for a message. Display only: stored content is never rewritten. */
 export const getDisplayContent = (message: Pick<ChatMessage, 'role' | 'content'>): string =>
   message.role === 'assistant' && isInternalDocumentLeak(message.content) ? INTERNAL_DOCUMENT_NOTICE : message.content;

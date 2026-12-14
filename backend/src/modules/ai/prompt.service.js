@@ -1,5 +1,6 @@
 function createPromptService({ fileStore, configPath, systemPromptPath, defaultModel, defaultTimeoutMs, fallbackSystemPrompt }) {
   let systemPromptCache = null;
+  let systemPromptVersion = null;
   const safeFallbackSystemPrompt = typeof fallbackSystemPrompt === 'string' && fallbackSystemPrompt.trim()
     ? fallbackSystemPrompt.trim()
     : 'تو یک دستیار هوش مصنوعی فارسی، مفید، امن و کودک‌پسند هستی. پاسخ را روشن و دقیق بده.';
@@ -20,16 +21,22 @@ function createPromptService({ fileStore, configPath, systemPromptPath, defaultM
   };
 
   const getSystemPrompt = async () => {
-    if (systemPromptCache) {
+    // An edited file is used from the next message on, without a restart.
+    const version = typeof fileStore.stat === 'function'
+      ? await fileStore.stat(systemPromptPath).then((stat) => stat.mtimeMs, () => systemPromptVersion)
+      : systemPromptVersion;
+    if (systemPromptCache && version === systemPromptVersion) {
       return systemPromptCache;
     }
 
     try {
       const loadedPrompt = (await fileStore.readFile(systemPromptPath, 'utf8')).trim();
       systemPromptCache = loadedPrompt || safeFallbackSystemPrompt;
+      systemPromptVersion = version;
       return systemPromptCache;
     } catch (_error) {
-      systemPromptCache = safeFallbackSystemPrompt;
+      // A file caught in the middle of an edit must not replace a good prompt.
+      if (!systemPromptCache) systemPromptCache = safeFallbackSystemPrompt;
       return systemPromptCache;
     }
   };

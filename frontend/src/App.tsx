@@ -294,7 +294,8 @@ const createSmoothStreamAnimator = (onChange: (text: string) => void) => {
       }
       return;
     }
-    const amount = Math.min(pending.length, finishing ? 24 : Math.max(1, Math.ceil(pending.length / 10)));
+    // Once the reply is complete, whatever is left appears within about half a second.
+    const amount = Math.min(pending.length, finishing ? Math.max(24, Math.ceil(pending.length / 8)) : Math.max(1, Math.ceil(pending.length / 10)));
     rendered += pending.slice(0, amount);
     pending = pending.slice(amount);
     onChange(rendered);
@@ -4523,6 +4524,7 @@ function ChatApp() {
                   if (asked) void handleSendMessage(asked, { webSearchLevel: 'high' });
                 } : undefined}
                 onOpenImagePreview={setImagePreview}
+                question={message.role === 'assistant' ? visibleMessages.slice(0, index).reverse().find((item) => item.role === 'user')?.content : undefined}
                 askState={pendingAsk && index === visibleMessages.length - 1 ? {
                   isOpen: askOpen,
                   onOpen: askBlocked ? undefined : () => setAskChoice({ key: pendingAsk.key, open: true })

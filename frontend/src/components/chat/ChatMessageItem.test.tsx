@@ -263,9 +263,10 @@ describe('what a child can do with an answer', () => {
   });
 
   it('a key word offers "یعنی چی؟" first and only then asks', () => {
-    const { onSendMessage } = setup({ message: { content: 'گیاه با **فتوسنتز:** غذا می‌سازه.\n\n## **برگ**' } });
+    const { onSendMessage } = setup({ message: { content: 'گیاه با **فتوسنتز** غذا می‌سازه، با **۶۰ درجه** گرما.\n\n**مراحل:**\n\n## **برگ**' } });
     expect(screen.getByRole('heading', { name: 'برگ' }).querySelector('[role="button"]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'فتوسنتز:' }));
+    expect(document.querySelectorAll('.answer-term')).toHaveLength(1); // not the measure, label or heading
+    fireEvent.click(screen.getByRole('button', { name: 'فتوسنتز' }));
     expect(onSendMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'فتوسنتز یعنی چی؟' }));
     expect(onSendMessage).toHaveBeenCalledWith('«فتوسنتز» یعنی چی؟ ساده و کوتاه بگو.');
@@ -385,6 +386,16 @@ describe('numbered lists and questions', () => {
     expect(play()).not.toBeNull();
   });
 
+  it('opens as a lesson by itself when the child asked how, also with Persian numbers', () => {
+    const list = 'وسایل:\n\n۱. چوب‌ها رو ببند.\n\n۲. کاغذ رو بچسبون.\n\n۳. دمش رو وصل کن.';
+    const { container } = show(list, { question: 'چطور بادبادک بسازم؟' });
+    expect(container.querySelectorAll('.lesson__stop')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'برگرد به فهرست' }));
+    expect(container.querySelector('.lesson')).toBeNull();
+    cleanup();
+    expect(show(list, { question: 'وسایل بادبادک چیه؟' }).container.querySelector('.lesson')).toBeNull();
+  });
+
   it('short lists and lists with code are left alone', () => {
     show('1. یک\n2. دو');
     expect(play()).toBeNull();
@@ -406,5 +417,25 @@ describe('numbered lists and questions', () => {
     show(ask, { askState: { isOpen: true, onOpen } });
     expect(screen.queryByRole('button', { name: 'گزینه‌ها رو نشونم بده' })).toBeNull();
   });
+});
+
+it('does not rebuild a finished answer when only the callbacks change, and still calls the newest one', () => {
+  const message = { role: 'assistant' as const, content: 'سلام!', timestamp: '2026-12-14T12:00:00Z', streamStatus: 'completed' as const };
+  let draws = 0;
+  const element = (onSendMessage: () => void) => (
+    <ChatMessageItem
+      message={message} index={0} isLastAssistant isSending={false} renderBotAvatar={() => { draws += 1; return null; }}
+      onRetryStreamMessage={vi.fn()} onFeedback={vi.fn()} onOpenStudio={vi.fn()} onOpenNoaWallet={vi.fn()}
+      onSendMessage={onSendMessage} onOpenImagePreview={vi.fn()}
+    />
+  );
+  const first = vi.fn();
+  const second = vi.fn();
+  const view = render(element(first));
+  view.rerender(element(second));
+  expect(draws).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: 'یه مثال بزن' }));
+  expect(second).toHaveBeenCalledWith('یه مثال بزن');
+  expect(first).not.toHaveBeenCalled();
 });
 

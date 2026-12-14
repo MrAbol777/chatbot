@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
 import { PUBLIC_ASSETS } from '../../config/publicAssets';
 import Icon from '../Icon';
-import { AnswerActionsContext } from './AnswerParts';
+import { AnswerActionsContext } from './answerActions';
 import './StepLesson.css';
 
 export interface LessonStep {
@@ -48,7 +48,7 @@ export function stepsFromList(list: unknown): LessonStep[] | null {
   const node = list as MarkdownNode | undefined;
   const items = (node?.children ?? []).filter((child) => child.tagName === 'li');
   if (items.length < 3 || items.length > MAX_STEPS || items.some(hasRich)) return null;
-  const steps = items.map((item) => {
+  const steps = items.map((item, index) => {
     const whole = textOf(item).replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim();
     const inner = (item.children ?? []).filter((child) => child.tagName || child.value?.trim());
     const first = inner[0]?.tagName === 'p' ? inner[0].children?.[0] : inner[0];
@@ -56,7 +56,7 @@ export function stepsFromList(list: unknown): LessonStep[] | null {
     if (bold && bold.length <= SHORT_STEP) return { title: bold.replace(/[:：]$/, '').trim(), detail: whole.slice(bold.length).replace(/^[\s:：–—-]+/, '') };
     if (whole.length <= SHORT_STEP) return { title: whole, detail: '' };
     const cut = /^.{4,60}?[.:؛!؟](?=\s)/u.exec(whole)?.[0];
-    return cut ? { title: cut.replace(/[.:؛]$/, ''), detail: whole.slice(cut.length).trim() } : { title: 'این کار رو بکن', detail: whole };
+    return cut ? { title: cut.replace(/[.:؛]$/, ''), detail: whole.slice(cut.length).trim() } : { title: `قدم ${fa(index + 1)}`, detail: whole };
   });
   return steps.every((step) => step.title) ? steps : null;
 }

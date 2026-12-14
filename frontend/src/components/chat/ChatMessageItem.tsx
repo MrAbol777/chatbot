@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm';
 import Icon, { type IconName } from '../Icon';
 import { ChatMessage, ImageStudioHandoff } from '../../types';
 import { ImagePreviewState, type AttachmentStatus } from '../../types/chat.types';
-import { formatMessageTime, getDisplayContent, withoutTeachingImageData } from '../../utils/chatMessages';
+import { formatMessageTime, getDisplayContent, withMarkdownLists, withoutTeachingImageData } from '../../utils/chatMessages';
 import MessageImage from './MessageImage';
 import { TeachingImages } from './ChatTeachingVisuals';
 import { STEP_SPOKEN_EVENT, StepLesson } from './StepLesson';
@@ -17,7 +17,8 @@ import { buildExplainLineMessage, buildFollowupChips, codeLanguageLabel } from '
 import { ChatThinking } from './ChatThinking';
 import { ChatWaiting } from './ChatWaiting';
 import { WebPlanet } from './WebPlanet';
-import { AnswerActionsContext, AnswerBullets, AnswerHeading, AnswerItem, AnswerSteps, AnswerTerm, WritingBalls, type AnswerActions } from './AnswerParts';
+import { AnswerActionsContext, TeachContext, asksHowTo, type AnswerActions } from './answerActions';
+import { AnswerBullets, AnswerHeading, AnswerItem, AnswerSteps, AnswerTerm, WritingBalls } from './AnswerParts';
 import { ChatReplyActions, EXPLAIN_SIMPLER_MESSAGE } from './ChatReplyActions';
 import './ChatMessageExtras.css';
 
@@ -38,6 +39,8 @@ interface ChatMessageItemProps {
   onOpenImagePreview: (image: ImagePreviewState) => void;
   /** Set for the last message while Danoa's question in it waits for an answer. */
   askState?: { isOpen: boolean; onOpen?: () => void };
+  /** What the child asked to get this answer. */
+  question?: string;
   lastMessageRef?: React.Ref<HTMLDivElement>;
   botMessageRef?: React.Ref<HTMLDivElement>;
 }
@@ -285,7 +288,7 @@ export function ChatReplyIdentity({ avatar, isWriting = false, isWaiting = false
   );
 }
 
-export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
+const ChatMessageView: React.FC<ChatMessageItemProps> = ({
   message,
   index: _index,
   isLastAssistant,
@@ -300,11 +303,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   onSearchDeeper,
   onOpenImagePreview,
   askState,
+  question,
   lastMessageRef,
   botMessageRef
 }) => {
   const isAssistant = message.role === 'assistant';
   const displayContent = getDisplayContent(message);
+  const markdownText = React.useMemo(() => withMarkdownLists(displayContent), [displayContent]);
   const [copied, setCopied] = useState(false);
   const feedback = message.feedback ?? null;
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -444,15 +449,17 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <StreamingMarkdownContext.Provider value={message.streamStatus === 'streaming'}>
                 <AskStateContext.Provider value={askState ?? null}>
                 <AnswerActionsContext.Provider value={answerActions}>
+                <TeachContext.Provider value={asksHowTo(question)}>
                 <CodeLineActionsContext.Provider value={lineActions}>
                   {HAS_MATH.test(displayContent) ? (
-                    <React.Suspense fallback={<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>}>
-                      <ChatMathMarkdown text={displayContent} components={markdownComponents} />
+                    <React.Suspense fallback={<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{markdownText}</ReactMarkdown>}>
+                      <ChatMathMarkdown text={markdownText} components={markdownComponents} />
                     </React.Suspense>
                   ) : (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{displayContent}</ReactMarkdown>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{markdownText}</ReactMarkdown>
                   )}
                 </CodeLineActionsContext.Provider>
+                </TeachContext.Provider>
                 </AnswerActionsContext.Provider>
                 </AskStateContext.Provider>
               </StreamingMarkdownContext.Provider>
@@ -619,3 +626,42 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     </div>
   );
 };
+
+const MemoChatMessageView = React.memo(ChatMessageView);
+
+/**
+ * While one answer is being written, the other messages must not be rebuilt on
+ * every new word. The parent passes new callbacks on each render, so the view
+ * gets steady stand-ins that always call the newest ones.
+ */
+export const ChatMessageItem: React.FC<ChatMessageItemProps> = (props) => {
+  const latest = useRef(props);
+  latest.current = props;
+  const [steady] = useState(() => ({
+    renderBotAvatar: () => latest.current.renderBotAvatar(),
+    onRetryStreamMessage: (message: ChatMessage) => latest.current.onRetryStreamMessage(message),
+    onFeedback: (message: ChatMessage, rating: 'up' | 'down' | null) => latest.current.onFeedback(message, rating),
+    onOpenStudio: (handoff?: ImageStudioHandoff) => latest.current.onOpenStudio(handoff),
+    onOpenNoaWallet: () => latest.current.onOpenNoaWallet(),
+    onSendMessage: (text?: string) => latest.current.onSendMessage(text),
+    onSearchDeeper: (message: ChatMessage) => latest.current.onSearchDeeper?.(message),
+    onOpenImagePreview: (image: ImagePreviewState) => latest.current.onOpenImagePreview(image),
+    onOpenAsk: () => latest.current.askState?.onOpen?.()
+  }));
+  const isOpen = props.askState?.isOpen;
+  const canOpen = Boolean(props.askState?.onOpen);
+  const askState = React.useMemo(
+    () => (isOpen === undefined ? undefined : { isOpen, onOpen: canOpen ? steady.onOpenAsk : undefined }),
+    [isOpen, canOpen, steady]
+  );
+  const { onOpenAsk: _onOpenAsk, onSearchDeeper, ...handlers } = steady;
+  return (
+    <MemoChatMessageView
+      {...props}
+      {...handlers}
+      onSearchDeeper={props.onSearchDeeper ? onSearchDeeper : undefined}
+      askState={askState}
+    />
+  );
+};
+
