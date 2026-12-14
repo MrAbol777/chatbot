@@ -1,28 +1,6 @@
-import type { IconName } from '../Icon';
-
-export interface FollowupChip {
-  label: string;
-  icon: IconName;
-}
-
-const QUESTION_CHIPS: FollowupChip[] = [
-  { label: 'آره!', icon: 'check' },
-  { label: 'نه، یه چیز دیگه', icon: 'retry' }
-];
-
-const CODE_CHIPS: FollowupChip[] = [
-  { label: 'خط‌به‌خط توضیح بده', icon: 'code' },
-  { label: 'یه تمرین بده', icon: 'edit' },
-  { label: 'باحال‌ترش کن', icon: 'rocket' }
-];
-
-const BASE_CHIPS: FollowupChip[] = [
-  // "Say it simpler" is the «نفهمیدم» button right above the chips.
-  { label: 'یه مثال بزن', icon: 'lightbulb' },
-  { label: 'بیشتر بگو', icon: 'plus' }
-];
-
-export const MAX_FOLLOWUP_CHIPS = 5;
+// Only suggestions that belong to the answer are offered: the ones the server
+// wrote for it, or these for code. There are no generic "tell me more" fillers.
+const CODE_SUGGESTIONS = ['خط‌به‌خط توضیح بده', 'یه تمرین بده', 'باحال‌ترش کن'];
 
 const FENCED_BLOCK = /^[ \t]*```([^\n`]*)\n[\s\S]*?\n[ \t]*```/gm;
 
@@ -35,22 +13,9 @@ export function hasFencedCode(content: string): boolean {
   return false;
 }
 
-/** True when the last written line of the answer is a question for the child. */
-export function endsWithQuestion(content: string): boolean {
-  const lines = content.split('\n').map((line) => line.trim()).filter(Boolean);
-  const last = lines[lines.length - 1];
-  if (!last || last.startsWith('```')) return false;
-  return /[؟?][\s*_)"'»”]*$/.test(last);
-}
-
-/** Quick "what next?" replies for the last answer: question replies first, then code ones. */
-export function buildFollowupChips(content: string): FollowupChip[] {
-  const chips = [
-    ...(endsWithQuestion(content) ? QUESTION_CHIPS : []),
-    ...(hasFencedCode(content) ? CODE_CHIPS : []),
-    ...BASE_CHIPS
-  ];
-  return chips.slice(0, MAX_FOLLOWUP_CHIPS);
+/** What to offer under the last answer when the server has nothing of its own. */
+export function buildFollowupChips(content: string): string[] {
+  return hasFencedCode(content) ? CODE_SUGGESTIONS : [];
 }
 
 /** Friendly Persian name for a code block's language; the raw name stays in the title. */

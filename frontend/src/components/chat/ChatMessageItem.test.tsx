@@ -47,7 +47,7 @@ describe('chat markdown rendering', () => {
     expect(lang).toHaveAttribute('title', 'javascript');
   });
 
-  it('offers quick follow-up chips under the last answer and sends one as a message', async () => {
+  it('offers suggestions that belong to the answer and sends one as a message', async () => {
     const user = userEvent.setup();
     const onSendMessage = vi.fn();
     render(<ChatMessageItem
@@ -58,13 +58,13 @@ describe('chat markdown rendering', () => {
     />);
     const group = screen.getByRole('group', { name: 'بعدش چی؟' });
     const labels = within(group).getAllByRole('button').map((button) => button.textContent);
-    expect(labels).toEqual(['آره!', 'نه، یه چیز دیگه', 'خط‌به‌خط توضیح بده', 'یه تمرین بده', 'باحال‌ترش کن']);
+    expect(labels).toEqual(['خط‌به‌خط توضیح بده', 'یه تمرین بده', 'باحال‌ترش کن']);
     await user.click(within(group).getByRole('button', { name: 'یه تمرین بده' }));
     expect(onSendMessage).toHaveBeenCalledWith('یه تمرین بده');
   });
 
   it('hides follow-up chips while streaming, for older answers and while sending', () => {
-    const base = { role: 'assistant' as const, content: 'سلام!', timestamp: '2026-10-25T12:00:00Z' };
+    const base = { role: 'assistant' as const, content: 'سلام!', timestamp: '2026-10-25T12:00:00Z', followups: ['یه معما بگو'] };
     const props = {
       index: 0, renderBotAvatar: () => null, onRetryStreamMessage: vi.fn(), onFeedback: vi.fn(), onOpenStudio: vi.fn(),
       onOpenNoaWallet: vi.fn(), onSendMessage: vi.fn(), onOpenImagePreview: vi.fn()
@@ -214,7 +214,6 @@ it('offers "بیشتر بگرد" under a web answer that was not already the dee
   const { rerender } = render(<ChatMessageItem message={message} {...props} />);
   fireEvent.click(screen.getByRole('button', { name: /بیشتر بگرد/ }));
   expect(onSearchDeeper).toHaveBeenCalledWith(message);
-  expect(screen.queryByRole('button', { name: 'بیشتر بگو' })).toBeNull();
 
   rerender(<ChatMessageItem message={{ ...message, webSearch: { ...message.webSearch, level: 'high' as const } }} {...props} />);
   expect(screen.queryByRole('button', { name: /بیشتر بگرد/ })).toBeNull();
@@ -420,7 +419,7 @@ describe('numbered lists and questions', () => {
 });
 
 it('does not rebuild a finished answer when only the callbacks change, and still calls the newest one', () => {
-  const message = { role: 'assistant' as const, content: 'سلام!', timestamp: '2026-12-14T12:00:00Z', streamStatus: 'completed' as const };
+  const message = { role: 'assistant' as const, content: 'سلام!', timestamp: '2026-12-14T12:00:00Z', streamStatus: 'completed' as const, followups: ['یه معما بگو'] };
   let draws = 0;
   const element = (onSendMessage: () => void) => (
     <ChatMessageItem
@@ -434,8 +433,12 @@ it('does not rebuild a finished answer when only the callbacks change, and still
   const view = render(element(first));
   view.rerender(element(second));
   expect(draws).toBe(1);
-  fireEvent.click(screen.getByRole('button', { name: 'یه مثال بزن' }));
-  expect(second).toHaveBeenCalledWith('یه مثال بزن');
+  fireEvent.click(screen.getByRole('button', { name: 'یه معما بگو' }));
+  expect(second).toHaveBeenCalledWith('یه معما بگو');
   expect(first).not.toHaveBeenCalled();
 });
 
+it('offers nothing under a greeting the server wrote no suggestions for', () => {
+  renderMessage('سلام! ممنون، خوبم. تو چطوری؟');
+  expect(screen.queryByRole('group', { name: 'بعدش چی؟' })).toBeNull();
+});

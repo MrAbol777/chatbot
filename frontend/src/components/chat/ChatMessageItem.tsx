@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import Icon, { type IconName } from '../Icon';
+import Icon from '../Icon';
 import { ChatMessage, ImageStudioHandoff } from '../../types';
 import { ImagePreviewState, type AttachmentStatus } from '../../types/chat.types';
 import { formatMessageTime, getDisplayContent, withMarkdownLists, withoutTeachingImageData } from '../../utils/chatMessages';
@@ -252,8 +252,6 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
   );
 };
 
-const SUGGESTION_ICONS: IconName[] = ['chat-bubble', 'sparkles', 'lightbulb', 'rocket'];
-
 const markdownComponents: Components = {
   h1: ({ children }) => <AnswerHeading level={1}>{children}</AnswerHeading>,
   h2: ({ children }) => <AnswerHeading level={2}>{children}</AnswerHeading>,
@@ -339,13 +337,9 @@ const ChatMessageView: React.FC<ChatMessageItemProps> = ({
     && Boolean(message.webSearch?.sources.length || message.webSearch?.queries.length) && message.webSearch?.level !== 'high';
   const nextChips = React.useMemo(() => {
     if (!showNextChips) return [];
-    // Suggestions written for this very answer beat the general ones.
-    const chips = message.followups?.length
-      ? message.followups.map((label, index) => ({ label, icon: SUGGESTION_ICONS[index % SUGGESTION_ICONS.length] }))
-      : buildFollowupChips(displayContent);
-    // "بیشتر بگرد" and "بیشتر بگو" side by side are too alike to tell apart.
-    return canSearchDeeper ? chips.filter((chip) => chip.label !== 'بیشتر بگو') : chips;
-  }, [showNextChips, displayContent, canSearchDeeper, message.followups]);
+    // Suggestions written for this very answer beat the ones for code.
+    return message.followups?.length ? message.followups : buildFollowupChips(displayContent);
+  }, [showNextChips, displayContent, message.followups]);
 
   const handleCopyContent = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.clipboard && displayContent) {
@@ -544,8 +538,7 @@ const ChatMessageView: React.FC<ChatMessageItemProps> = ({
           ) : null}
 
           {nextChips.length || canSearchDeeper ? (
-            <div className="chat-next" role="group" aria-labelledby={`chat-next-title-${message.id ?? message.timestamp}`}>
-              <span className="chat-next__title" id={`chat-next-title-${message.id ?? message.timestamp}`}>بعدش چی؟</span>
+            <div className="chat-next" role="group" aria-label="بعدش چی؟">
               {canSearchDeeper ? (
                 <button
                   type="button"
@@ -564,21 +557,18 @@ const ChatMessageView: React.FC<ChatMessageItemProps> = ({
                   <Icon name="chevron-left" size={16} aria-hidden="true" />
                 </button>
               ) : null}
-              <div className="chat-next__chips">
-                {nextChips.map((chip, chipIndex) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    className="chat-next__chip"
-                    style={{ ['--chip-i' as string]: chipIndex }}
-                    disabled={isSending}
-                    onClick={() => onSendMessage(chip.label)}
-                  >
-                    <span className="chat-next__chip-icon" aria-hidden="true"><Icon name={chip.icon} size={14} /></span>
-                    <span>{chip.label}</span>
-                  </button>
-                ))}
-              </div>
+              {nextChips.length ? (
+                <ul className="chat-next__list">
+                  {nextChips.map((text, chipIndex) => (
+                    <li key={text} style={{ ['--chip-i' as string]: chipIndex }}>
+                      <button type="button" className="chat-next__item" disabled={isSending} onClick={() => onSendMessage(text)}>
+                        <span dir="auto">{text}</span>
+                        <Icon name="chevron-left" size={16} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
 

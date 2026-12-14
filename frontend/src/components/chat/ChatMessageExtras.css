@@ -179,96 +179,40 @@ html[data-color-mode] .chat-shell.view-chat .chat-reply__content > .stream-curso
   50% { transform: translateY(-4px) rotate(4deg); }
 }
 
-/* ---------- "What next?" chips -------------------------------------------- */
-.chat-next {
+/* ---------- "What next?": a quiet list under the last answer ---------------- */
+.chat-next { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; direction: rtl; }
+.chat-next__list { margin: 0 !important; padding: 0 !important; list-style: none !important; }
+.chat-next__list li { margin: 0 !important; padding: 0 !important; animation: chat-next-in 260ms ease both; animation-delay: calc(var(--chip-i, 0) * 60ms); }
+.chat-next__list li + li { border-top: 1px solid color-mix(in srgb, var(--chat-border) 70%, transparent); }
+
+html[data-color-mode] .chat-shell.view-chat .chat-next__item {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
-  direction: rtl;
-}
-
-.chat-next__title {
-  color: var(--chat-muted);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.chat-next__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chat-next__chip {
-  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 4px 14px 4px 5px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--chat-surface);
-  color: var(--chat-text);
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--chat-text-secondary);
   font-family: var(--chat-font, Tahoma, Arial, sans-serif);
-  font-size: 0.85rem;
-  white-space: nowrap;
+  font-size: .9rem;
+  line-height: 1.7;
+  text-align: right;
   cursor: pointer;
-  animation: chat-next-in 260ms ease both;
-  animation-delay: calc(var(--chip-i, 0) * 70ms);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
-
-html[data-color-mode] .chat-shell.view-chat .chat-next__chip:hover:not(:disabled) {
-  background: var(--chat-hover);
-  border-color: var(--chat-brand);
-}
-
-html[data-color-mode] .chat-shell.view-chat .chat-next__chip:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-html[data-color-mode] .chat-shell.view-chat .chat-next__chip:focus-visible {
-  outline: 2px solid var(--chat-brand);
-  outline-offset: 2px;
-}
-
-html[data-color-mode] .chat-shell.view-chat .chat-next__chip:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.chat-next__chip-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  color: var(--chat-brand);
-  background: var(--chat-brand-soft);
-}
+.chat-next__item svg { flex: 0 0 auto; color: var(--chat-muted); transition: transform 150ms ease, color 150ms ease; }
+html[data-color-mode] .chat-shell.view-chat .chat-next__item:is(:hover, :focus-visible):not(:disabled) { color: var(--chat-text); background: var(--chat-hover); }
+.chat-next__item:is(:hover, :focus-visible):not(:disabled) svg { color: var(--chat-brand); transform: translateX(-3px); }
+html[data-color-mode] .chat-shell.view-chat .chat-next__item:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: -2px; }
+html[data-color-mode] .chat-shell.view-chat .chat-next__item:disabled { opacity: .5; cursor: not-allowed; }
 
 @keyframes chat-next-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
-}
-
-@media (max-width: 640px) {
-  /* One swipeable row that bleeds to the edge of the message column. */
-  .chat-next__chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin-inline: -4px;
-    padding: 2px 4px 6px;
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .chat-next__chips::-webkit-scrollbar { display: none; }
-
-  .chat-next__chip { flex: 0 0 auto; scroll-snap-align: start; }
 }
 
 /* ---------- Stop button --------------------------------------------------- */
@@ -322,7 +266,7 @@ html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-sen
 /* ---------- Reduced motion ------------------------------------------------ */
 @media (prefers-reduced-motion: reduce) {
   .chat-thinking__mark,
-  html[data-color-mode] .chat-shell.view-chat .chat-next__chip,
+  .chat-next__list li,
   html[data-color-mode] .chat-shell.view-chat .danoa-composer-capsule .chatgpt-send-circle.show-stop::after {
     animation: none !important;
   }
