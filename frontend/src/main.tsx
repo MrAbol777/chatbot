@@ -50,15 +50,26 @@ const LazyApp = React.lazy(() => import('./App'));
 const LazyAdminLogin = React.lazy(() => import('./AdminLogin'));
 const LazyAdminPanel = React.lazy(() => import('./AdminPanel'));
 
+import type { AdminIdentity } from './admin/admin.types';
+
 function AdminEntry() {
   const [authenticated, setAuthenticated] = React.useState(false);
+  const [initialIdentity, setInitialIdentity] = React.useState<AdminIdentity | null>(null);
   const [checking, setChecking] = React.useState(true);
 
   React.useEffect(() => {
     let mounted = true;
     fetch('/api/admin/me', { credentials: 'include' })
-      .then((response) => {
-        if (mounted) setAuthenticated(response.ok);
+      .then(async (response) => {
+        if (!mounted) return;
+        if (response.ok) {
+          const payload = await response.json().catch(() => null);
+          if (!mounted) return;
+          setInitialIdentity(payload?.admin ?? null);
+          setAuthenticated(true);
+        } else {
+          setAuthenticated(false);
+        }
       })
       .catch(() => {
         if (mounted) setAuthenticated(false);
@@ -74,7 +85,7 @@ function AdminEntry() {
   if (checking) return <RouteLoader label="در حال بررسی دسترسی مدیریت…" />;
   return (
     <React.Suspense fallback={<RouteLoader label="در حال آماده‌سازی پنل مدیریت…" />}>
-      {authenticated ? <LazyAdminPanel /> : <LazyAdminLogin onLoginSuccess={() => setAuthenticated(true)} />}
+      {authenticated ? <LazyAdminPanel initialIdentity={initialIdentity} /> : <LazyAdminLogin onLoginSuccess={() => setAuthenticated(true)} />}
     </React.Suspense>
   );
 }
