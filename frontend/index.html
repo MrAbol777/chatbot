@@ -55,6 +55,15 @@
         var root = document.documentElement;
         root.setAttribute('data-color-mode', mode);
         root.style.colorScheme = mode;
+        var path = '';
+        try {
+          path = window.location.pathname || '';
+        } catch (error) {}
+        var bootRoute = 'default';
+        if (path === '/chat' || path.indexOf('/chat/') === 0) bootRoute = 'chat';
+        else if (path === '/studio' || path.indexOf('/studio/') === 0) bootRoute = 'studio';
+        else if (path === '/profile' || path.indexOf('/profile/') === 0) bootRoute = 'profile';
+        root.setAttribute('data-boot-route', bootRoute);
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) themeMeta.setAttribute('content', mode === 'dark' ? '#19181d' : '#faf9fc');
       })();
@@ -67,289 +76,436 @@
        * The `danoa-shell-*` keyframes are global and are also used by src/components/AppShellState.css.
        */
       body { margin: 0; }
+      html[data-color-mode='light'] { background: #faf9fc; }
       html[data-color-mode='dark'] { background: #19181d; }
 
       .app-route-loading {
-        --drl-text: #352742;
-        --drl-muted: #6b6178;
-        --drl-ring: rgba(109, 40, 217, 0.1);
-        --drl-orbit: rgba(124, 58, 237, 0.14);
-        --drl-track: rgba(124, 58, 237, 0.12);
-        --drl-shadow: rgba(76, 29, 149, 0.2);
-        --drl-bubble-1: rgba(124, 58, 237, 0.2);
-        --drl-bubble-2: rgba(34, 211, 238, 0.28);
-        --drl-bubble-3: rgba(244, 114, 182, 0.26);
+        --sk-bg: #faf9fc;
+        --sk-chrome: #f3f1f8;
+        --sk-surface: #ffffff;
+        --sk-block: #ebe7f4;
+        --sk-block-soft: #f2effa;
+        --sk-shimmer: rgba(124, 92, 214, 0.11);
+        --sk-brand: rgba(124, 92, 214, 0.15);
+        --sk-brand-strong: rgba(124, 92, 214, 0.24);
+        --sk-aura: rgba(124, 92, 214, 0.08);
+        --sk-sky: rgba(56, 189, 248, 0.14);
+        --sk-amber: rgba(245, 158, 11, 0.14);
+        --sk-shadow: 0 6px 24px rgba(24, 14, 48, 0.06);
         position: relative;
-        isolation: isolate;
         box-sizing: border-box;
+        width: 100%;
         min-height: 100vh;
         min-height: 100dvh;
-        display: grid;
-        place-content: center;
-        justify-items: center;
-        gap: 12px;
         margin: 0;
         overflow: hidden;
-        padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
-        color: var(--drl-text);
-        background:
-          radial-gradient(circle at 18% 18%, rgba(124, 58, 237, 0.16), transparent 32%),
-          radial-gradient(circle at 84% 22%, rgba(34, 211, 238, 0.14), transparent 30%),
-          radial-gradient(circle at 70% 84%, rgba(244, 114, 182, 0.14), transparent 34%),
-          linear-gradient(150deg, #fbf9ff 0%, #f5f2ff 50%, #f3fbff 100%);
-        font-family: var(--font-family-base, 'IRANSansWeb', Tahoma, Arial, sans-serif);
-        text-align: center;
+        background: var(--sk-bg);
         direction: rtl;
       }
 
       html[data-color-mode='dark'] .app-route-loading {
-        --drl-text: #f3effa;
-        --drl-muted: #b5a9cb;
-        --drl-ring: rgba(167, 109, 255, 0.14);
-        --drl-orbit: rgba(167, 109, 255, 0.2);
-        --drl-track: rgba(167, 109, 255, 0.18);
-        --drl-shadow: rgba(0, 0, 0, 0.5);
-        --drl-bubble-1: rgba(167, 109, 255, 0.3);
-        --drl-bubble-2: rgba(34, 211, 238, 0.26);
-        --drl-bubble-3: rgba(244, 114, 182, 0.26);
-        background:
-          radial-gradient(circle at 18% 18%, rgba(124, 58, 237, 0.3), transparent 34%),
-          radial-gradient(circle at 84% 22%, rgba(34, 211, 238, 0.13), transparent 30%),
-          radial-gradient(circle at 70% 84%, rgba(244, 114, 182, 0.14), transparent 34%),
-          linear-gradient(150deg, #171027 0%, #130e20 55%, #0f1324 100%);
+        --sk-bg: #19181d;
+        --sk-chrome: #141318;
+        --sk-surface: #212027;
+        --sk-block: #2a2832;
+        --sk-block-soft: #23212a;
+        --sk-shimmer: rgba(167, 139, 250, 0.09);
+        --sk-brand: rgba(167, 139, 250, 0.14);
+        --sk-brand-strong: rgba(167, 139, 250, 0.24);
+        --sk-aura: rgba(124, 92, 214, 0.11);
+        --sk-sky: rgba(56, 189, 248, 0.14);
+        --sk-amber: rgba(245, 158, 11, 0.14);
+        --sk-shadow: 0 10px 32px rgba(0, 0, 0, 0.26);
       }
 
-      /* Soft floating bubbles. */
-      .app-route-loading::before {
-        content: "";
+      .app-route-loading *,
+      .app-route-loading *::before,
+      .app-route-loading *::after {
+        box-sizing: border-box;
+      }
+
+      .app-route-loading__sr {
         position: absolute;
-        inset: -24px;
-        z-index: -1;
-        background:
-          radial-gradient(circle at 22% 70%, var(--drl-bubble-1) 0 6px, transparent 7px),
-          radial-gradient(circle at 80% 62%, var(--drl-bubble-2) 0 5px, transparent 6px),
-          radial-gradient(circle at 64% 24%, var(--drl-bubble-3) 0 7px, transparent 8px),
-          radial-gradient(circle at 30% 28%, var(--drl-bubble-2) 0 4px, transparent 5px),
-          radial-gradient(circle at 88% 88%, var(--drl-bubble-1) 0 4px, transparent 5px),
-          radial-gradient(circle at 12% 46%, var(--drl-bubble-3) 0 3px, transparent 4px);
-        animation: danoa-shell-drift 9s ease-in-out infinite;
-      }
-
-      /* Breathing rings behind the mark. */
-      .app-route-loading::after {
-        content: "";
-        position: absolute;
-        z-index: -1;
-        width: min(76vw, 720px);
-        aspect-ratio: 1;
-        border: 1px solid var(--drl-ring);
-        border-radius: 50%;
-        box-shadow:
-          0 0 0 56px rgba(109, 40, 217, 0.025),
-          0 0 0 112px rgba(14, 165, 233, 0.018);
-        animation: danoa-shell-breathe 3.2s ease-in-out infinite;
-      }
-
-      .app-route-loading__visual {
-        position: relative;
-        width: 128px;
-        height: 128px;
-        display: grid;
-        place-items: center;
-      }
-
-      /* Ground shadow that shrinks while the mark hops up. */
-      .app-route-loading__visual::before {
-        content: "";
-        position: absolute;
-        left: 50%;
-        bottom: 12px;
-        width: 48px;
-        height: 8px;
-        margin-left: -24px;
-        border-radius: 50%;
-        background: var(--drl-shadow);
-        filter: blur(3px);
-        animation: danoa-shell-shadow 2.4s ease-in-out infinite;
-      }
-
-      /* Small pink moon on an inner orbit. */
-      .app-route-loading__visual::after {
-        content: "";
-        position: absolute;
-        inset: 16px;
-        border-radius: 50%;
-        background: radial-gradient(circle at 50% 4px, #f472b6 0 4px, transparent 5px);
-        animation: danoa-shell-orbit 3.4s linear infinite reverse;
-      }
-
-      .app-route-loading__brand {
-        position: relative;
-        z-index: 1;
-        width: 72px;
-        height: 72px;
-        display: block;
-        filter: drop-shadow(0 10px 18px rgba(109, 40, 217, 0.28));
-        animation: danoa-shell-float 2.4s ease-in-out infinite;
-      }
-
-      .app-route-loading__brand img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-      }
-
-      .app-route-loading__spinner {
-        position: absolute;
-        inset: 2px;
-        border: 1.5px solid var(--drl-orbit);
-        border-radius: 50%;
-        animation: danoa-shell-orbit 2.2s linear infinite;
-      }
-
-      .app-route-loading__spinner::before,
-      .app-route-loading__spinner::after {
-        content: "";
-        position: absolute;
-        top: 50%;
-        border-radius: 50%;
-        transform: translateY(-50%);
-      }
-
-      .app-route-loading__spinner::before {
-        inset-inline-start: -7px;
-        width: 12px;
-        height: 12px;
-        background: #7c3aed;
-        box-shadow: 0 4px 14px rgba(124, 58, 237, 0.45);
-      }
-
-      .app-route-loading__spinner::after {
-        inset-inline-end: -6px;
-        width: 10px;
-        height: 10px;
-        background: #22d3ee;
-        box-shadow: 0 4px 14px rgba(34, 211, 238, 0.45);
-      }
-
-      .app-route-loading__label {
-        display: block;
-        margin: 4px 0 0;
-        color: var(--drl-text);
-        font-size: clamp(1rem, 2.6vw, 1.18rem);
-        font-weight: 800;
-        line-height: 1.7;
-        white-space: nowrap;
-      }
-
-      .app-route-loading__progress {
-        position: relative;
-        display: block;
-        width: 148px;
-        height: 6px;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
         overflow: hidden;
-        border-radius: 999px;
-        background: var(--drl-track);
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
 
-      .app-route-loading__progress::after {
+      /* Brand-tinted cascading shimmer sweeping right-to-left (natural RTL flow). */
+      .arl-sk {
+        position: relative;
+        display: block;
+        overflow: hidden;
+        border-radius: 12px;
+        background: var(--sk-block);
+      }
+
+      .arl-sk::after {
         content: "";
         position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        width: 45%;
-        border-radius: inherit;
-        background: linear-gradient(90deg, #22d3ee, #f472b6 50%, #7c3aed);
-        animation: danoa-shell-progress 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+        inset: 0;
+        background: linear-gradient(100deg, transparent 20%, var(--sk-shimmer) 50%, transparent 80%);
+        transform: translateX(100%);
+        animation: danoa-sk-shimmer 1.7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        animation-delay: var(--sk-d, 0ms);
       }
 
-      /* Friendly micro-messages, cross-fading in one fixed-height slot (no layout shift). */
-      .app-route-loading__tips {
+      .arl-sk--soft { background: var(--sk-block-soft); }
+      .arl-sk--brand { background: var(--sk-brand); }
+      .arl-sk--brand-strong { background: var(--sk-brand-strong); }
+      .arl-sk--sky { background: var(--sk-sky); }
+      .arl-sk--amber { background: var(--sk-amber); }
+      .arl-sk--pill { border-radius: 999px; }
+      .arl-sk--circle { border-radius: 50%; }
+
+      .arl-d1 { --sk-d: 90ms; }
+      .arl-d2 { --sk-d: 180ms; }
+      .arl-d3 { --sk-d: 270ms; }
+
+      .arl-w-58 { width: 58%; }
+      .arl-w-66 { width: 66%; }
+      .arl-w-70 { width: 70%; }
+      .arl-w-74 { width: 74%; }
+      .arl-w-82 { width: 82%; }
+
+      .arl-shell { display: none; }
+      html[data-boot-route='chat'] .arl-shell--chat { display: grid; }
+      html[data-boot-route='studio'] .arl-shell--studio { display: grid; }
+      html[data-boot-route='profile'] .arl-shell--profile { display: grid; }
+      html:not([data-boot-route='chat']):not([data-boot-route='studio']):not([data-boot-route='profile']) .arl-shell--default { display: grid; }
+
+      /* 1. /chat App-Shell Skeleton */
+      .arl-shell--chat {
+        grid-template-columns: 304px minmax(0, 1fr);
+        height: 100dvh;
+      }
+
+      .arl-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        margin-block: 10px;
+        margin-inline-start: 10px;
+        margin-inline-end: 0;
+        height: calc(100dvh - 20px);
+        padding: 16px 12px 12px;
+        border-radius: 20px;
+        background: var(--sk-chrome);
+        box-shadow: var(--sk-shadow);
+      }
+
+      .arl-sb-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 2px 4px;
+      }
+
+      .arl-sb-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .arl-sb-orb { width: 28px; height: 28px; }
+      .arl-sb-title { width: 54px; height: 14px; }
+      .arl-sb-icons { display: flex; gap: 6px; }
+      .arl-sb-icon { width: 32px; height: 32px; }
+
+      .arl-sb-actions { display: grid; gap: 8px; }
+      .arl-sb-new { height: 40px; border-radius: 12px; }
+      .arl-sb-studio { height: 50px; border-radius: 14px; }
+
+      .arl-sb-list {
         display: grid;
-        min-height: 1.8em;
-        color: var(--drl-muted);
-        font-size: 0.92rem;
-        font-weight: 500;
-        line-height: 1.8;
-        white-space: nowrap;
+        gap: 10px;
+        margin-top: 6px;
+        padding-inline: 4px;
       }
 
-      .app-route-loading__tips > span {
-        grid-area: 1 / 1;
-        opacity: 0;
-        animation: danoa-shell-tip 10s ease-in-out infinite both;
+      .arl-sb-group { width: 64px; height: 10px; margin-bottom: 2px; }
+      .arl-sb-item { height: 14px; border-radius: 8px; }
+
+      .arl-sb-footer {
+        margin-top: auto;
+        display: grid;
+        gap: 8px;
       }
 
-      .app-route-loading__tips > span:nth-child(2) { animation-delay: 2.5s; }
-      .app-route-loading__tips > span:nth-child(3) { animation-delay: 5s; }
-      .app-route-loading__tips > span:nth-child(4) { animation-delay: 7.5s; }
+      .arl-sb-wallet { height: 42px; border-radius: 14px; }
+      .arl-sb-account { display: flex; align-items: center; gap: 8px; padding-inline: 4px; }
+      .arl-sb-avatar { width: 30px; height: 30px; flex-shrink: 0; }
+      .arl-sb-name { flex: 1; height: 13px; }
+      .arl-sb-support { width: 32px; height: 32px; flex-shrink: 0; }
 
+      .arl-chat-main {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        padding: 24px;
+        background: radial-gradient(640px 280px at 50% 24%, var(--sk-aura), transparent 72%);
+      }
+
+      .arl-mobile-bar {
+        display: none;
+        width: 100%;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .arl-mobile-btn { width: 40px; height: 40px; }
+
+      .arl-chat-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+        width: 100%;
+        max-width: 768px;
+      }
+
+      .arl-chat-welcome {
+        display: grid;
+        justify-items: center;
+        gap: 10px;
+        margin-bottom: 4px;
+      }
+
+      .arl-chat-greeting { width: 120px; height: 14px; }
+      .arl-chat-headline { width: min(260px, 68vw); height: 28px; border-radius: 14px; }
+      .arl-chat-sub { width: min(190px, 52vw); height: 12px; }
+
+      .arl-chat-composer {
+        display: grid;
+        gap: 22px;
+        width: 100%;
+        padding: 18px 20px 14px;
+        border-radius: 24px;
+        background: var(--sk-surface);
+        box-shadow: var(--sk-shadow);
+      }
+
+      .arl-chat-prompt { width: 42%; height: 16px; }
+      .arl-chat-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .arl-chat-tools { display: flex; align-items: center; gap: 8px; }
+      .arl-chat-plus { width: 34px; height: 34px; }
+      .arl-chat-mode { width: 92px; height: 32px; }
+      .arl-chat-mode--sm { width: 72px; height: 32px; }
+      .arl-chat-send { width: 34px; height: 34px; }
+
+      .arl-chat-starters {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        width: 100%;
+      }
+
+      .arl-chat-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 66px;
+        padding: 12px;
+        border-radius: 16px;
+        background: var(--sk-surface);
+      }
+
+      .arl-chat-card-icon { width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; }
+      .arl-chat-card-lines { flex: 1; display: grid; gap: 6px; min-width: 0; }
+      .arl-chat-card-line { height: 11px; }
+      .arl-chat-card-line--sub { width: 65%; height: 9px; }
+
+      @media (max-width: 1199px) {
+        .arl-shell--chat { grid-template-columns: minmax(0, 1fr); }
+        .arl-sidebar { display: none; }
+        .arl-chat-main {
+          justify-content: space-between;
+          height: 100dvh;
+          padding: max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
+        }
+        .arl-mobile-bar { display: flex; }
+        .arl-chat-welcome { margin-block: auto; }
+        .arl-chat-stage { gap: 12px; }
+        .arl-chat-starters {
+          order: -1;
+          gap: 8px;
+        }
+        .arl-chat-card {
+          height: 38px;
+          padding: 0 10px;
+          border-radius: 999px;
+          justify-content: center;
+        }
+        .arl-chat-card-icon { width: 20px; height: 20px; border-radius: 50%; }
+        .arl-chat-card-line--sub { display: none; }
+      }
+
+      /* 2. /studio App-Shell Skeleton */
+      .arl-shell--studio {
+        align-content: start;
+        gap: 28px;
+        width: min(100%, 1040px);
+        margin-inline: auto;
+        padding: max(20px, env(safe-area-inset-top)) 24px 36px;
+      }
+
+      .arl-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .arl-pill-btn { width: 112px; height: 42px; }
+      .arl-studio-hero { display: grid; justify-items: center; gap: 10px; margin-top: 8px; }
+      .arl-studio-orb { width: 42px; height: 42px; }
+      .arl-studio-title { width: min(230px, 65vw); height: 28px; }
+
+      .arl-studio-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .arl-studio-card {
+        display: grid;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 22px;
+        background: var(--sk-surface);
+      }
+
+      .arl-studio-art { height: 158px; border-radius: 16px; }
+      .arl-studio-meta { display: grid; gap: 8px; padding: 2px 4px 6px; }
+
+      @media (max-width: 767px) {
+        .arl-studio-grid { grid-template-columns: minmax(0, 1fr); }
+        .arl-studio-art { height: 132px; }
+      }
+
+      /* 3. /profile App-Shell Skeleton */
+      .arl-shell--profile {
+        align-content: start;
+        gap: 16px;
+        width: min(100%, 1000px);
+        margin-inline: auto;
+        padding: max(16px, env(safe-area-inset-top)) 24px 36px;
+      }
+
+      .arl-profile-hero {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 20px 22px;
+        border-radius: 22px;
+        background: radial-gradient(320px 140px at 92% 0%, var(--sk-brand), transparent 72%), var(--sk-surface);
+      }
+
+      .arl-profile-avatar { width: 62px; height: 62px; flex-shrink: 0; }
+      .arl-profile-id { flex: 1; display: grid; gap: 8px; min-width: 0; }
+      .arl-profile-wallet { width: 136px; height: 50px; border-radius: 16px; flex-shrink: 0; }
+
+      .arl-profile-body {
+        display: grid;
+        grid-template-columns: 204px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+
+      .arl-profile-tabs {
+        display: grid;
+        gap: 6px;
+        padding: 8px;
+        border-radius: 20px;
+        background: var(--sk-chrome);
+      }
+
+      .arl-profile-tab { height: 42px; border-radius: 13px; }
+
+      .arl-profile-panel {
+        display: grid;
+        gap: 20px;
+        padding: clamp(16px, 2.4vw, 24px);
+        border-radius: 22px;
+        background: var(--sk-surface);
+      }
+
+      .arl-profile-stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .arl-profile-stat { height: 112px; border-radius: 18px; }
+
+      .arl-profile-shortcuts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .arl-profile-shortcut { height: 72px; border-radius: 18px; }
+
+      @media (max-width: 820px) {
+        .arl-profile-body { grid-template-columns: minmax(0, 1fr); }
+        .arl-profile-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+        .arl-profile-tab { height: 48px; }
+      }
+
+      @media (max-width: 700px) {
+        .arl-profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .arl-profile-shortcuts { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      /* 4. Default / Landing Skeleton (zero external PNG) */
+      .arl-shell--default {
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        min-height: 100dvh;
+        padding: 24px;
+        background: radial-gradient(480px 260px at 50% 45%, var(--sk-aura), transparent 72%);
+      }
+
+      .arl-default-orb {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, var(--sk-brand-strong), var(--sk-brand));
+        box-shadow: 0 0 28px var(--sk-brand);
+        animation: danoa-shell-breathe 2.6s ease-in-out infinite;
+      }
+
+      .arl-default-line { width: 164px; height: 16px; }
+      .arl-default-sub { width: 112px; height: 11px; }
+
+      /* Preserved global keyframes used by src/components/AppShellState.css */
       @keyframes danoa-shell-orbit {
         to { transform: rotate(360deg); }
       }
 
       @keyframes danoa-shell-breathe {
-        0%, 100% { transform: scale(0.96); opacity: 0.55; }
-        50% { transform: scale(1.04); opacity: 0.92; }
+        0%, 100% { transform: scale(0.94); opacity: 0.72; }
+        50% { transform: scale(1.06); opacity: 1; }
       }
 
-      @keyframes danoa-shell-float {
-        0%, 100% { transform: translateY(2px) rotate(-3deg); }
-        50% { transform: translateY(-10px) rotate(3deg) scale(1.04); }
-      }
-
-      @keyframes danoa-shell-shadow {
-        0%, 100% { transform: scaleX(1); opacity: 0.6; }
-        50% { transform: scaleX(0.68); opacity: 0.3; }
-      }
-
-      @keyframes danoa-shell-drift {
-        0%, 100% { transform: translate3d(0, 0, 0); }
-        50% { transform: translate3d(0, -14px, 0); }
-      }
-
-      @keyframes danoa-shell-progress {
-        0% { transform: translateX(110%); }
-        100% { transform: translateX(-230%); }
-      }
-
-      @keyframes danoa-shell-tip {
-        0% { opacity: 0; transform: translateY(6px); }
-        4%, 21% { opacity: 1; transform: translateY(0); }
-        25%, 100% { opacity: 0; transform: translateY(-6px); }
-      }
-
-      @keyframes danoa-shell-tip-fade {
-        0% { opacity: 0; }
-        4%, 21% { opacity: 1; }
-        25%, 100% { opacity: 0; }
-      }
-
-      @keyframes danoa-shell-pulse {
-        0%, 100% { opacity: 0.45; }
-        50% { opacity: 1; }
+      @keyframes danoa-sk-shimmer {
+        0% { transform: translateX(100%); }
+        100% { transform: translateX(-100%); }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .app-route-loading::before,
-        .app-route-loading::after,
-        .app-route-loading__visual::before,
-        .app-route-loading__visual::after,
-        .app-route-loading__brand,
-        .app-route-loading__spinner {
+        .arl-sk::after,
+        .arl-default-orb {
           animation: none;
-        }
-
-        .app-route-loading__progress::after {
-          width: 100%;
-          transform: none;
-          animation: danoa-shell-pulse 2.4s ease-in-out infinite;
-        }
-
-        .app-route-loading__tips > span {
-          animation-name: danoa-shell-tip-fade;
         }
       }
     </style>
@@ -403,20 +559,161 @@
     <div id="root">
       <!-- Must stay identical to src/components/RouteLoader.tsx (enforced by RouteLoader.test.tsx). -->
       <main class="app-route-loading" role="status" aria-live="polite">
-        <span class="app-route-loading__visual" aria-hidden="true">
-          <span class="app-route-loading__spinner"></span>
-          <span class="app-route-loading__brand">
-            <img src="%BASE_URL%brand/danoa-mark-512.png" alt="" width="72" height="72" />
-          </span>
-        </span>
-        <strong class="app-route-loading__label">در حال آماده‌سازی دانوآ…</strong>
-        <span class="app-route-loading__progress" aria-hidden="true"></span>
-        <span class="app-route-loading__tips" aria-hidden="true">
-          <span>دانوآ داره آماده می‌شه…</span>
-          <span>چند لحظه صبر کن، الان میام!</span>
-          <span>کلی ایده‌ی تازه تو راهه…</span>
-          <span>تقریباً رسیدیم!</span>
-        </span>
+        <span class="app-route-loading__sr">در حال آماده‌سازی دانوآ…</span>
+        <div class="arl-shell arl-shell--chat" aria-hidden="true">
+          <div class="arl-sidebar">
+            <div class="arl-sb-head">
+              <div class="arl-sb-brand">
+                <span class="arl-sk arl-sk--circle arl-sk--brand-strong arl-sb-orb"></span>
+                <span class="arl-sk arl-sb-title"></span>
+              </div>
+              <div class="arl-sb-icons">
+                <span class="arl-sk arl-sk--circle arl-sk--soft arl-sb-icon"></span>
+                <span class="arl-sk arl-sk--circle arl-sk--soft arl-sb-icon"></span>
+              </div>
+            </div>
+            <div class="arl-sb-actions">
+              <span class="arl-sk arl-sk--brand arl-sb-new arl-d1"></span>
+              <span class="arl-sk arl-sk--soft arl-sb-studio arl-d2"></span>
+            </div>
+            <div class="arl-sb-list">
+              <span class="arl-sk arl-sk--soft arl-sb-group arl-d1"></span>
+              <span class="arl-sk arl-sk--soft arl-sb-item arl-w-82 arl-d1"></span>
+              <span class="arl-sk arl-sk--soft arl-sb-item arl-w-66 arl-d2"></span>
+              <span class="arl-sk arl-sk--soft arl-sb-item arl-w-74 arl-d2"></span>
+              <span class="arl-sk arl-sk--soft arl-sb-item arl-w-58 arl-d3"></span>
+              <span class="arl-sk arl-sk--soft arl-sb-item arl-w-70 arl-d3"></span>
+            </div>
+            <div class="arl-sb-footer">
+              <span class="arl-sk arl-sk--soft arl-sb-wallet arl-d2"></span>
+              <div class="arl-sb-account">
+                <span class="arl-sk arl-sk--circle arl-sk--brand arl-sb-avatar"></span>
+                <span class="arl-sk arl-sk--soft arl-sb-name"></span>
+                <span class="arl-sk arl-sk--circle arl-sk--soft arl-sb-support"></span>
+              </div>
+            </div>
+          </div>
+          <div class="arl-chat-main">
+            <div class="arl-mobile-bar">
+              <span class="arl-sk arl-sk--circle arl-mobile-btn"></span>
+              <span class="arl-sk arl-sk--circle arl-sk--soft arl-mobile-btn"></span>
+            </div>
+            <div class="arl-chat-welcome">
+              <span class="arl-sk arl-chat-greeting"></span>
+              <span class="arl-sk arl-sk--brand arl-chat-headline arl-d1"></span>
+              <span class="arl-sk arl-sk--soft arl-chat-sub arl-d2"></span>
+            </div>
+            <div class="arl-chat-stage">
+              <div class="arl-chat-composer">
+                <span class="arl-sk arl-sk--soft arl-chat-prompt arl-d1"></span>
+                <div class="arl-chat-toolbar">
+                  <div class="arl-chat-tools">
+                    <span class="arl-sk arl-sk--circle arl-sk--soft arl-chat-plus arl-d1"></span>
+                    <span class="arl-sk arl-sk--pill arl-sk--brand arl-chat-mode arl-d2"></span>
+                    <span class="arl-sk arl-sk--pill arl-sk--soft arl-chat-mode--sm arl-d2"></span>
+                  </div>
+                  <span class="arl-sk arl-sk--circle arl-sk--brand-strong arl-chat-send arl-d3"></span>
+                </div>
+              </div>
+              <div class="arl-chat-starters">
+                <div class="arl-chat-card">
+                  <span class="arl-sk arl-sk--sky arl-chat-card-icon arl-d1"></span>
+                  <div class="arl-chat-card-lines">
+                    <span class="arl-sk arl-chat-card-line arl-d1"></span>
+                    <span class="arl-sk arl-sk--soft arl-chat-card-line--sub arl-d2"></span>
+                  </div>
+                </div>
+                <div class="arl-chat-card">
+                  <span class="arl-sk arl-sk--brand arl-chat-card-icon arl-d2"></span>
+                  <div class="arl-chat-card-lines">
+                    <span class="arl-sk arl-chat-card-line arl-d2"></span>
+                    <span class="arl-sk arl-sk--soft arl-chat-card-line--sub arl-d3"></span>
+                  </div>
+                </div>
+                <div class="arl-chat-card">
+                  <span class="arl-sk arl-sk--amber arl-chat-card-icon arl-d3"></span>
+                  <div class="arl-chat-card-lines">
+                    <span class="arl-sk arl-chat-card-line arl-d3"></span>
+                    <span class="arl-sk arl-sk--soft arl-chat-card-line--sub arl-d3"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="arl-shell arl-shell--studio" aria-hidden="true">
+          <div class="arl-topbar">
+            <span class="arl-sk arl-sk--pill arl-pill-btn"></span>
+            <span class="arl-sk arl-sk--pill arl-sk--brand arl-pill-btn arl-d1"></span>
+          </div>
+          <div class="arl-studio-hero">
+            <span class="arl-sk arl-sk--circle arl-sk--brand-strong arl-studio-orb"></span>
+            <span class="arl-sk arl-chat-greeting arl-d1"></span>
+            <span class="arl-sk arl-sk--brand arl-studio-title arl-d2"></span>
+          </div>
+          <div class="arl-studio-grid">
+            <div class="arl-studio-card">
+              <span class="arl-sk arl-sk--brand arl-studio-art arl-d1"></span>
+              <div class="arl-studio-meta">
+                <span class="arl-sk arl-chat-card-line arl-w-58 arl-d1"></span>
+                <span class="arl-sk arl-sk--soft arl-chat-card-line--sub arl-d2"></span>
+              </div>
+            </div>
+            <div class="arl-studio-card">
+              <span class="arl-sk arl-sk--sky arl-studio-art arl-d2"></span>
+              <div class="arl-studio-meta">
+                <span class="arl-sk arl-chat-card-line arl-w-58 arl-d2"></span>
+                <span class="arl-sk arl-sk--soft arl-chat-card-line--sub arl-d3"></span>
+              </div>
+            </div>
+            <div class="arl-studio-card">
+              <span class="arl-sk arl-sk--amber arl-studio-art arl-d3"></span>
+              <div class="arl-studio-meta">
+                <span class="arl-sk arl-chat-card-line arl-w-58 arl-d3"></span>
+                <span class="arl-sk arl-sk--soft arl-chat-card-line--sub arl-d3"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="arl-shell arl-shell--profile" aria-hidden="true">
+          <div class="arl-topbar">
+            <span class="arl-sk arl-sk--pill arl-pill-btn"></span>
+            <span class="arl-sk arl-sk--circle arl-mobile-btn arl-d1"></span>
+          </div>
+          <div class="arl-profile-hero">
+            <span class="arl-sk arl-sk--circle arl-sk--brand-strong arl-profile-avatar"></span>
+            <div class="arl-profile-id">
+              <span class="arl-sk arl-chat-headline arl-d1"></span>
+              <span class="arl-sk arl-sk--soft arl-chat-sub arl-d2"></span>
+            </div>
+            <span class="arl-sk arl-sk--brand arl-profile-wallet arl-d2"></span>
+          </div>
+          <div class="arl-profile-body">
+            <div class="arl-profile-tabs">
+              <span class="arl-sk arl-sk--brand arl-profile-tab"></span>
+              <span class="arl-sk arl-sk--soft arl-profile-tab arl-d1"></span>
+              <span class="arl-sk arl-sk--soft arl-profile-tab arl-d2"></span>
+              <span class="arl-sk arl-sk--soft arl-profile-tab arl-d3"></span>
+            </div>
+            <div class="arl-profile-panel">
+              <div class="arl-profile-stats">
+                <span class="arl-sk arl-sk--brand arl-profile-stat arl-d1"></span>
+                <span class="arl-sk arl-sk--soft arl-profile-stat arl-d1"></span>
+                <span class="arl-sk arl-sk--sky arl-profile-stat arl-d2"></span>
+                <span class="arl-sk arl-sk--amber arl-profile-stat arl-d3"></span>
+              </div>
+              <div class="arl-profile-shortcuts">
+                <span class="arl-sk arl-sk--soft arl-profile-shortcut arl-d2"></span>
+                <span class="arl-sk arl-sk--brand arl-profile-shortcut arl-d3"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="arl-shell arl-shell--default" aria-hidden="true">
+          <span class="arl-default-orb"></span>
+          <span class="arl-sk arl-sk--brand arl-default-line arl-d1"></span>
+          <span class="arl-sk arl-sk--soft arl-default-sub arl-d2"></span>
+        </div>
       </main>
     </div>
     <div id="modal-root"></div>

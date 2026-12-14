@@ -1041,6 +1041,16 @@ function ChatApp() {
     setStarterIdeasOpen(false);
   }, [activeConversationId]);
 
+  // "New chat" leaves the cursor in the message box. Touch devices are left
+  // alone, so their keyboard does not jump up by itself.
+  useEffect(() => {
+    if (!welcomeRevision) return;
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(pointer: fine)').matches) return;
+    // After the frame, so the button that was clicked no longer keeps focus.
+    const frame = window.requestAnimationFrame(() => messageInputRef.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [welcomeRevision]);
+
   useEffect(() => {
     if (!imagePreview) {
       return;
