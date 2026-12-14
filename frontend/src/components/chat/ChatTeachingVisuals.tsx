@@ -67,26 +67,3 @@ export function TeachingImages({ content }: { content: string }) {
     </div>
   );
 }
-
-export function TeachingFlow({ content }: { content: string }) {
-  const lines = content.trim().split(/\r?\n/);
-  if (lines.length < 2 || lines.length > 8 || content.length > 2000) return null;
-  const steps = lines.map(line => {
-    const separator = line.indexOf('|');
-    return [line.slice(0, separator).trim(), line.slice(separator + 1).trim()];
-  });
-  if (steps.some(([label, detail], index) => !lines[index].includes('|') || !label || !detail || label.length > 80 || detail.length > 180)) return null;
-
-  return (
-    <figure className="chat-teaching-flow" dir="rtl" aria-label="روند مرحله‌به‌مرحله">
-      <ol>
-        {steps.map(([label, detail], index) => (
-          <li key={index}>
-            <strong><bdi>{label}</bdi></strong>
-            <span dir="auto">{detail}</span>
-          </li>
-        ))}
-      </ol>
-    </figure>
-  );
-}

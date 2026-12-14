@@ -27,6 +27,7 @@ import { fetchPendingNoaNotifications } from './noa/noa.service';
 import { useNoaWallet } from './noa/useNoaWallet';
 import { useWebSearch } from './services/useWebSearch';
 import type { WebSearchLevel } from './services/webSearch';
+import { findAsk } from './utils/danoaAsk';
 import type { InsufficientBalanceDetails } from './noa/insufficientBalance';
 import {
   authNoticeMessage,
@@ -97,6 +98,7 @@ import {
 import { ChatSidebar } from './components/chat/ChatSidebar';
 import { ChatMessageItem, ChatReplyIdentity } from './components/chat/ChatMessageItem';
 import { ChatWaiting } from './components/chat/ChatWaiting';
+import { AskPanel } from './components/chat/AskPanel';
 import { useChatScrollAnchor } from './components/chat/useChatScrollAnchor';
 import { ChatInputBar } from './components/chat/ChatInputBar';
 import { ChatWelcome } from './components/chat/ChatWelcome';
@@ -1142,6 +1144,16 @@ function ChatApp() {
     () => visibleMessages.map((item) => item.role).lastIndexOf('assistant'),
     [visibleMessages]
   );
+  // A question Danoa's last answer ended with, until the child says anything.
+  // It is read from the conversation itself, so it is still there after a reload.
+  const pendingAsk = useMemo(() => {
+    const last = visibleMessages[visibleMessages.length - 1];
+    if (!last || last.role !== 'assistant' || (last.streamStatus && last.streamStatus !== 'completed')) return null;
+    const questions = findAsk(last.content);
+    return questions ? { key: last.id || last.timestamp, questions } : null;
+  }, [visibleMessages]);
+  // Closed or opened by hand for one question; otherwise it opens by itself.
+  const [askChoice, setAskChoice] = useState<{ key: string; open: boolean } | null>(null);
 
   const uploadMaxFiles = Number.isFinite(Number(publicSettings['upload.image.max_files']))
     ? Number(publicSettings['upload.image.max_files'])
@@ -2544,7 +2556,8 @@ function ChatApp() {
           // One bounded refetch covers a title that finished just after the NDJSON stream;
           // it is deliberately not a polling loop.
           window.setTimeout(() => { void refreshConversationTitle(retryPayload.conversationId); }, 3500);
-          if ((event.intent || 'chat') === 'chat' && !event.imageStudioRedirect) {
+          // Danoa's own question already says what comes next.
+          if ((event.intent || 'chat') === 'chat' && !event.imageStudioRedirect && !findAsk(event.reply)) {
             void fetchChatFollowups(payload.turnId).then((followups) => {
               if (followups.length === 0) return;
               updateConversation(retryPayload.conversationId, (item) => ({
@@ -2719,7 +2732,8 @@ function ChatApp() {
 
     preserveDraftDuringSendRef.current = true;
     let sentSuccessfully = false;
-    setInputValue('');
+    // A tapped answer or suggestion leaves a half-written draft alone.
+    if (value === undefined || value.trim() === inputValue.trim()) setInputValue('');
     if (sentAttachmentIds.size > 0) {
       setAttachments((prev) => prev.filter((item) => !sentAttachmentIds.has(item.id)));
     }
@@ -3761,6 +3775,24 @@ function ChatApp() {
     );
   };
 
+  const askBlocked = isSending || isRecording || attachments.length > 0 || documentAttachments.length > 0;
+  const askChosenByHand = askChoice && askChoice.key === pendingAsk?.key ? askChoice.open : null;
+  // Never takes the message box away from a child who is already writing in it.
+  const askOpen = Boolean(pendingAsk) && !askBlocked && (askChosenByHand ?? !inputValue.trim());
+  // The panel is taller than the message box: keep the words before the question in view.
+  useEffect(() => {
+    if (!askOpen) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      const area = messagesContainerRef.current;
+      const replies = area?.querySelectorAll<HTMLElement>('.message-row.assistant .chat-reply__content');
+      const reply = replies?.[replies.length - 1];
+      if (!area || !reply) return;
+      const hidden = reply.getBoundingClientRect().bottom + 40 - area.getBoundingClientRect().bottom;
+      if (hidden > 0) area.scrollTop += hidden;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [askOpen, pendingAsk?.key]);
+
   if (isNotFoundPath) {
     return <NotFound />;
   }
@@ -4491,6 +4523,10 @@ function ChatApp() {
                   if (asked) void handleSendMessage(asked, { webSearchLevel: 'high' });
                 } : undefined}
                 onOpenImagePreview={setImagePreview}
+                askState={pendingAsk && index === visibleMessages.length - 1 ? {
+                  isOpen: askOpen,
+                  onOpen: askBlocked ? undefined : () => setAskChoice({ key: pendingAsk.key, open: true })
+                } : undefined}
               />
             ))
           ) : conversationLoadingId ? (
@@ -4581,6 +4617,21 @@ function ChatApp() {
             showStarterTools={isEmptyConversation && welcomeReady && !isRecording}
             onOpenStarterIdeas={openStarterIdeas}
             starterIdeasOpen={starterIdeasOpen}
+            askPanel={askOpen && pendingAsk ? (
+              <AskPanel
+                key={pendingAsk.key}
+                questions={pendingAsk.questions}
+                onAnswer={(answer) => void handleSendMessage(answer)}
+                onClose={() => {
+                  setAskChoice({ key: pendingAsk.key, open: false });
+                  window.requestAnimationFrame(() => messageInputRef.current?.focus());
+                }}
+                onTyping={(typing) => {
+                  if (!typing) setIsMobileKeyboardOpen(false);
+                  else if (window.matchMedia('(max-width: 1199px), (pointer: coarse)').matches) setIsMobileKeyboardOpen(true);
+                }}
+              />
+            ) : null}
             webSearch={webSearch.available ? {
               on: webSearch.on && attachments.length === 0 && documentAttachments.length === 0,
               onToggle: webSearch.setOn,

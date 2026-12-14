@@ -1,0 +1,112 @@
+/* Danoa's question, standing in for the message box: Danoa peeks over the edge,
+   each choice has its own ball, and one tap answers. */
+
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .chat-composer.is-asking :is(.danoa-composer-capsule, .chat-starter-tools) { display: none !important; }
+
+.ask {
+  --ask-1: #7c3aed;
+  --ask-2: #d6336c;
+  --ask-3: #2563eb;
+  --ask-4: #0f766e;
+  position: relative;
+  order: 1;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 30px;
+  padding: 18px 16px 10px;
+  border: 1px solid color-mix(in srgb, var(--chat-brand) 22%, var(--chat-border));
+  border-radius: 26px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  box-shadow: 0 18px 50px -20px rgba(60, 20, 140, .4), 0 2px 8px rgba(24, 10, 60, .06);
+  font-family: var(--chat-font);
+  font-variation-settings: normal;
+  animation: ask-in .36s cubic-bezier(.2, 1.1, .4, 1);
+}
+.ask:focus { outline: none; }
+.ask * { box-sizing: border-box; font-variation-settings: normal; }
+.ask button, .ask input { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+.ask :is(button, input):focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+
+/* Danoa looks over the top edge and ducks back in. */
+.ask__peek { position: absolute; top: -32px; inset-inline-start: 26px; z-index: -1; width: 44px; height: 44px; object-fit: contain; animation: ask-peek .5s cubic-bezier(.3, 1.5, .5, 1) .16s backwards, ask-look 5s ease-in-out 1.4s infinite; }
+.ask { isolation: isolate; }
+.ask::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--chat-surface); }
+
+.ask__top { position: absolute; top: 10px; inset-inline-end: 10px; display: flex; align-items: center; gap: 8px; z-index: 1; }
+.ask__progress { display: inline-flex; gap: 5px; }
+.ask__progress i { width: 8px; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--chat-text) 16%, transparent); transition: width .3s ease, background-color .3s ease; }
+.ask__progress i.is-now { width: 22px; background: var(--chat-brand); }
+.ask__progress i.is-done { background: var(--chat-brand); }
+.ask__close { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; color: var(--chat-muted); background: transparent; cursor: pointer; }
+.ask__close:hover { color: var(--chat-text); background: var(--chat-hover); }
+
+.ask__question { margin: 0 6px 12px; padding-inline-end: 92px; color: var(--chat-text); font-size: 1.14rem; font-weight: 800; line-height: 1.7; text-align: start; overflow-wrap: anywhere; }
+.ask__page.came-next { animation: ask-next .3s cubic-bezier(.25, 1, .4, 1); }
+.ask__page.came-back { animation: ask-back .3s cubic-bezier(.25, 1, .4, 1); }
+
+.ask__options { display: grid; gap: 6px; max-height: min(56dvh, 400px); margin: 0; padding: 2px; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; }
+.ask__options > li { animation: ask-row .34s cubic-bezier(.25, 1.1, .5, 1) backwards; animation-delay: calc(.08s + var(--i) * .05s); }
+.ask__option, .ask__own { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 7px 10px; border: 1px solid transparent; border-radius: 18px; color: inherit; background: color-mix(in srgb, var(--chat-text) 4%, transparent); text-align: start; transition: background-color .18s ease, border-color .18s ease, transform .18s ease, opacity .25s ease; }
+.ask__option { cursor: pointer; }
+.ask__option:is(:hover, :focus-visible), .ask__option.was-chosen { border-color: color-mix(in srgb, var(--ball) 40%, transparent); background: color-mix(in srgb, var(--ball) 10%, var(--chat-surface)); }
+.ask__option:active { transform: scale(.985); }
+.ask__ball { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--ball) 70%, #fff), var(--ball) 60%); box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--ball) 70%, transparent); font-size: .92rem; font-weight: 700; line-height: 1; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+@media (hover: hover) { .ask__option:hover .ask__ball { transform: scale(1.1) rotate(-6deg); } }
+.ask__copy { display: grid; flex: 1 1 auto; min-width: 0; }
+.ask__copy strong { color: var(--chat-text); font-size: .98rem; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.ask__copy small { color: var(--chat-text-secondary); font-size: .8rem; line-height: 1.6; overflow-wrap: anywhere; }
+.ask__go { flex: 0 0 auto; color: var(--ball); opacity: 0; transform: translateX(6px); transition: opacity .18s ease, transform .18s ease; }
+.ask__option:is(:hover, :focus-visible) .ask__go { opacity: 1; transform: none; }
+
+/* The choice lands; the rest step back. */
+.ask.is-settling .ask__options > li:not(:has(.is-chosen)), .ask.is-settling .ask__foot { opacity: .35; pointer-events: none; transition: opacity .2s ease; }
+.ask__option.is-chosen { border-color: var(--ball); background: color-mix(in srgb, var(--ball) 16%, var(--chat-surface)); }
+.ask__option.is-chosen .ask__ball { animation: ask-land .38s cubic-bezier(.3, 1.7, .5, 1); }
+.ask__option.is-chosen .ask__go { opacity: 0; }
+
+/* The child's own words. */
+.ask__own { background: none; border: 1px dashed color-mix(in srgb, var(--chat-text) 20%, transparent); }
+.ask__own:focus-within, .ask__own.has-text { border-style: solid; border-color: var(--chat-brand); }
+.ask__ball--own { color: var(--chat-brand); background: var(--chat-brand-soft); box-shadow: none; }
+html[data-color-mode] .chat-shell .ask__own input { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0; border: 0; outline: 0; color: var(--chat-text); background: transparent; box-shadow: none; font-size: 1rem; }
+html[data-color-mode] .chat-shell .ask__own input::placeholder { color: var(--chat-muted); opacity: 1; }
+.ask__own button { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: #fff; background: linear-gradient(135deg, #7c3aed, #5b21b6); cursor: pointer; animation: ask-land .25s cubic-bezier(.3, 1.6, .5, 1); }
+
+.ask__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.ask__foot button { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px; color: var(--chat-muted); background: none; font-size: .82rem; font-weight: 500; cursor: pointer; }
+.ask__foot button:hover { color: var(--chat-text); background: var(--chat-hover); }
+.ask__any { margin-inline-start: auto; }
+
+/* ---------- The same question, resting in the conversation ---------- */
+.ask-note { display: grid; gap: 8px; margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: var(--chat-brand-soft); white-space: normal; }
+.ask-note:first-child { margin-top: 0; }
+/* The panel is showing it; only a reply with no other words keeps it here too. */
+.ask-note.is-open:not(:first-child) { display: none; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-reply__content > :has(+ .ask-note.is-open) { margin-bottom: 0 !important; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .ask-note p { display: flex; align-items: baseline; gap: 8px; margin: 0 !important; color: var(--chat-text) !important; font-weight: 600; }
+.ask-note p::before { content: ''; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ball-1); transform: translateY(-1px); }
+html[data-color-mode] .chat-shell.view-chat .ask-note button { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; color: #fff; background: linear-gradient(135deg, #7c3aed, #5b21b6); font: 600 .85rem/1.5 var(--chat-font); cursor: pointer; }
+.ask-note button:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+
+@keyframes ask-in { from { opacity: 0; transform: translateY(26px) scale(.98); } }
+@keyframes ask-peek { from { transform: translateY(34px); } }
+@keyframes ask-look { 0%, 70%, 100% { transform: none; } 78% { transform: translateY(5px) rotate(-7deg); } 88% { transform: translateY(-2px) rotate(6deg); } }
+@keyframes ask-row { from { opacity: 0; transform: translateY(12px); } }
+@keyframes ask-next { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes ask-back { from { opacity: 0; transform: translateX(28px); } }
+@keyframes ask-land { 0% { transform: scale(.6); } 60% { transform: scale(1.22); } 100% { transform: none; } }
+
+@media (max-width: 767px) {
+  .ask { padding: 16px 12px 4px; border-radius: 24px; }
+  .ask__options { scrollbar-width: none; }
+  .ask__option, .ask__own { min-height: 50px; padding-block: 5px; }
+  .ask__question { font-size: 1.06rem; padding-inline-end: 84px; }
+  .ask__close { width: 44px; height: 44px; }
+  .ask__top { top: 6px; inset-inline-end: 6px; }
+  .ask__foot button { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask, .ask *, .ask__page { animation: none !important; transition: none !important; }
+}

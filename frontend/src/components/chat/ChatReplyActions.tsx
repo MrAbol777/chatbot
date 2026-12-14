@@ -46,6 +46,7 @@ export const ChatReplyActions: React.FC<ChatReplyActionsProps> = ({
 
   return (
     <div className={`chatgpt-message-actions reply-actions ${isLatest ? 'is-latest' : ''}`} role="toolbar" aria-label="عملیات پیام">
+      <div className="reply-actions__main">
       {canSpeak ? (
         <button
           type="button"
@@ -86,6 +87,7 @@ export const ChatReplyActions: React.FC<ChatReplyActionsProps> = ({
         <Icon name="question" size={18} aria-hidden="true" />
         <span className="reply-action__label">نفهمیدم</span>
       </button>
+      </div>
       <span className="reply-actions__tools">
         <button
           type="button"

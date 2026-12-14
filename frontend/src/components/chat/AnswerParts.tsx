@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import Icon from '../Icon';
+import { StepLesson, stepsFromList } from './StepLesson';
 import './AnswerParts.css';
 
 /** What the parts of a finished answer can do. Null while it is still being written. */
@@ -16,6 +17,9 @@ interface StepList {
   toggle: (id: string) => void;
 }
 const StepListContext = createContext<StepList | null>(null);
+
+/** Inside a list item, a numbered list is a detail of that item, not a lesson. */
+const NestedContext = createContext(false);
 
 const MAX_TERM_LENGTH = 40;
 
@@ -81,8 +85,11 @@ export const AnswerHeading: React.FC<{ level: 1 | 2 | 3 | 4; children?: React.Re
 };
 
 /** A numbered list: every number is a coloured ball that can be ticked off. */
-export const AnswerSteps: React.FC<{ children?: React.ReactNode; start?: number }> = ({ children, start = 1 }) => {
+export const AnswerSteps: React.FC<{ children?: React.ReactNode; start?: number; node?: unknown }> = ({ children, start = 1, node }) => {
   const actions = useContext(AnswerActionsContext);
+  const nested = useContext(NestedContext);
+  const [asLesson, setAsLesson] = useState(false);
+  const lessonSteps = useMemo(() => (actions && !nested && start === 1 ? stepsFromList(node) : null), [Boolean(actions), nested, start, node]);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
   const total = React.Children.toArray(children).filter(React.isValidElement).length;
   const list = useMemo<StepList>(() => ({
@@ -94,8 +101,23 @@ export const AnswerSteps: React.FC<{ children?: React.ReactNode; start?: number 
     })
   }), [done]);
 
+  if (asLesson && lessonSteps) {
+    return (
+      <>
+        <StepLesson steps={lessonSteps} />
+        <button type="button" className="answer-steps__switch" onClick={() => setAsLesson(false)}>برگرد به فهرست</button>
+      </>
+    );
+  }
+
   return (
     <StepListContext.Provider value={list}>
+      {lessonSteps ? (
+        <button type="button" className="answer-steps__switch is-play" onClick={() => setAsLesson(true)}>
+          <span className="answer-balls is-still" aria-hidden="true"><i /><i /><i /></span>
+          قدم‌به‌قدم نشونم بده
+        </button>
+      ) : null}
       <ol className="answer-steps" start={start} style={{ counterReset: `answer-step ${start - 1}` }}>{children}</ol>
       {actions && total > 1 && done.size === total ? (
         <p className="answer-steps__cheer" role="status">
@@ -133,7 +155,7 @@ export const AnswerItem: React.FC<{ children?: React.ReactNode; className?: stri
           {isDone ? <Icon name="check" size={15} aria-hidden="true" /> : null}
         </button>
       ) : <span className="answer-ball" aria-hidden="true" />}
-      <div className="answer-item__body">{body}</div>
+      <div className="answer-item__body"><NestedContext.Provider value>{body}</NestedContext.Provider></div>
     </li>
   );
 };

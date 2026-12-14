@@ -148,7 +148,7 @@ describe('chat markdown rendering', () => {
     }];
     renderMessage('راهنما\n\n```danoa-flow\nارسال | نور فرستاده می‌شود\nبازتاب | نور برمی‌گردد\n```\n\n```danoa-images\n'
       + JSON.stringify(photos) + '\n```');
-    const flow = screen.getByRole('figure', { name: 'روند مرحله‌به‌مرحله' });
+    const flow = screen.getByRole('figure', { name: 'آموزش قدم‌به‌قدم' });
     expect(within(flow).getAllByRole('listitem')).toHaveLength(2);
     expect(within(flow).getByText('نور فرستاده می‌شود')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Aircraft roll axis' })).toHaveAttribute('referrerpolicy', 'no-referrer');
@@ -294,3 +294,117 @@ describe('what a child can do with an answer', () => {
     expect(screen.queryByRole('toolbar', { name: 'عملیات پیام' })).toBeNull();
   });
 });
+
+describe('step-by-step lesson', () => {
+  const flow = (lines: string[], closed = true) => `این‌طوری بکار:\n\n\`\`\`danoa-flow\n${lines.join('\n')}${closed ? '\n```\n\nموفق باشی!' : ''}`;
+  const lines = ['خاک بریز | لیوان رو پر کن.', 'دانه بکار | بذار تو خاک.', 'آب بده'];
+  const show = (content: string, extra: object = {}) => {
+    const onSendMessage = vi.fn();
+    const element = (text: string, status: string) => (
+      <ChatMessageItem
+        message={{ role: 'assistant', content: text, timestamp: '2026-12-14T12:00:00Z', streamStatus: status as 'completed', ...extra }}
+        index={1} isLastAssistant isSending={false} renderBotAvatar={() => null}
+        onRetryStreamMessage={vi.fn()} onFeedback={vi.fn()} onOpenStudio={vi.fn()} onOpenNoaWallet={vi.fn()}
+        onSendMessage={onSendMessage} onOpenImagePreview={vi.fn()}
+      />
+    );
+    return { onSendMessage, element, ...render(element(content, 'completed')) };
+  };
+  const shown = (container: HTMLElement) => [...container.querySelectorAll('.lesson__step.is-shown .lesson__title')].map((node) => node.textContent);
+
+  it('walks forward and back, ends with a cheer, and can quiz', () => {
+    const { container, onSendMessage } = show(flow(lines));
+    expect(shown(container)).toEqual(['خاک بریز']);
+    expect(screen.queryByRole('button', { name: 'قبلی' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'قدم بعدی' }));
+    expect(shown(container)).toEqual(['دانه بکار']);
+    fireEvent.click(screen.getByRole('button', { name: 'گیر کردم' }));
+    expect(onSendMessage).toHaveBeenLastCalledWith(expect.stringContaining('«دانه بکار»'));
+    fireEvent.click(screen.getByRole('button', { name: 'قبلی' }));
+    expect(shown(container)).toEqual(['خاک بریز']);
+    fireEvent.click(screen.getByRole('button', { name: 'قدم ۳: آب بده' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تموم شد!' }));
+    expect(screen.getByText('آفرین! هر ۳ قدم رو رفتی')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ازم سؤال بپرس' }));
+    expect(onSendMessage).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'از اول' }));
+    expect(shown(container)).toEqual(['خاک بریز']);
+  });
+
+  it('shows everything at once on request', () => {
+    const { container } = show(flow(lines));
+    fireEvent.click(screen.getByRole('button', { name: 'همه با هم' }));
+    expect(shown(container)).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'یکی‌یکی نشونم بده' }));
+    expect(shown(container)).toHaveLength(1);
+  });
+
+  it('can be used while it is still being written, and keeps its place', () => {
+    const { container, element, rerender } = show('');
+    rerender(element(flow([lines[0], 'دانه بک'], false), 'streaming'));
+    expect(shown(container)).toEqual(['خاک بریز']);
+    expect(container.querySelectorAll('.lesson__stop')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'تموم شد!' })).toBeNull();
+    expect(container).not.toHaveTextContent('دارم کد می‌نویسم');
+    rerender(element(flow([lines[0], 'دانه بکار | بذار'], false), 'streaming'));
+    fireEvent.click(screen.getByRole('button', { name: 'قدم بعدی' }));
+    rerender(element(flow(lines), 'completed'));
+    expect(shown(container)).toEqual(['دانه بکار']);
+    expect(container.querySelectorAll('.lesson__stop')).toHaveLength(3);
+  });
+
+  it('shows the suggestions written for the answer instead of the general ones', () => {
+    const { onSendMessage } = show('سلام!', { followups: ['یه معما بگو'] });
+    const chips = within(screen.getByRole('group', { name: 'بعدش چی؟' })).getAllByRole('button');
+    expect(chips.map((chip) => chip.textContent)).toEqual(['یه معما بگو']);
+    fireEvent.click(chips[0]);
+    expect(onSendMessage).toHaveBeenCalledWith('یه معما بگو');
+  });
+});
+
+describe('numbered lists and questions', () => {
+  const show = (content: string, extra: object = {}) => {
+    const onSendMessage = vi.fn();
+    const view = render(<ChatMessageItem
+      message={{ role: 'assistant', content, timestamp: '2026-12-14T12:00:00Z', streamStatus: 'completed' }}
+      index={1} isLastAssistant isSending={false} renderBotAvatar={() => null}
+      onRetryStreamMessage={vi.fn()} onFeedback={vi.fn()} onOpenStudio={vi.fn()} onOpenNoaWallet={vi.fn()}
+      onSendMessage={onSendMessage} onOpenImagePreview={vi.fn()} {...extra}
+    />);
+    return { ...view, onSendMessage };
+  };
+  const play = () => screen.queryByRole('button', { name: 'قدم‌به‌قدم نشونم بده' });
+
+  it('a list of three or more can be played as a lesson and turned back', () => {
+    const { container } = show('1. **آب بریز:** تا نصفه.\n2. هم بزن\n3. بذار توی یخچال. بعد از یک ساعت آماده‌ست و می‌تونی با دوستات بخوریش.');
+    fireEvent.click(play()!);
+    expect([...container.querySelectorAll('.lesson__step')].map((step) => step.textContent)).toEqual([
+      '۱آب بریزتا نصفه.', '۲هم بزن', '۳بذار توی یخچالبعد از یک ساعت آماده‌ست و می‌تونی با دوستات بخوریش.'
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'برگرد به فهرست' }));
+    expect(play()).not.toBeNull();
+  });
+
+  it('short lists and lists with code are left alone', () => {
+    show('1. یک\n2. دو');
+    expect(play()).toBeNull();
+    cleanup();
+    show('1. یک\n2. دو\n3. سه\n\n   ```js\n   a()\n   ```');
+    expect(play()).toBeNull();
+  });
+
+  it('rests Danoa’s question in the chat and can bring the panel back', () => {
+    const ask = 'باشه!\n\n```danoa-ask\nبا چی؟\n- کابل\n- بلوتوث\n```';
+    const onOpen = vi.fn();
+    show(ask, { askState: { isOpen: false, onOpen } });
+    expect(screen.getByText('با چی؟')).toBeInTheDocument();
+    expect(screen.queryByText('بلوتوث')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'بعدش چی؟' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'گزینه‌ها رو نشونم بده' }));
+    expect(onOpen).toHaveBeenCalledOnce();
+    cleanup();
+    show(ask, { askState: { isOpen: true, onOpen } });
+    expect(screen.queryByRole('button', { name: 'گزینه‌ها رو نشونم بده' })).toBeNull();
+  });
+});
+

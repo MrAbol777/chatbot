@@ -1,5 +1,4 @@
-.chat-teaching-images,
-.chat-teaching-flow {
+.chat-teaching-images {
   margin: 1rem 0;
 }
 
@@ -47,38 +46,6 @@
 .chat-teaching-image figcaption span {
   color: var(--cx-muted);
   font-size: 0.8rem;
-}
-
-.chat-teaching-flow ol {
-  margin: 0;
-  padding-block: 0;
-  padding-inline-start: 1.65rem;
-}
-
-.chat-teaching-flow li {
-  position: relative;
-  margin: 0 0 1.6rem;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid var(--cx-border);
-  border-radius: 0.75rem;
-  background: var(--cx-code-bg);
-  overflow-wrap: anywhere;
-}
-
-.chat-teaching-flow li:last-child { margin-block-end: 0; }
-
-.chat-teaching-flow li:not(:last-child)::after {
-  content: '↓' / '';
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline-start: 50%;
-  color: var(--cx-muted);
-}
-
-.chat-teaching-flow li > span {
-  display: block;
-  text-align: start;
-  color: var(--cx-muted);
 }
 
 .chat-reply__content .katex {

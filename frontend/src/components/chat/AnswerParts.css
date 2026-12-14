@@ -64,6 +64,8 @@ html[data-color-mode='dark'] .chat-shell.view-chat.chat-workspace .message-row.a
 .streaming-bubble .chat-reply__content > * { animation: answer-settle .32s ease both; }
 
 /* ---------- Type ---------- */
+/* An old global rule pins the variable font to regular; let weights work again. */
+.chat-reply__identity *, .chat-reply__content, .chat-reply__content * { font-variation-settings: normal; }
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-reply__content > p:first-child:not(:only-child) { font-size: 1.06em; }
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-reply__content > :last-child { margin-bottom: 0 !important; }
 
@@ -191,6 +193,14 @@ html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistan
   font-weight: 700;
   animation: answer-pop .35s cubic-bezier(.3, 1.4, .5, 1);
 }
+
+html[data-color-mode] .chat-shell.view-chat .answer-steps__switch { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; margin: 2px 0 12px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--chat-muted); background: none; font: 600 .84rem/1.5 var(--chat-font); cursor: pointer; transition: background-color .15s ease, transform .15s ease; }
+html[data-color-mode] .chat-shell.view-chat .answer-steps__switch.is-play { color: var(--chat-brand); background: var(--chat-brand-soft); }
+html[data-color-mode] .chat-shell.view-chat .answer-steps__switch:hover { background: color-mix(in srgb, var(--chat-brand) 16%, transparent); }
+.answer-steps__switch:hover .answer-balls.is-still i { animation: answer-bounce .9s ease-in-out infinite; }
+.answer-steps__switch:hover .answer-balls.is-still i:nth-child(2) { animation-delay: .12s; }
+.answer-steps__switch:hover .answer-balls.is-still i:nth-child(3) { animation-delay: .24s; }
+.answer-steps__switch:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
 
 /* ---------- Quotes, rules, tables ---------- */
 html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-reply__content blockquote {

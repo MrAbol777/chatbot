@@ -1,0 +1,89 @@
+/* A how-to, one step at a time. Danoa hops along a path of balls; the step's own
+   ball colour tints the card. All steps share one grid cell, so the card keeps
+   the height of its longest step and the buttons never move under the finger. */
+
+.lesson { box-sizing: border-box; margin: 1em 0; padding: 14px 18px 16px; border-radius: 22px; background: color-mix(in srgb, var(--ball, #7c3aed) 8%, var(--chat-surface)); white-space: normal; transition: background-color .35s ease; }
+html[data-color-mode='dark'] .lesson:not(.is-all) { background: color-mix(in srgb, var(--ball, #7c3aed) 13%, var(--chat-surface)); }
+.lesson.is-empty { height: 150px; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .chat-reply__content:has(.lesson) { width: 100%; }
+
+/* ---------- The path ---------- */
+.lesson__path { position: relative; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); max-width: calc(var(--count) * 76px); padding-top: 34px; }
+.lesson__line { position: absolute; bottom: 20px; inset-inline: calc(50% / var(--count)); height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--chat-text) 12%, transparent); overflow: hidden; }
+.lesson__line i { display: block; width: calc(var(--at) / max(var(--count) - 1, 1) * 100%); height: 100%; border-radius: inherit; background: var(--ball); transition: width .4s ease, background-color .35s ease; }
+.lesson__walker { position: absolute; top: 2px; inset-inline-start: calc((var(--at) + .5) / var(--count) * 100%); width: 30px; height: 30px; margin-inline-start: -15px; transition: inset-inline-start .45s cubic-bezier(.45, .05, .3, 1); pointer-events: none; }
+.lesson__walker img { display: block; width: 30px; height: 30px; object-fit: contain; animation: lesson-hop .45s ease; }
+html[data-color-mode] .chat-shell.view-chat .lesson__stop { position: relative; display: grid; place-items: center; min-width: 0; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lesson__stop b { display: grid; place-items: center; width: min(28px, 92%); aspect-ratio: 1; border-radius: 50%; color: var(--chat-text-secondary); background: color-mix(in srgb, var(--chat-text) 10%, var(--chat-surface)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ball) 8%, var(--chat-surface)); font: 700 .82rem/1 var(--chat-font); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), background-color .25s ease, color .2s ease; }
+html[data-color-mode='dark'] .lesson__stop b { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ball) 13%, var(--chat-surface)); }
+.lesson__stop:is(.is-current, .is-done) b { color: #fff; background: var(--ball); }
+.lesson__stop.is-current b { transform: scale(1.14); }
+.lesson__stop:hover:not(.is-current) b { transform: scale(1.08); }
+.lesson button:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+
+/* At the end Danoa is in the middle of the party, not on the path. */
+.lesson.is-finished .lesson__walker { opacity: 0; }
+
+/* ---------- The step ---------- */
+.lesson__stage { display: grid; touch-action: pan-y; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .lesson .lesson__steps { display: grid; grid-area: 1 / 1; margin: 0 !important; padding: 10px 0 14px; list-style: none; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .lesson .lesson__step { display: flex; gap: 12px; margin: 0 !important; padding: 0; white-space: normal; }
+.lesson.is-stepping .lesson__step { grid-area: 1 / 1; visibility: hidden; }
+.lesson.is-stepping .lesson__step.is-shown { visibility: visible; }
+.lesson__step.came-next { animation: lesson-next .32s cubic-bezier(.25, 1, .4, 1); }
+.lesson__step.came-back { animation: lesson-back .32s cubic-bezier(.25, 1, .4, 1); }
+.lesson.is-stepping .lesson__number { display: none; }
+.lesson__text { flex: 1 1 auto; min-width: 0; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .lesson .lesson__title { display: block; color: var(--chat-text) !important; font-size: 1.22em; font-weight: 800 !important; line-height: 1.6; text-align: start; overflow-wrap: anywhere; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .lesson .lesson__detail { margin: 4px 0 0 !important; color: var(--chat-text-secondary) !important; line-height: 1.95; text-align: start; overflow-wrap: anywhere; }
+
+/* ---------- All together ---------- */
+.lesson.is-all { background: color-mix(in srgb, var(--chat-brand) 7%, var(--chat-surface)); }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .lesson.is-all .lesson__steps { gap: 16px; padding-top: 4px; }
+.lesson.is-all .lesson__number { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; margin-top: 2px; border-radius: 50%; color: #fff; background: var(--ball); font: 700 .86rem/1 var(--chat-font); }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .lesson.is-all .lesson__title { font-size: 1.04em; }
+.lesson.is-all .lesson__step { animation: lesson-rise .3s ease both; }
+
+/* ---------- The end ---------- */
+.lesson__finish { display: grid; grid-area: 1 / 1; place-content: center; justify-items: center; gap: 8px; min-height: 88px; padding: 4px 0 12px; text-align: center; animation: lesson-rise .3s ease; }
+html[data-color-mode] .chat-shell.view-chat.chat-workspace .message-row.assistant .lesson .lesson__finish strong { color: var(--chat-text) !important; font-size: 1.12em; font-weight: 800 !important; }
+.lesson__party { position: relative; display: grid; }
+.lesson__party img { width: 46px; height: 46px; object-fit: contain; animation: lesson-cheer .6s ease 2; }
+.lesson__party i { position: absolute; top: 50%; left: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; opacity: 0; animation: lesson-burst .95s cubic-bezier(.15, .8, .4, 1) .1s; }
+.lesson__party i:nth-of-type(1) { --x: -78px; --y: -20px; background: var(--ball-1); }
+.lesson__party i:nth-of-type(2) { --x: -52px; --y: -46px; background: var(--ball-2); }
+.lesson__party i:nth-of-type(3) { --x: -16px; --y: -56px; background: #f7b731; }
+.lesson__party i:nth-of-type(4) { --x: 24px; --y: -54px; background: var(--ball-3); }
+.lesson__party i:nth-of-type(5) { --x: 56px; --y: -40px; background: var(--ball-4); }
+.lesson__party i:nth-of-type(6) { --x: 80px; --y: -14px; background: var(--ball-5); }
+.lesson__party i:nth-of-type(7) { --x: 62px; --y: 22px; background: var(--ball-1); }
+.lesson__party i:nth-of-type(8) { --x: -62px; --y: 22px; background: var(--ball-3); }
+
+/* ---------- Buttons ---------- */
+.lesson__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 42px; }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 0; border-radius: 999px; font: 600 .86rem/1.5 var(--chat-font); white-space: nowrap; cursor: pointer; transition: transform .15s ease, background-color .15s ease; -webkit-tap-highlight-color: transparent; }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar button:active:not(:disabled) { transform: scale(.95); }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar button:disabled { opacity: .5; cursor: not-allowed; }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar .lesson__main { min-width: 116px; padding: 0 18px; color: #fff; background: var(--ball); font-weight: 700; }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar .lesson__soft { padding: 0 14px; color: var(--chat-text-secondary); background: color-mix(in srgb, var(--chat-text) 7%, transparent); }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar .lesson__soft:hover:not(:disabled) { color: var(--chat-text); background: color-mix(in srgb, var(--chat-text) 12%, transparent); }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar .lesson__view { margin-inline-start: auto; padding: 0 8px; color: var(--chat-muted); background: none; font-size: .8rem; }
+html[data-color-mode] .chat-shell.view-chat .lesson__bar .lesson__view:hover { color: var(--chat-text); }
+.lesson__more { display: inline-flex; align-items: center; justify-content: center; min-width: 116px; min-height: 40px; }
+
+@keyframes lesson-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-9px) rotate(-8deg); } }
+@keyframes lesson-next { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes lesson-back { from { opacity: 0; transform: translateX(26px); } }
+@keyframes lesson-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes lesson-cheer { 0%, 100% { transform: none; } 30% { transform: translateY(-12px) rotate(-10deg); } 65% { transform: translateY(-6px) rotate(9deg); } }
+@keyframes lesson-burst { 0% { opacity: 0; transform: none; } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.6); } }
+
+@media (max-width: 767px) {
+  .lesson { margin-inline: -5px; padding: 12px 13px 14px; }
+  html[data-color-mode] .chat-shell.view-chat .lesson__bar button { min-height: 44px; }
+  html[data-color-mode] .chat-shell.view-chat .lesson__bar .lesson__main { flex: 1 1 116px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson, .lesson *, .lesson__step { animation: none !important; transition: none !important; }
+}

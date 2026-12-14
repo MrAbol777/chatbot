@@ -5,7 +5,7 @@ export interface TextMap {
 }
 
 /** UI chrome and code are not read aloud: buttons, hidden decoration and code blocks. */
-const SKIPPED = 'button, [aria-hidden="true"], .chatgpt-codeblock';
+const SKIPPED = 'button, [aria-hidden="true"], [data-not-spoken], .chatgpt-codeblock';
 
 export function collectTextMap(root: HTMLElement): TextMap {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {

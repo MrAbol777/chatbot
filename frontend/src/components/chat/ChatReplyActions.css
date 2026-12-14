@@ -35,25 +35,16 @@ html[data-color-mode] .chat-shell.view-chat .reply-action:active:not(:disabled) 
 html[data-color-mode] .chat-shell.view-chat .reply-action:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
 html[data-color-mode] .chat-shell.view-chat .reply-action:disabled { opacity: .5; cursor: not-allowed; }
 
-/* The latest answer: real buttons with words. Older answers: icons only. */
-html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action {
-  min-height: 38px;
-  padding: 0 13px;
-  border-color: var(--chat-border);
-  color: var(--chat-text-secondary);
-  background: var(--chat-surface);
-}
-html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action svg { color: var(--tone); }
-html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action:is(:hover, .is-on):not(:disabled) {
-  border-color: color-mix(in srgb, var(--tone) 40%, transparent);
-  color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 12%, var(--chat-surface));
-}
-html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action--read {
-  border-color: transparent;
-  color: var(--chat-brand);
-  background: var(--chat-brand-soft);
-}
+/* The latest answer: one slim capsule with words, then copy and retry as quiet
+   icons. Older answers keep icons only. */
+html[data-color-mode] .chat-shell.view-chat .reply-actions { gap: 4px; }
+.reply-actions__main { display: inline-flex; align-items: center; gap: 2px; }
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-actions__main { padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--chat-text) 5%, transparent); }
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action { min-height: 32px; padding: 0 11px; color: var(--chat-text-secondary); font-size: .8rem; font-weight: 500; }
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action svg { width: 16px; height: 16px; }
+html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action:is(:hover, .is-on):not(:disabled) { color: var(--tone); background: var(--chat-surface); box-shadow: 0 1px 4px rgba(24, 10, 60, .12); }
+html[data-color-mode] .chat-shell.view-chat .reply-actions .chatgpt-action-btn { color: var(--chat-muted); }
+html[data-color-mode] .chat-shell.view-chat .reply-actions .chatgpt-action-btn svg { width: 16px; height: 16px; }
 .reply-actions:not(.is-latest) .reply-action__label { display: none; }
 .reply-actions__tools { display: inline-flex; gap: 2px; }
 
@@ -91,7 +82,11 @@ html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-acti
 
 @media (max-width: 767px) {
   html[data-color-mode] .chat-shell.view-chat .reply-action { min-width: 44px; min-height: 44px; }
-  html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action { min-height: 44px; padding: 0 11px; gap: 5px; }
+  html[data-color-mode] .chat-shell.view-chat .reply-actions { gap: 0; flex-wrap: nowrap; }
+  html[data-color-mode] .chat-shell.view-chat .reply-actions.is-latest .reply-action { min-width: 0; min-height: 40px; padding: 0 9px; gap: 4px; }
+  .reply-actions__main { gap: 0; }
+  .reply-actions__tools { gap: 0; }
+  html[data-color-mode] .chat-shell.view-chat.chat-workspace .reply-actions .chatgpt-action-btn { width: 36px; min-width: 36px; }
 }
 
 /* ---------- The child's own message: a bright bubble that pops in ---------- */

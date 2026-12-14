@@ -1,3 +1,4 @@
+import { askAsText } from './danoaAsk';
 import { ChatMessage, Conversation } from '../types';
 import { readWebSearch } from '../services/webSearch';
 import {
@@ -154,8 +155,9 @@ export const isInternalDocumentLeak = (content: string | undefined): boolean => 
   return hits >= 3;
 };
 
+/** An answer as plain text: no image data, and Danoa's question in words. */
 export const withoutTeachingImageData = (content: string): string =>
-  content.split('\n```danoa-images', 1)[0].trimEnd();
+  askAsText(content.split('\n```danoa-images', 1)[0]).trimEnd();
 
 /** What to show for a message. Display only: stored content is never rewritten. */
 export const getDisplayContent = (message: Pick<ChatMessage, 'role' | 'content'>): string =>

@@ -1,12 +1,15 @@
 import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import Icon from '../Icon';
+import Icon, { type IconName } from '../Icon';
 import { ChatMessage, ImageStudioHandoff } from '../../types';
 import { ImagePreviewState, type AttachmentStatus } from '../../types/chat.types';
 import { formatMessageTime, getDisplayContent, withoutTeachingImageData } from '../../utils/chatMessages';
 import MessageImage from './MessageImage';
-import { TeachingFlow, TeachingImages } from './ChatTeachingVisuals';
+import { TeachingImages } from './ChatTeachingVisuals';
+import { STEP_SPOKEN_EVENT, StepLesson } from './StepLesson';
+import { findAsk, readAskQuestions } from '../../utils/danoaAsk';
+import './AskPanel.css';
 import InsufficientBalanceNotice from '../InsufficientBalanceNotice';
 import { WebSearchSources } from './WebSearchSources';
 import { collectTextMap, rangeFor, setSpeakingHighlight } from './speechHighlight';
@@ -33,6 +36,8 @@ interface ChatMessageItemProps {
   /** Ask the same question again with the deepest web search. */
   onSearchDeeper?: (message: ChatMessage) => void;
   onOpenImagePreview: (image: ImagePreviewState) => void;
+  /** Set for the last message while Danoa's question in it waits for an answer. */
+  askState?: { isOpen: boolean; onOpen?: () => void };
   lastMessageRef?: React.Ref<HTMLDivElement>;
   botMessageRef?: React.Ref<HTMLDivElement>;
 }
@@ -126,6 +131,25 @@ interface CodeLineActions {
 }
 const CodeLineActionsContext = React.createContext<CodeLineActions | null>(null);
 
+/** Where Danoa's question stands; only the newest one can still be answered in the panel. */
+interface AskState { isOpen: boolean; onOpen?: () => void }
+const AskStateContext = React.createContext<AskState | null>(null);
+
+const AskNote: React.FC<{ content: string }> = ({ content }) => {
+  const ask = useContext(AskStateContext);
+  const questions = readAskQuestions(content);
+  // Not a usable question: show the words rather than losing them.
+  if (!questions.length) return <p>{content}</p>;
+  return (
+    <div className={`ask-note ${ask?.isOpen ? 'is-open' : ''}`} dir="rtl">
+      {questions.map((question) => <p key={question.text}><span dir="auto">{question.text}</span></p>)}
+      {ask && !ask.isOpen && ask.onOpen ? (
+        <button type="button" onClick={ask.onOpen}>گزینه‌ها رو نشونم بده<Icon name="chevron-left" size={14} aria-hidden="true" /></button>
+      ) : null}
+    </div>
+  );
+};
+
 const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ children }) => {
   // Markdown's pre element identifies a block even when no language is given.
   const code = React.Children.toArray(children)[0];
@@ -167,7 +191,8 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
   const copied = copyStatus === 'copied';
 
   if (isAirplaneRollDiagram) return <AirplaneRollDiagram />;
-  if (lang === 'danoa-flow') return isStreaming ? null : <TeachingFlow content={codeString} />;
+  if (lang === 'danoa-flow') return <StepLesson content={codeString} isStreaming={isStreaming} />;
+  if (lang === 'danoa-ask') return isStreaming ? null : <AskNote content={codeString} />;
   if (lang === 'danoa-images') return isStreaming ? null : <TeachingImages content={codeString} />;
   if (lang === 'danoa-image-query') return null;
 
@@ -224,13 +249,15 @@ const CodeBlockComponent: React.FC<React.ComponentPropsWithoutRef<'pre'>> = ({ c
   );
 };
 
+const SUGGESTION_ICONS: IconName[] = ['chat-bubble', 'sparkles', 'lightbulb', 'rocket'];
+
 const markdownComponents: Components = {
   h1: ({ children }) => <AnswerHeading level={1}>{children}</AnswerHeading>,
   h2: ({ children }) => <AnswerHeading level={2}>{children}</AnswerHeading>,
   h3: ({ children }) => <AnswerHeading level={3}>{children}</AnswerHeading>,
   h4: ({ children }) => <AnswerHeading level={4}>{children}</AnswerHeading>,
   strong: ({ children }) => <AnswerTerm>{children}</AnswerTerm>,
-  ol: ({ children, start }) => <AnswerSteps start={start}>{children}</AnswerSteps>,
+  ol: ({ children, start, node }) => <AnswerSteps start={start} node={node}>{children}</AnswerSteps>,
   ul: ({ children, className }) => <AnswerBullets className={className}>{children}</AnswerBullets>,
   li: ({ children, className }) => <AnswerItem className={className}>{children}</AnswerItem>,
   pre: CodeBlockComponent,
@@ -272,6 +299,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   onSendMessage,
   onSearchDeeper,
   onOpenImagePreview,
+  askState,
   lastMessageRef,
   botMessageRef
 }) => {
@@ -286,7 +314,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const isWaiting = message.streamStatus === 'streaming' && !displayContent;
 
   const isStreamingNow = message.streamStatus === 'streaming';
-  const isWritingCode = isStreamingNow && displayContent.includes('```');
+  // An open fence at the end of the text, unless it is one of Danoa's own visuals.
+  const fenceParts = isStreamingNow ? displayContent.split('```') : [];
+  const isWritingCode = fenceParts.length > 1 && fenceParts.length % 2 === 0 && !fenceParts[fenceParts.length - 1].startsWith('danoa-');
   const lineActions = React.useMemo<CodeLineActions | null>(
     () => (isAssistant && !isStreamingNow ? { onAskLine: (line: string) => onSendMessage(buildExplainLineMessage(line)), disabled: isSending } : null),
     [isAssistant, isStreamingNow, isSending, onSendMessage]
@@ -295,19 +325,22 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     () => (isAssistant && !isStreamingNow ? { onAsk: (text: string) => onSendMessage(text), disabled: isSending } : null),
     [isAssistant, isStreamingNow, isSending, onSendMessage]
   );
-  const showNextChips = isAssistant && isLastAssistant && (!message.streamStatus || message.streamStatus === 'completed')
-    && Boolean(displayContent.trim()) && !message.imageStudioRedirect && !message.billingError
-    && !message.followups?.length; // Server suggestions already offer the next step.
+  const asksChild = React.useMemo(() => isAssistant && !isStreamingNow && Boolean(findAsk(displayContent)), [isAssistant, isStreamingNow, displayContent]);
+  const showNextChips = isAssistant && !asksChild && isLastAssistant && (!message.streamStatus || message.streamStatus === 'completed')
+    && Boolean(displayContent.trim()) && !message.imageStudioRedirect && !message.billingError;
   // An answer built from a web search that was not already the deepest one.
-  const canSearchDeeper = Boolean(onSearchDeeper) && isAssistant && isLastAssistant
+  const canSearchDeeper = Boolean(onSearchDeeper) && !asksChild && isAssistant && isLastAssistant
     && (!message.streamStatus || message.streamStatus === 'completed')
     && Boolean(message.webSearch?.sources.length || message.webSearch?.queries.length) && message.webSearch?.level !== 'high';
   const nextChips = React.useMemo(() => {
     if (!showNextChips) return [];
-    const chips = buildFollowupChips(displayContent);
+    // Suggestions written for this very answer beat the general ones.
+    const chips = message.followups?.length
+      ? message.followups.map((label, index) => ({ label, icon: SUGGESTION_ICONS[index % SUGGESTION_ICONS.length] }))
+      : buildFollowupChips(displayContent);
     // "بیشتر بگرد" and "بیشتر بگو" side by side are too alike to tell apart.
     return canSearchDeeper ? chips.filter((chip) => chip.label !== 'بیشتر بگو') : chips;
-  }, [showNextChips, displayContent, canSearchDeeper]);
+  }, [showNextChips, displayContent, canSearchDeeper, message.followups]);
 
   const handleCopyContent = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.clipboard && displayContent) {
@@ -358,6 +391,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       const wordEnd = rest.search(/\s/);
       const length = event.charLength || (wordEnd > 0 ? wordEnd : rest.length || 1);
       const range = rangeFor(map, event.charIndex, event.charIndex + length);
+      // A lesson shows one step at a time: turn to the step being read.
+      range?.startContainer.parentElement?.closest('[data-step]')?.dispatchEvent(new CustomEvent(STEP_SPOKEN_EVENT, { bubbles: true }));
       setSpeakingHighlight(range);
       if (range && scroller && !readerScrolled) {
         const rect = range.getBoundingClientRect();
@@ -407,6 +442,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           <div className="chat-reply__content" dir={isWaiting ? 'rtl' : 'auto'} ref={contentRef}>
             {displayContent ? (
               <StreamingMarkdownContext.Provider value={message.streamStatus === 'streaming'}>
+                <AskStateContext.Provider value={askState ?? null}>
                 <AnswerActionsContext.Provider value={answerActions}>
                 <CodeLineActionsContext.Provider value={lineActions}>
                   {HAS_MATH.test(displayContent) ? (
@@ -418,6 +454,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   )}
                 </CodeLineActionsContext.Provider>
                 </AnswerActionsContext.Provider>
+                </AskStateContext.Provider>
               </StreamingMarkdownContext.Provider>
             ) : null}
             {isWaiting ? <ChatWaiting /> : null}
@@ -483,9 +520,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           ) : null}
 
           {/* Response actions stay outside the direction-sensitive markdown. */}
-          {(!message.streamStatus || message.streamStatus === 'completed') && displayContent.trim() ? (
+          {(!message.streamStatus || message.streamStatus === 'completed') && displayContent.trim() && !askState?.isOpen ? (
             <ChatReplyActions
-              isLatest={isLastAssistant}
+              isLatest={isLastAssistant && !asksChild}
               isSending={isSending}
               feedback={feedback}
               onFeedback={(rating) => onFeedback(message, rating)}
@@ -497,21 +534,6 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               onCopy={handleCopyContent}
               onRetry={() => onRetryStreamMessage(message)}
             />
-          ) : null}
-
-          {isLastAssistant && !isSending && message.streamStatus === 'completed' && message.followups?.length ? (
-            <div className="chat-followups" role="group" aria-label="ادامه‌ی گفتگو">
-              {message.followups.map((text) => (
-                <button
-                  key={text}
-                  type="button"
-                  className="chat-followup-chip"
-                  onClick={() => onSendMessage(text)}
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
           ) : null}
 
           {nextChips.length || canSearchDeeper ? (

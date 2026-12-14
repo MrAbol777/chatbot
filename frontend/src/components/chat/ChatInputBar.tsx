@@ -90,6 +90,8 @@ interface ChatInputBarProps {
   onOpenStarterIdeas: () => void;
   onStartFileSummary?: () => void;
   starterIdeasOpen?: boolean;
+  /** Danoa's question; it takes the place of the message box, whose draft is kept. */
+  askPanel?: React.ReactNode;
   /** Search settings for the tools menu when the server offers search. */
   /** The "search the internet" switch; absent when the server offers no search. */
   webSearch?: {
@@ -102,6 +104,7 @@ interface ChatInputBarProps {
 }
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
+  askPanel,
   attachments,
   documentAttachments,
   isMobileKeyboardOpen,
@@ -304,7 +307,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
 
   return (
     <footer
-      className="input-area danoa-input-area chat-composer"
+      className={`input-area danoa-input-area chat-composer ${askPanel ? 'is-asking' : ''}`}
       ref={inputAreaRef}
       data-file-drag-over={fileOverComposer || undefined}
       onDragOver={(event) => {
@@ -381,6 +384,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
           </>
         ) : null}
 
+        {askPanel}
         <div ref={composerRef} className={`composer-row danoa-composer-capsule chatgpt-composer-capsule ${isRecording ? 'recording' : ''} ${shouldShowSendAction ? 'has-action' : 'voice-action'}`}>
           {/* Row 1: Textarea Message Field */}
           <div className={`composer-card danoa-composer-inner chatgpt-composer-inner ${isRecording ? 'recording' : ''} ${canSendMessage ? 'ready' : ''}`}>
