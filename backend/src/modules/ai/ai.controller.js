@@ -1030,7 +1030,15 @@ function createAiController({
         const promptFlags = await aiService.getPromptFlags(authenticatedUserId, { source: settingsSource }).catch(() => null);
         if (promptFlags && promptFlags.optimizerChatEnabled === false) optimizerEnabledForChat = false;
       }
+      // A text turn with no picture around is answered from the words the child
+      // wrote: the chat model already gets the original text, so the rewrite
+      // would only add a model call before the first word. Pictures still need
+      // it: routing and image understanding read the rewritten request.
+      const hasImageContext = routeContext.hasCurrentImageAttachment
+        || routeContext.hasPreviousUploadedImage
+        || routeContext.hasPreviousGeneratedImage;
       if (
+        hasImageContext &&
         !shouldRedirectToImageStudio &&
         rawMessage &&
         !requestedDocumentIds.length &&

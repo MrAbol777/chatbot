@@ -75,10 +75,16 @@ function normalizeResults(data, { blockedDomains = [], limit = 10 } = {}) {
   return results;
 }
 
-function createSearxngClient({ httpClient, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console } = {}) {
+// A host name that does not resolve will not start resolving on a retry, and
+// each try can take seconds while the child waits for the first word.
+const UNKNOWN_HOST_PAUSE_MS = 60_000;
+
+function createSearxngClient({ httpClient, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console, now = () => Date.now() } = {}) {
   if (!httpClient || typeof httpClient.get !== 'function') throw new Error('httpClient with get() is required');
+  const unknownUntil = new Map();
 
   async function attempt({ baseUrl, query, language, safesearch, timeoutMs, signal, images = false }) {
+    if (unknownUntil.get(baseUrl) > now()) throw searchError('SEARXNG_UNREACHABLE', 'host not found', { retryable: false });
     let response;
     try {
       response = await httpClient.get(`${baseUrl}/search`, {
@@ -95,7 +101,12 @@ function createSearxngClient({ httpClient, sleep = (ms) => new Promise((resolve)
       });
     } catch (error) {
       if (signal?.aborted) throw searchError('SEARCH_ABORTED');
-      throw searchError('SEARXNG_UNREACHABLE', error?.message, { retryable: true });
+      const unknownHost = (error?.code || error?.cause?.code) === 'ENOTFOUND';
+      if (unknownHost) {
+        unknownUntil.set(baseUrl, now() + UNKNOWN_HOST_PAUSE_MS);
+        logger.warn?.('[web-search] searxng host not found; skipping it for a minute', { message: String(error.message || '').slice(0, 160) });
+      }
+      throw searchError('SEARXNG_UNREACHABLE', error?.message, { retryable: !unknownHost });
     }
     const status = Number(response?.status);
     if (status === 403) throw searchError('SEARXNG_FORBIDDEN', 'SearXNG refused the JSON format; enable it in settings.yml', { retryable: false });

@@ -57,7 +57,11 @@ const createTurns = () => {
   };
 };
 
-function setup({ pricingMode = 'token', failAfterDelta = false, documentRepository = null } = {}) {
+// With a picture in the conversation the optimizer still runs, so these turns
+// meter every kind of call.
+const PICTURE_HISTORY = [{ role: 'user', content: 'قبلی', images: [{ url: 'data:image/png;base64,AA==' }] }];
+
+function setup({ pricingMode = 'token', failAfterDelta = false, documentRepository = null, history = PICTURE_HISTORY } = {}) {
   const calls = [];
   const billing = {
     async reserve(input) {
@@ -96,7 +100,7 @@ function setup({ pricingMode = 'token', failAfterDelta = false, documentReposito
     errorsRepository: { logError: async () => undefined },
     usersRepository: { findUserById: async () => ({ user_id: 'user-1' }) },
     chatTurnsRepository: createTurns(),
-    conversationsRepository: { getConversationMessages: async () => [{ role: 'user', content: 'قبلی' }], ensureConversation: async () => null },
+    conversationsRepository: { getConversationMessages: async () => history, ensureConversation: async () => null },
     documentRepository,
     inputOptimizerService: {
       async optimizeInput({ text }) {
@@ -181,6 +185,13 @@ test('a token-billed stream is settled once, after the reply, with every call of
   ]);
   const done = res.events.find((event) => event.type === 'done');
   assert.deepEqual(done.noaCharge, { pricingMode: 'token', chargedNoa: '0.728850', freeNoa: '0.000000' });
+});
+
+test('a plain text turn is not charged for an optimizer call it no longer makes', async () => {
+  const { controller, calls } = setup({ history: [{ role: 'user', content: 'قبلی' }] });
+  await controller.postChat(createStreamRequest(), createStreamResponse());
+  const settle = calls.find((call) => call.op === 'settle');
+  assert.deepEqual(settle.usage.map((entry) => entry.model), ['gemini-2.5-flash', 'gemini-2.5-flash-lite']);
 });
 
 test('a token-billed stream cut off after output is settled from what it used', async () => {

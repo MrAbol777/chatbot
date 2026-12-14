@@ -111,3 +111,20 @@ test('an unconfigured instance, an empty query and an aborted search fail fast',
   controller.abort();
   await assert.rejects(idle.search({ ...base, signal: controller.signal }), { code: 'SEARCH_ABORTED' });
 });
+
+test('a host that does not resolve is tried once, then skipped for a minute', async () => {
+  let calls = 0;
+  let time = 1000;
+  const gone = createSearxngClient({
+    httpClient: { get: async () => { calls += 1; throw Object.assign(new Error('getaddrinfo ENOTFOUND searxng'), { code: 'ENOTFOUND' }); } },
+    sleep: async () => {}, logger: { warn() {} }, now: () => time
+  });
+  await assert.rejects(gone.search({ ...base, retries: 2 }), { code: 'SEARXNG_UNREACHABLE' });
+  assert.equal(calls, 1);
+  time += 30_000;
+  await assert.rejects(gone.search({ ...base, retries: 2 }), { code: 'SEARXNG_UNREACHABLE' });
+  assert.equal(calls, 1);
+  time += 31_000;
+  await assert.rejects(gone.search({ ...base, retries: 2 }), { code: 'SEARXNG_UNREACHABLE' });
+  assert.equal(calls, 2);
+});
