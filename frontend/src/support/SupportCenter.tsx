@@ -34,12 +34,13 @@ const NEW_REPLY_ANNOUNCEMENT = 'پاسخ جدید از پشتیبانی';
 const CLOSED_STATUSES = new Set(['resolved', 'closed']);
 
 // Presentation only: what Danoa says and suggests for each kind of request.
-const topics: Record<SupportCategory, { icon: IconName; say: string; subject: string; message: string }> = {
-  technical: { icon: 'alert-triangle', say: 'بگو چی کار نکرد تا با هم درستش کنیم.', subject: 'مثلاً: ساخت تصویر کامل نمی‌شود', message: 'چه اتفاقی افتاد؟ اگر پیغام خطایی دیدی، متنش را هم بنویس.' },
-  account: { icon: 'user', say: 'درباره‌ی حسابت سؤال داری؟ بنویس.', subject: 'مثلاً: اسمم اشتباه نوشته شده', message: 'بنویس چه چیزی در حسابت درست نیست.' },
-  billing: { icon: 'wallet', say: 'سؤال درباره‌ی نوآ یا پول؟ از یک بزرگ‌تر هم کمک بگیر.', subject: 'مثلاً: نوآی من اضافه نشده', message: 'بنویس کی واریز شد و چه چیزی پیش آمد.' },
-  suggestion: { icon: 'lightbulb', say: 'ایده داری؟ خیلی دوست داریم بشنویم!', subject: 'مثلاً: یک سبک نقاشی جدید', message: 'دوست داری دانوآ چه کار تازه‌ای بکند؟' },
-  other: { icon: 'chat-dots', say: 'هر چیز دیگری هم هست، همین‌جا بنویس.', subject: 'مثلاً: یک سؤال دارم', message: 'سؤالت را همین‌جا بنویس.' }
+type TopicTone = 'rose' | 'sky' | 'amber' | 'violet' | 'emerald';
+const topics: Record<SupportCategory, { icon: IconName; tone: TopicTone; say: string; subject: string; message: string }> = {
+  technical: { icon: 'alert-triangle', tone: 'rose', say: 'بگو چی کار نکرد تا با هم درستش کنیم.', subject: 'مثلاً: ساخت تصویر کامل نمی‌شود', message: 'چه اتفاقی افتاد؟ اگر پیغام خطایی دیدی، متنش را هم بنویس.' },
+  account: { icon: 'user', tone: 'sky', say: 'درباره‌ی حسابت سؤال داری؟ بنویس.', subject: 'مثلاً: اسمم اشتباه نوشته شده', message: 'بنویس چه چیزی در حسابت درست نیست.' },
+  billing: { icon: 'wallet', tone: 'amber', say: 'سؤال درباره‌ی نوآ یا پول؟ از یک بزرگ‌تر هم کمک بگیر.', subject: 'مثلاً: نوآی من اضافه نشده', message: 'بنویس کی واریز شد و چه چیزی پیش آمد.' },
+  suggestion: { icon: 'lightbulb', tone: 'violet', say: 'ایده داری؟ خیلی دوست داریم بشنویم!', subject: 'مثلاً: یک سبک نقاشی جدید', message: 'دوست داری دانوآ چه کار تازه‌ای بکند؟' },
+  other: { icon: 'chat-dots', tone: 'emerald', say: 'هر چیز دیگری هم هست، همین‌جا بنویس.', subject: 'مثلاً: یک سؤال دارم', message: 'سؤالت را همین‌جا بنویس.' }
 };
 
 type StepState = 'done' | 'now' | 'next';
@@ -380,10 +381,12 @@ function SupportCenter({ onBackToChat }: Props) {
     <main className="support-page" aria-labelledby="support-page-title" data-empty={isEmpty || undefined}>
       <div className="support-page__inner">
         <header className="support-page__header">
-          <button type="button" className="support-back" onClick={onBackToChat} aria-label="بازگشت به گفتگو">
-            <Icon name="chevron-right" size={20} aria-hidden="true" />
+          <button type="button" className="support-back" onClick={onBackToChat} aria-label="بازگشت به گفتگو" title="بازگشت به گفتگو">
+            <Icon name="chevron-right" size={18} aria-hidden="true" />
+            <span className="support-back__label" aria-hidden="true">بازگشت به گفتگو</span>
           </button>
           <h1 id="support-page-title">پشتیبانی</h1>
+          <span className="support-page__header-spacer" aria-hidden="true" />
         </header>
 
         {connectionLost ? <div className="support-connection" role="status"><Icon name="info-circle" size={16} aria-hidden="true" /><span>اتصال قطع است. با برقراری دوباره‌ی اتصال، پیام‌ها خودکار به‌روز می‌شوند.</span></div> : null}
@@ -391,16 +394,12 @@ function SupportCenter({ onBackToChat }: Props) {
 
         <div className="support-layout" data-pane={isEmpty ? 'detail' : pane} data-empty={isEmpty || undefined}>
         {isEmpty ? null : <Card className="support-list-card" padding="sm">
-          <div className="support-hello">
-            <div className="support-hello__row">
-              <img src={PUBLIC_ASSETS.danoaMark} alt="" width={48} height={48} />
-              <p>سلام! کمک می‌خواهی؟</p>
+          <div className="support-list-top">
+            <div className="support-list-top__title">
+              <h2 id="support-list-title" ref={listHeadingRef} tabIndex={-1}>درخواست‌های من</h2>
+              {listStatus === 'ready' ? <span className="support-count" aria-label={`${tickets.length.toLocaleString('fa-IR')} درخواست`}>{tickets.length.toLocaleString('fa-IR')}</span> : null}
             </div>
-            <Button id="support-create-request" className="support-page__create" onClick={openNew} startIcon={<Icon name="plus" size={20} aria-hidden="true" />}>درخواست جدید</Button>
-          </div>
-          <div className="support-list-card__header">
-            <h2 id="support-list-title" ref={listHeadingRef} tabIndex={-1}>درخواست‌های من</h2>
-            {listStatus === 'ready' ? <span className="support-count" aria-label={`${tickets.length.toLocaleString('fa-IR')} درخواست`}>{tickets.length.toLocaleString('fa-IR')}</span> : null}
+            <Button id="support-create-request" className="support-page__create" size="sm" onClick={openNew} startIcon={<Icon name="plus" size={16} aria-hidden="true" />}>درخواست جدید</Button>
           </div>
           {listStatus === 'ready' && tickets.length > 0 ? (
             <div className="support-list-filters">
@@ -437,7 +436,7 @@ function SupportCenter({ onBackToChat }: Props) {
                   const active = ticket.id === selectedId && !showNew;
                   return (
                     <li key={ticket.id}>
-                      <button type="button" className={`support-ticket-row${active ? ' is-active' : ''}${ticket.status === 'waiting_user' ? ' is-waiting' : ''}`} onClick={() => openTicket(ticket.id)} aria-current={active ? 'true' : undefined}>
+                      <button type="button" className={`support-ticket-row${active ? ' is-active' : ''}${ticket.status === 'waiting_user' ? ' is-waiting' : ''}`} data-category={ticket.category} onClick={() => openTicket(ticket.id)} aria-current={active ? 'true' : undefined}>
                         <span className="support-ticket-row__icon" aria-hidden="true"><Icon name={topics[ticket.category]?.icon || 'chat-dots'} size={20} /></span>
                         <span className="support-ticket-row__copy">
                           <strong title={ticket.subject}>{ticket.subject}</strong>
@@ -460,12 +459,14 @@ function SupportCenter({ onBackToChat }: Props) {
           {formVisible ? (
             <form className="support-form" onSubmit={handleCreate} noValidate aria-labelledby="support-form-title">
               <div className="support-form__head">
-                <img src={PUBLIC_ASSETS.danoaMark} alt="" width={56} height={56} />
-                <div className="support-form__bubble">
+                <span className="support-form__mark" aria-hidden="true">
+                  <img src={PUBLIC_ASSETS.danoaMark} alt="" width={32} height={32} />
+                </span>
+                <div className="support-form__intro">
                   <h2 id="support-form-title">چطور کمکت کنم؟</h2>
                   <p key={category} aria-live="polite">{topics[category].say}</p>
                 </div>
-                {isEmpty ? null : <button type="button" className="support-close" onClick={closeNew} aria-label="بستن فرم"><Icon name="x-close" size={20} aria-hidden="true" /></button>}
+                {isEmpty ? null : <button type="button" className="support-close" onClick={closeNew} aria-label="بستن فرم"><Icon name="x-close" size={18} aria-hidden="true" /></button>}
               </div>
               <fieldset className="support-form__fields" disabled={creating}>
                 <legend className="support-sr-only">اطلاعات درخواست</legend>
@@ -473,26 +474,30 @@ function SupportCenter({ onBackToChat }: Props) {
                   <legend>نوع درخواست</legend>
                   <div className="support-topics__grid">
                     {(Object.entries(supportCategoryLabels) as Array<[SupportCategory, string]>).map(([value, label]) => (
-                      <label key={value} className="support-topic">
+                      <label key={value} className={`support-topic support-topic--${topics[value].tone}`}>
                         <input type="radio" name={topicName} value={value} checked={category === value} onChange={() => setCategory(value)} />
-                        <span className="support-topic__icon" aria-hidden="true"><Icon name={topics[value].icon} size={22} /></span>
-                        <span>{label}</span>
+                        <span className="support-topic__icon" aria-hidden="true"><Icon name={topics[value].icon} size={18} /></span>
+                        <span className="support-topic__label">{label}</span>
                       </label>
                     ))}
                   </div>
                 </fieldset>
                 <TextField ref={subjectRef} label="موضوع" aria-label="موضوع" value={subject} onChange={(event) => { setSubject(event.target.value); setFieldErrors((current) => ({ ...current, subject: undefined })); }} placeholder={topics[category].subject} maxLength={255} aria-required="true" errorText={fieldErrors.subject} />
-                <TextAreaField ref={messageRef} label="توضیح مشکل" aria-label="توضیح مشکل" value={message} onChange={(event) => { setMessage(event.target.value); setFieldErrors((current) => ({ ...current, message: undefined })); }} onKeyDown={submitOnShortcut} placeholder={topics[category].message} rows={4} maxLength={10000} aria-required="true" helperText="هرچه بیشتر توضیح بدهی، زودتر می‌فهمیم چه شده." errorText={fieldErrors.message} />
+                <TextAreaField ref={messageRef} label="توضیح مشکل" aria-label="توضیح مشکل" value={message} onChange={(event) => { setMessage(event.target.value); setFieldErrors((current) => ({ ...current, message: undefined })); }} onKeyDown={submitOnShortcut} placeholder={topics[category].message} rows={3} maxLength={10000} aria-required="true" helperText="هرچه بیشتر توضیح بدهی، زودتر می‌فهمیم چه شده." errorText={fieldErrors.message} />
               </fieldset>
               <div className="support-form__footer">
-                <p className="support-form__privacy"><Icon name="shield" size={15} aria-hidden="true" /><span>آدرس صفحه، نوع مرورگر و اندازه‌ی صفحه همراه درخواست ثبت می‌شود؛ محتوای گفتگوی بچه ارسال نمی‌شود.</span></p>
                 {formError ? <div ref={formErrorRef} className="support-form__error"><InlineMessage text={formError} variant="error" /></div> : null}
-                <Button type="submit" loading={creating} startIcon={<Icon name="send" size={16} aria-hidden="true" />} aria-keyshortcuts="Control+Enter">ثبت درخواست</Button>
+                <div className="support-form__footer-row">
+                  <p className="support-form__privacy"><Icon name="shield" size={15} aria-hidden="true" /><span>آدرس صفحه، نوع مرورگر و اندازه‌ی صفحه همراه درخواست ثبت می‌شود؛ محتوای گفتگوی بچه ارسال نمی‌شود.</span></p>
+                  <Button type="submit" loading={creating} startIcon={<Icon name="send" size={16} aria-hidden="true" />} aria-keyshortcuts="Control+Enter">ثبت درخواست</Button>
+                </div>
               </div>
             </form>
           ) : activeTicket ? (
             <section className="support-thread" aria-labelledby="support-thread-title">
-              <button type="button" className="support-list-back" onClick={() => { focusListRef.current = true; setPane('list'); }}><Icon name="chevron-right" size={18} aria-hidden="true" />بازگشت به لیست</button>
+              <div className="support-thread-nav">
+                <button type="button" className="support-list-back" onClick={() => { focusListRef.current = true; setPane('list'); }}><Icon name="chevron-right" size={18} aria-hidden="true" />بازگشت به لیست</button>
+              </div>
               <div className="support-thread-header">
                 <div className="support-thread-header__copy">
                   <div className="support-thread-header__meta">
