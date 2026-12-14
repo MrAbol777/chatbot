@@ -2,8 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { Button, TextField, InlineMessage } from '../../design-system/components';
 import { filterLocalizedDigits, normalizeLocalizedDigits, sanitizePhoneTyping } from '../../utils/chatMessages';
 import { AuthMode, LandingStep } from '../../types/chat.types';
-import { PUBLIC_ASSETS } from '../../config/publicAssets';
 import Icon from '../Icon';
+import { AuthBuddy, BuddyMood } from './AuthBuddy';
 import './AuthForm.css';
 
 type VerificationNoticeVariant = 'error' | 'success' | 'warning' | 'info';
@@ -65,10 +65,56 @@ const PHONE_INPUT_MAX_CHARS = 17;
 const OTP_LENGTH = 5;
 /** The last age chip stands for "this age or older". */
 const AGE_OPTIONS_MAX = 14;
+/** Only used to animate Danoa's eyes along the number; validation stays in App. */
+const PHONE_DIGITS = 11;
+const LOOKS_LIKE_MOBILE = /^09\d{9}$/;
 
 const PHONE_STEP_SUBTITLE = 'اگر حساب نداشته باشید، همین‌جا ساخته می‌شود.';
 
 const toPersianDigits = (value: number | string) => String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
+
+const STEP_NAMES = ['شماره', 'کد', 'اسم'];
+
+/** Keeps a long name from pushing Danoa's speech bubble onto a third line. */
+const shortName = (value: string) => (value.length > 14 ? `${value.slice(0, 13)}…` : value);
+
+const ageWords = (value: string) =>
+  Number(value) >= AGE_OPTIONS_MAX ? `${toPersianDigits(AGE_OPTIONS_MAX)} سال به بالا` : `${toPersianDigits(value)} ساله`;
+
+function PageSteps({ current, total }: { current: number; total: number }) {
+  return (
+    <ol className="auth-steps" aria-label={`مرحله ${toPersianDigits(current)} از ${toPersianDigits(total)}`}>
+      {STEP_NAMES.slice(0, total).map((label, index) => {
+        const state = index + 1 < current ? 'is-done' : index + 1 === current ? 'is-current' : '';
+        return (
+          <li key={label} className={`auth-steps__item ${state}`} aria-current={index + 1 === current ? 'step' : undefined}>
+            <span className="auth-steps__dot" aria-hidden="true">{index + 1 < current ? '✓' : toPersianDigits(index + 1)}</span>
+            <span className="auth-steps__label">{label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** A small clock face that empties while the resend button waits. */
+function RetryRing({ seconds, total }: { seconds: number; total: number }) {
+  const circumference = 2 * Math.PI * 9;
+  const left = total > 0 ? Math.min(1, seconds / total) : 0;
+  return (
+    <svg className="auth-retry-ring" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" />
+      <circle
+        className="auth-retry-ring__left"
+        cx="12"
+        cy="12"
+        r="9"
+        strokeDasharray={circumference}
+        strokeDashoffset={circumference * (1 - left)}
+      />
+    </svg>
+  );
+}
 
 export const AuthForm: React.FC<AuthFormProps> = ({
   includeLanding = true,
@@ -132,6 +178,11 @@ export const AuthForm: React.FC<AuthFormProps> = ({
       };
   const ageOptions = Array.from({ length: Math.max(0, AGE_OPTIONS_MAX - ageMin + 1) }, (_, index) => ageMin + index);
 
+  // The resend ring needs the length of the current wait, which only the first tick tells us.
+  const retryTotalRef = useRef(0);
+  if (verificationRetrySeconds <= 0) retryTotalRef.current = 0;
+  else if (verificationRetrySeconds > retryTotalRef.current) retryTotalRef.current = verificationRetrySeconds;
+
   useEffect(() => {
     if (registrationStep !== 2) return;
     const frame = window.requestAnimationFrame(() => verificationCodeInputRef.current?.focus());
@@ -168,10 +219,8 @@ export const AuthForm: React.FC<AuthFormProps> = ({
   const maskPhone = (value: string) => {
     const normalized = normalizeLocalizedDigits(value).replace(/\D/g, '');
     if (normalized.length < 8) return value || '09XXXXXXXXX';
-    return `${normalized.slice(0, 4)} *** ${normalized.slice(-4)}`;
+    return toPersianDigits(`${normalized.slice(0, 4)} *** ${normalized.slice(-4)}`);
   };
-
-  const progressLabel = (step: number) => `مرحله ${toPersianDigits(step)} از ${toPersianDigits(totalAuthSteps)}`;
 
   const renderVianaAction = () => (
     <div className="viana-auth-section">
@@ -198,71 +247,92 @@ export const AuthForm: React.FC<AuthFormProps> = ({
     </div>
   );
 
+  const isEntry = includeLanding && landingStep === 'landing';
+  const childName = name.trim();
+  const childAge = normalizeLocalizedDigits(age);
+  const phoneDigits = normalizeLocalizedDigits(phone).replace(/\D/g, '');
+  const step = isEntry ? 1 : registrationStep;
+
+  // What Danoa feels and says. Decorative only: every fact it mentions is also in the form itself.
+  const buddy = ((): { mood: BuddyMood; line: string; lookX?: number; lookY?: number; plane?: 'depart' | 'arrive'; burstKey?: string } => {
+    if (step === 1) {
+      if (errors.phone) return { mood: 'worry', line: 'اِ! این شماره یه جوریه. یه نگاه دیگه بندازیم؟' };
+      if (isCheckingPhone || isSendingVerification) return { mood: 'think', line: 'دارم کد رو برات می‌فرستم', lookX: -1, lookY: -1, plane: 'depart' };
+      if (vianaRedirecting) return { mood: 'think', line: 'دارم می‌برمت پیش Viana', lookY: -1 };
+      if (!phoneDigits) return { mood: 'idle', line: 'سلام! من دانوآم. شماره‌ات رو بنویس، یه کد برات می‌فرستم.' };
+      const progress = Math.min(phoneDigits.length, PHONE_DIGITS) / PHONE_DIGITS;
+      if (LOOKS_LIKE_MOBILE.test(phoneDigits)) {
+        return verificationRetrySeconds > 0
+          ? { mood: 'wait', line: `یه نفس عمیق... ${toPersianDigits(verificationRetrySeconds)} ثانیه دیگه.`, lookY: -1 }
+          : { mood: 'happy', line: 'آفرین، کامل شد! حالا «دریافت کد تأیید» رو بزن.' };
+      }
+      const left = PHONE_DIGITS - phoneDigits.length;
+      return {
+        mood: 'look',
+        line: left > 0 ? `دارم می‌خونم... ${toPersianDigits(left)} رقم دیگه.` : 'هوم، دارم می‌خونمش...',
+        lookX: progress * 2 - 1,
+        lookY: 1
+      };
+    }
+    if (step === 2) {
+      if (errors.code || verificationNoticeVariant === 'error') return { mood: 'worry', line: 'هوم... این یکی جور درنیومد. دوباره امتحان کنیم؟' };
+      if (isVerifyingCode) return { mood: 'think', line: 'دارم کد رو نگاه می‌کنم', lookY: -1 };
+      if (isSendingVerification) return { mood: 'think', line: 'یه کد تازه تو راهه', lookY: -1, plane: 'depart' };
+      if (normalizedCode.length >= OTP_LENGTH) return { mood: 'happy', line: 'همه‌ش اومد!' };
+      if (normalizedCode.length > 0) {
+        return {
+          mood: 'look',
+          line: `${toPersianDigits(OTP_LENGTH - normalizedCode.length)} تای دیگه!`,
+          lookX: (normalizedCode.length / OTP_LENGTH) * 2 - 1,
+          lookY: 1
+        };
+      }
+      return verificationRetrySeconds > 0
+        ? { mood: 'wait', line: 'پیامکت تو راهه! چشمم به آسمونه...', lookX: 1, lookY: -1, plane: 'arrive' }
+        : { mood: 'idle', line: 'پیامک نرسید؟ می‌تونم دوباره بفرستم.' };
+    }
+    if (errors.name || errors.age) return { mood: 'worry', line: 'یه چیزی جا افتاده. پایین نوشتمش.' };
+    if (isCompletingProfile) return { mood: 'think', line: 'دارم دفترِ «چرا»ها رو آماده می‌کنم', lookY: -1 };
+    if (childName && childAge) {
+      return {
+        mood: 'love',
+        line: `سلام ${shortName(childName)}! ${ageWords(childAge)}؟ کلی «چرا» داریم با هم!`,
+        burstKey: `${childAge}`
+      };
+    }
+    if (childName) return { mood: 'happy', line: `سلام ${shortName(childName)}! خوشحالم می‌بینمت. چند سالته؟`, lookY: 1 };
+    if (childAge) return { mood: 'look', line: `${ageWords(childAge)}! اسمش چیه؟`, lookY: 1 };
+    return { mood: 'idle', line: 'اسم بچه‌تون چیه؟ می‌خوام بهش سلام کنم!' };
+  })();
+
+  const renderBuddy = () => <AuthBuddy {...buddy} />;
+
+  const renderBack = (onClick: () => void) => (
+    <button type="button" className="auth-back-btn" onClick={onClick}>
+      <Icon name="chevron-right" size={18} aria-hidden="true" />
+      <span>بازگشت</span>
+    </button>
+  );
+
+  const codeRowState = errors.code
+    ? ' is-error'
+    : isVerifyingCode
+      ? ' is-checking'
+      : normalizedCode.length >= OTP_LENGTH
+        ? ' is-complete'
+        : '';
+
   return (
     <>
-      {includeLanding && landingStep === 'landing' ? (
+      {isEntry || registrationStep === 1 ? (
         <form
-          className={`${authCardClass} auth-card--entry`}
+          className={`${authCardClass} auth-card--phone${isEntry ? ' auth-card--entry' : ''}`}
           onSubmit={onRegisterStepOne}
           data-clarity-mask="true"
           aria-busy={isCheckingPhone || isSendingVerification}
         >
-          <div className="auth-brand">
-            <span className="auth-logo-mark" aria-hidden="true"><img src={PUBLIC_ASSETS.brandMark} alt="" /></span>
-            <div>
-              <p className="auth-eyebrow">دانوآ</p>
-              <h1>ورود یا ساخت حساب</h1>
-            </div>
-          </div>
-          <p className="subtitle">{PHONE_STEP_SUBTITLE}</p>
-
-          <TextField
-            label="شماره موبایل"
-            value={phone}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onPhoneChange(sanitizePhoneTyping(event.target.value))}
-            placeholder="۰۹۱۲ ۳۴۵ ۶۷۸۹"
-            type="tel"
-            inputMode="numeric"
-            enterKeyHint="next"
-            dir="ltr"
-            maxLength={PHONE_INPUT_MAX_CHARS}
-            autoComplete="tel"
-            helperText="کد تأیید به همین شماره ارسال می‌شود."
-            errorText={errors.phone}
-          />
-
-          <Button
-            type="submit"
-            className="start-btn auth-primary-action"
-            disabled={isSendingVerification || isCheckingPhone || verificationRetrySeconds > 0}
-          >
-            {authActionText}
-          </Button>
-          {renderVianaAction()}
-
-          <p className="helper onboarding-help" role="note">
-            {hasSavedAccount
-              ? 'در این مرورگر یک حساب ذخیره شده است؛ برای بازیابی گفتگوها همان شماره را وارد کن.'
-              : 'با ورود به حساب، گفتگوها و ابزارهای دانوآ در دسترس قرار می‌گیرند.'}
-          </p>
-        </form>
-      ) : registrationStep === 1 ? (
-        <form
-          className={authCardClass}
-          onSubmit={onRegisterStepOne}
-          data-clarity-mask="true"
-          aria-busy={isCheckingPhone || isSendingVerification}
-        >
-          {includeLanding ? (
-            <button
-              type="button"
-              className="auth-back-btn"
-              onClick={onBackToLanding}
-            >
-              <Icon name="chevron-right" size={18} aria-hidden="true" />
-              <span>بازگشت</span>
-            </button>
-          ) : null}
+          {renderBuddy()}
+          {includeLanding && !isEntry ? <div className="auth-toprow">{renderBack(onBackToLanding)}</div> : null}
           <h1>ورود یا ساخت حساب</h1>
           <p className="subtitle">{PHONE_STEP_SUBTITLE}</p>
 
@@ -283,99 +353,101 @@ export const AuthForm: React.FC<AuthFormProps> = ({
 
           <Button
             type="submit"
-            className="start-btn"
+            className="start-btn auth-primary-action"
             disabled={isSendingVerification || isCheckingPhone || verificationRetrySeconds > 0}
           >
             {authActionText}
           </Button>
           {renderVianaAction()}
+
+          {isEntry && hasSavedAccount ? (
+            <p className="helper onboarding-help" role="note">
+              در این مرورگر یک حساب ذخیره شده است؛ برای بازیابی گفتگوها همان شماره را وارد کن.
+            </p>
+          ) : null}
         </form>
       ) : registrationStep === 2 ? (
-        <form className={authCardClass} onSubmit={onVerifyCode} data-clarity-mask="true" aria-busy={isVerifyingCode || isSendingVerification}>
-          <button
-            type="button"
-            className="auth-back-btn"
-            onClick={onBackToStep1}
-          >
-            <Icon name="chevron-right" size={18} aria-hidden="true" />
-            <span>بازگشت</span>
-          </button>
-          <div className="auth-step-row" aria-label={progressLabel(2)}>
-            <span>۲</span>
-            <p>{progressLabel(2)}</p>
+        <form className={`${authCardClass} auth-card--code`} onSubmit={onVerifyCode} data-clarity-mask="true" aria-busy={isVerifyingCode || isSendingVerification}>
+          {renderBuddy()}
+          <div className="auth-toprow">
+            {renderBack(onBackToStep1)}
+            <PageSteps current={2} total={totalAuthSteps} />
           </div>
           <h1>{authCopy.codeTitle}</h1>
           <p className="subtitle">{authCopy.codeSubtitle}</p>
           {verificationNotice ? <InlineMessage text={verificationNotice} variant={verificationNoticeVariant} /> : null}
-          <div className="auth-phone-badge">
+          <p className="auth-sent-to">
             <span>ارسال به</span>
             <bdi dir="ltr">{maskPhone(phone)}</bdi>
+            <button type="button" onClick={onBackToStep1}>ویرایش شماره</button>
+          </p>
+
+          <div className="auth-otp">
+            <label htmlFor="auth-otp-code">کد تأیید</label>
+            <div className={`auth-otp__row${codeRowState}`} dir="ltr">
+              {Array.from({ length: OTP_LENGTH }, (_, index) => (
+                <span
+                  key={index}
+                  aria-hidden="true"
+                  style={{ '--i': index } as React.CSSProperties}
+                  className={`auth-otp__box${index < normalizedCode.length ? ' is-filled' : ''}${index === Math.min(normalizedCode.length, OTP_LENGTH - 1) ? ' is-next' : ''}`}
+                >
+                  {index < normalizedCode.length ? toPersianDigits(normalizedCode[index]) : ''}
+                </span>
+              ))}
+              <input
+                id="auth-otp-code"
+                ref={verificationCodeInputRef}
+                value={verificationCode}
+                onChange={(event) => onVerificationCodeChange(filterLocalizedDigits(event.target.value))}
+                type="tel"
+                inputMode="numeric"
+                enterKeyHint="done"
+                maxLength={6}
+                autoComplete="one-time-code"
+                aria-invalid={Boolean(errors.code)}
+                aria-describedby="auth-otp-note"
+              />
+            </div>
+            <p id="auth-otp-note" className={errors.code ? 'auth-otp__error' : 'auth-otp__help'} role={errors.code ? 'alert' : undefined}>
+              {errors.code || `کد ${toPersianDigits(OTP_LENGTH)} رقمی؛ کامل که شد خودش بررسی می‌شود.`}
+            </p>
           </div>
 
-          <TextField
-            ref={verificationCodeInputRef}
-            label="کد تایید"
-            value={verificationCode}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onVerificationCodeChange(filterLocalizedDigits(event.target.value))}
-            className="auth-otp-input"
-            placeholder="•••••"
-            type="tel"
-            inputMode="numeric"
-            enterKeyHint="done"
-            dir="ltr"
-            maxLength={6}
-            autoComplete="one-time-code"
-            helperText={`کد ${toPersianDigits(OTP_LENGTH)} رقمی را وارد کنید؛ بعد از کامل شدن، خودکار بررسی می‌شود.`}
-            errorText={errors.code}
-          />
+          <Button type="submit" className="start-btn" disabled={isVerifyingCode} loading={isVerifyingCode}>
+            {authCopy.codeAction}
+          </Button>
 
           <div className="auth-resend-row" aria-live="polite">
             <span>کد را دریافت نکردید؟</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="auth-resend-button"
-              disabled={isSendingVerification || verificationRetrySeconds > 0}
-              onClick={onResendVerification}
-            >
-              {isSendingVerification
-                ? 'در حال ارسال...'
-                : verificationRetrySeconds > 0
-                  ? `ارسال دوباره تا ${toPersianDigits(verificationRetrySeconds)} ثانیه`
-                  : 'ارسال دوباره'}
-            </Button>
-          </div>
-
-          <div className="ds-auth-actions">
-            <Button type="submit" className="start-btn" disabled={isVerifyingCode} loading={isVerifyingCode}>
-              {authCopy.codeAction}
-            </Button>
-            <Button type="button" variant="secondary" className="auth-secondary-action" onClick={onBackToStep1}>
-              ویرایش شماره
-            </Button>
+            <span className="auth-resend-action">
+              {verificationRetrySeconds > 0 ? <RetryRing seconds={verificationRetrySeconds} total={retryTotalRef.current} /> : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="auth-resend-button"
+                disabled={isSendingVerification || verificationRetrySeconds > 0}
+                onClick={onResendVerification}
+              >
+                {isSendingVerification
+                  ? 'در حال ارسال...'
+                  : verificationRetrySeconds > 0
+                    ? `ارسال دوباره تا ${toPersianDigits(verificationRetrySeconds)} ثانیه`
+                    : 'ارسال دوباره'}
+              </Button>
+            </span>
           </div>
         </form>
       ) : (
-        <form className={authCardClass} onSubmit={onCompleteProfile} data-clarity-mask="true">
-          <button
-            type="button"
-            className="auth-back-btn"
-            onClick={onBackToStep2}
-          >
-            <Icon name="chevron-right" size={18} aria-hidden="true" />
-            <span>بازگشت</span>
-          </button>
-          <div className="auth-step-row" aria-label={progressLabel(3)}>
-            <span>۳</span>
-            <p>{progressLabel(3)}</p>
+        <form className={`${authCardClass} auth-card--profile`} onSubmit={onCompleteProfile} data-clarity-mask="true">
+          {renderBuddy()}
+          <div className="auth-toprow">
+            {renderBack(onBackToStep2)}
+            <PageSteps current={3} total={totalAuthSteps} />
           </div>
           <h1>ساخت حساب</h1>
-          <p className="subtitle">آخرین قدم: اسم و سن فرزندتان را بنویسید تا جواب‌ها متناسب با سن او باشد.</p>
-          <div className="auth-phone-badge">
-            <span>شماره تأییدشده</span>
-            <bdi dir="ltr">{maskPhone(phone)}</bdi>
-          </div>
+          <p className="subtitle">آخرین قدم: دانوآ جواب‌ها را اندازه‌ی سن فرزندتان می‌گوید.</p>
 
           <TextField
             label="اسم کودک"
@@ -391,7 +463,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({
             <legend>سن کودک</legend>
             <div className="auth-age-options" role="radiogroup" aria-label="سن کودک">
               {ageOptions.map((option) => {
-                const selected = normalizeLocalizedDigits(age) === String(option);
+                const selected = childAge === String(option);
                 return (
                   <button
                     key={option}
@@ -401,7 +473,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({
                     className={`auth-age-option${selected ? ' is-selected' : ''}`}
                     onClick={() => onAgeChange(String(option))}
                   >
-                    {option === AGE_OPTIONS_MAX ? `${toPersianDigits(option)}+` : toPersianDigits(option)}
+                    <bdi dir="ltr">{option === AGE_OPTIONS_MAX ? `${toPersianDigits(option)}+` : toPersianDigits(option)}</bdi>
                   </button>
                 );
               })}
