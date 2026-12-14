@@ -576,6 +576,31 @@ const SETTING_DEFINITIONS = {
     max: 8192,
     adminEditable: true
   },
+  // Second chat provider (IranRouter). The key stays in the server's .env.
+  'ai.chat.iranrouter.mode': {
+    label: 'نقش ایران‌روتر در چت (off / fallback / primary)',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'off',
+    allowedValues: ['off', 'fallback', 'primary'],
+    adminEditable: true
+  },
+  'ai.chat.iranrouter.model': {
+    label: 'مدل چت ایران‌روتر',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'openai/gpt-6-luna',
+    adminEditable: true
+  },
+  'ai.chat.iranrouter.first_reply_timeout_ms': {
+    label: 'مهلت شروع پاسخ پیش از رفتن به پروایدر دوم (ms)',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 15000,
+    min: 3000,
+    max: 120000,
+    adminEditable: true
+  },
   // Chat web search. The price of each level is a Noa action (web_search_*)
   // set in the Noa pricing panel; these settings only switch the feature and
   // tune how much a level may think and write.

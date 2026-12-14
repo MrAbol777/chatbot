@@ -378,6 +378,7 @@ function createAiService({
   uploadedImagesRepository = null,
   webSearchService = null,
   chatProvider = null,
+  chatFailover = null,
   logger = console
 }) {
   const log = (scope, message, meta) => {
@@ -471,9 +472,9 @@ function createAiService({
       promptMode: flags.mode,
       call,
       model,
-      provider: identity.provider,
-      endpointHost: identity.endpointHost,
-      engine: identity.route,
+      provider: aiResult?.provider === 'iranrouter' ? 'iranrouter' : identity.provider,
+      endpointHost: aiResult?.provider === 'iranrouter' ? new URL(chatFailover.provider.baseUrl).host : identity.endpointHost,
+      engine: aiResult?.provider === 'iranrouter' ? 'openai' : identity.route,
       tokenUsage: pickUsageForLog(aiResult?.tokenUsage)
     });
   };
@@ -818,7 +819,13 @@ function createAiService({
     return response.data;
   };
 
-  const callOpenAI = async (messages, context = {}) => {
+  const readFailoverPlan = async (source) => {
+    if (!chatFailover || typeof settingsRepository?.getAll !== 'function') return null;
+    const plan = chatFailover.getPlan(await source.getAll().catch(() => ({})));
+    return plan.mode === 'off' ? null : plan;
+  };
+
+  const callMainProvider = async (messages, context = {}) => {
     if (!apiKey) {
       const error = new Error('METIS_API_KEY is missing');
       error.code = 'API_KEY_MISSING';
@@ -968,8 +975,80 @@ function createAiService({
     }
   };
 
+  // One whole reply, from whichever provider the failover plan reaches. A caller
+  // that forbids a second attempt (allowFallback: false) has its own budget.
+  const callOpenAI = async (messages, context = {}) => {
+    const plan = context.allowFallback === false ? null : await readFailoverPlan(context.settingsSource || directSource);
+    if (!plan) return callMainProvider(messages, context);
+    return chatFailover.run({
+      plan,
+      requestId: context.requestId || 'unknown',
+      main: () => callMainProvider(messages, context),
+      backup: async () => {
+        const runtimeConfig = await getChatSettings(context.settingsSource || directSource);
+        const requestedTimeoutMs = Number(context.timeoutMs);
+        const timeoutMs = Number.isFinite(requestedTimeoutMs)
+          ? Math.max(5000, Math.min(120000, requestedTimeoutMs))
+          : Math.max(5000, runtimeConfig.timeoutMs);
+        const maxOutputTokens = Number(context.maxOutputTokens);
+        const result = await chatFailover.provider.complete({
+          payload: {
+            model: plan.model,
+            messages: buildChatMessages(messages),
+            temperature: runtimeConfig.temperature,
+            max_tokens: Number.isFinite(maxOutputTokens)
+              ? Math.max(256, Math.min(8192, Math.round(maxOutputTokens)))
+              : runtimeConfig.maxOutputTokens,
+            ...(context.responseFormat === 'json_object' || context.responseMimeType === 'application/json'
+              ? { response_format: { type: 'json_object' } }
+              : {})
+          },
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        return { ...result, model: plan.model };
+      }
+    });
+  };
+
+  // Runs one streamed attempt under its own deadlines: `totalMs` for the whole
+  // reply and, when another provider is waiting, `firstReplyMs` for its start.
+  const streamAttempt = async ({ signal, totalMs, firstReplyMs = 0, onDelta }, work) => {
+    const controller = new AbortController();
+    // The meter does not bill an attempt that timed out without any text.
+    const giveUp = () => controller.abort(Object.assign(new Error('UPSTREAM_NO_REPLY'), { code: 'UPSTREAM_NO_REPLY' }));
+    const totalId = setTimeout(giveUp, Math.max(5000, totalMs));
+    const firstId = firstReplyMs ? setTimeout(giveUp, firstReplyMs) : null;
+    const abortFromParent = () => controller.abort();
+    signal?.addEventListener('abort', abortFromParent, { once: true });
+    if (signal?.aborted) controller.abort();
+    try {
+      return await work(controller.signal, async (delta) => {
+        if (firstId) clearTimeout(firstId);
+        await onDelta(delta);
+      });
+    } catch (error) {
+      if (controller.signal.aborted && !signal?.aborted) {
+        throw Object.assign(new Error('UPSTREAM_TIMEOUT'), { code: 'UPSTREAM_TIMEOUT' });
+      }
+      throw error;
+    } finally {
+      clearTimeout(totalId);
+      if (firstId) clearTimeout(firstId);
+      signal?.removeEventListener('abort', abortFromParent);
+    }
+  };
+
+  // IranRouter has no Google Search: a grounding turn that reaches it is told to
+  // answer without the web, like a turn whose search failed.
+  const withoutGrounding = (messages, level) => messages.map((entry) => (
+    entry.role === 'system' && typeof entry.content === 'string'
+      ? { ...entry, content: entry.content.replace(buildWebSearchInstruction(level), buildRetrievalInstruction('none')) }
+      : entry
+  ));
+
   const callOpenAIStream = async (messages, { requestId = 'unknown', signal, onDelta, webSearch = null, settingsSource = null } = {}) => {
-    if (!apiKey) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
+    const plan = await readFailoverPlan(settingsSource || directSource);
+    if (!apiKey && !plan) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
     const runtimeConfig = await getChatSettings(settingsSource || directSource);
     // A search turn runs on the model its profile was priced for, with the
     // level's limits and its own, longer timeout.
@@ -983,48 +1062,67 @@ function createAiService({
     }
     const model = searching ? webSearch.model : runtimeConfig.model;
     const timeoutMs = searching ? webSearch.timeoutMs : runtimeConfig.timeoutMs;
-    const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => timeoutController.abort(), Math.max(5000, timeoutMs));
-    const abortFromParent = () => timeoutController.abort();
-    signal?.addEventListener('abort', abortFromParent, { once: true });
-    try {
-      if (isGeminiModel(model)) {
-        const result = await streamGeminiContent({
-          endpoint: `${GEMINI_ENDPOINT_ORIGIN}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`,
+    let answered = false;
+    const forward = async (delta) => {
+      answered = true;
+      await onDelta(delta);
+    };
+    // A search turn may think for long before its first word, so only plain
+    // turns give up early.
+    const firstReplyMs = (isLast) => (plan && !isLast && !searching ? plan.firstReplyTimeoutMs : 0);
+
+    const main = async ({ isLast = true } = {}) => {
+      if (!apiKey) throw Object.assign(new Error('METIS_API_KEY is missing'), { code: 'API_KEY_MISSING' });
+      return streamAttempt({ signal, totalMs: timeoutMs, firstReplyMs: firstReplyMs(isLast), onDelta: forward }, async (attemptSignal, emit) => {
+        if (isGeminiModel(model)) {
+          const result = await streamGeminiContent({
+            endpoint: `${GEMINI_ENDPOINT_ORIGIN}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`,
+            apiKey,
+            payload: buildGeminiPayload(messages, {
+              model,
+              maxOutputTokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens,
+              thinkingBudget: searching ? webSearch.thinkingBudget : runtimeConfig.thinkingBudget,
+              webSearch: grounding
+            }),
+            signal: attemptSignal,
+            onDelta: emit
+          });
+          return { model, tokenUsage: result.tokenUsage, grounding: result.grounding };
+        }
+        const result = await streamOpenAIChat({
+          endpoint: `${baseUrl}/chat/completions`,
           apiKey,
-          payload: buildGeminiPayload(messages, {
-            model,
-            maxOutputTokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens,
-            thinkingBudget: searching ? webSearch.thinkingBudget : runtimeConfig.thinkingBudget,
-            webSearch: grounding
-          }),
-          signal: timeoutController.signal,
-          onDelta
+          payload: {
+            model: runtimeConfig.model,
+            messages: buildChatMessages(messages),
+            temperature: runtimeConfig.temperature,
+            max_tokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens
+          },
+          signal: attemptSignal,
+          onDelta: emit
         });
-        return { model, tokenUsage: result.tokenUsage, grounding: result.grounding };
-      }
-      const result = await streamOpenAIChat({
-        endpoint: `${baseUrl}/chat/completions`,
-        apiKey,
-        payload: {
-          model: runtimeConfig.model,
-          messages: buildChatMessages(messages),
-          temperature: runtimeConfig.temperature,
-          max_tokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens
-        },
-        signal: timeoutController.signal,
-        onDelta
+        return { model: runtimeConfig.model, tokenUsage: result.tokenUsage };
       });
-      return { model: runtimeConfig.model, tokenUsage: result.tokenUsage };
-    } catch (error) {
-      if (timeoutController.signal.aborted && !signal?.aborted) {
-        throw Object.assign(new Error('UPSTREAM_TIMEOUT'), { code: 'UPSTREAM_TIMEOUT' });
+    };
+    if (!plan) return main();
+
+    const backup = ({ isLast }) => streamAttempt(
+      { signal, totalMs: timeoutMs, firstReplyMs: firstReplyMs(isLast), onDelta: forward },
+      async (attemptSignal, emit) => {
+        const result = await chatFailover.provider.stream({
+          payload: {
+            model: plan.model,
+            messages: buildChatMessages(grounding ? withoutGrounding(messages, webSearch.level) : messages),
+            temperature: runtimeConfig.temperature,
+            max_tokens: searching ? webSearch.maxOutputTokens : runtimeConfig.maxOutputTokens
+          },
+          signal: attemptSignal,
+          onDelta: emit
+        });
+        return { model: plan.model, tokenUsage: result.tokenUsage };
       }
-      throw error;
-    } finally {
-      clearTimeout(timeoutId);
-      signal?.removeEventListener('abort', abortFromParent);
-    }
+    );
+    return chatFailover.run({ plan, requestId, main, backup, canRetry: () => !answered && !signal?.aborted });
   };
 
   const sendChatMessage = async ({ message, originalMessage = '', codeMode = false, profile, history, conversationId, imageIds, documentContext = null, requestId, turnId = null, withPersistence, settingsSource = null, userId: authenticatedUserId = null }) => {

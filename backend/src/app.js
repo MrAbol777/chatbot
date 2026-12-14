@@ -20,6 +20,8 @@ const { createSmsRouter } = require('./modules/sms/sms.routes');
 const { createSmsService } = require('./modules/sms/sms.service');
 const { createAiRouter } = require('./modules/ai/ai.routes');
 const { createAiService } = require('./modules/ai/ai.service');
+const { createChatFailover } = require('./modules/ai-providers/chat-failover');
+const { createIranRouterProvider } = require('./modules/ai-providers/iranrouter.provider');
 const { createMeteredHttpClient } = require('./modules/ai/usage-meter');
 const { createStoryMakerRouter } = require('./modules/story-maker/story-maker.routes');
 const { StoryWorkspaceRepository } = require('./modules/story-maker/story-workspace.repository');
@@ -327,6 +329,11 @@ function createApp({ repositories, runtimeConfig }) {
   const openaiClient = new OpenAI({
     baseURL: metisBaseUrl,
     apiKey: metisApiKey
+  });
+  // Second chat provider, off until an admin setting turns it on.
+  const chatFailover = createChatFailover({
+    provider: createIranRouterProvider(ai.iranRouter),
+    logger: { log }
   });
 
   // Express Middlewares
@@ -646,6 +653,7 @@ function createApp({ repositories, runtimeConfig }) {
     settingsRepository: repositories.settings,
     // Names the provider in the prompt logs (config.chat.provider).
     chatProvider: ai.chat.provider,
+    chatFailover,
     intentRouterService,
     inputOptimizerService,
     conversationTitleService,
@@ -661,6 +669,7 @@ function createApp({ repositories, runtimeConfig }) {
   // Story maker owns its own request and prompt contract, while using the
   // same runtime model/provider configuration as ordinary chat.
   const storyMakerAiService = createAiService({
+    chatFailover,
     apiKey: metisApiKey,
     baseUrl: metisBaseUrl,
     openaiClient,
@@ -678,6 +687,7 @@ function createApp({ repositories, runtimeConfig }) {
   }));
 
   const storyboardMakerAiService = createAiService({
+    chatFailover,
     apiKey: metisApiKey,
     baseUrl: metisBaseUrl,
     openaiClient,
@@ -707,6 +717,7 @@ function createApp({ repositories, runtimeConfig }) {
   // Character maker is a separate creative context. It owns analysis and its
   // library, while deliberately reusing the existing image API as a consumer.
   const characterMakerAiService = createAiService({
+    chatFailover,
     apiKey: metisApiKey,
     baseUrl: metisBaseUrl,
     openaiClient,

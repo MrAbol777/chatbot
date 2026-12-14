@@ -74,7 +74,11 @@ async function consumeSseResponse(response, onData, signal) {
 // Records the call into the active usage meter even when the stream fails or
 // is cancelled: the provider still bills what it generated. Without a usage
 // report the tokens are estimated from the request and the streamed text.
-function meterStream(model, payload, outcome) {
+// A request the provider refused or never received costs nothing, and neither
+// does one abandoned for staying silent: the user must not pay for an outage.
+function meterStream(model, payload, outcome, signal) {
+  const silent = !outcome.tokenUsage && !outcome.text;
+  if (silent && (!outcome.accepted || signal?.reason?.code === 'UPSTREAM_NO_REPLY')) return;
   recordModelUsage({
     model,
     usage: outcome.tokenUsage,
@@ -87,7 +91,7 @@ function meterStream(model, payload, outcome) {
 }
 
 async function streamOpenAIChat({ endpoint, apiKey, payload, signal, onDelta }) {
-  const outcome = { tokenUsage: null, text: '' };
+  const outcome = { tokenUsage: null, text: '', accepted: false };
   try {
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -100,6 +104,7 @@ async function streamOpenAIChat({ endpoint, apiKey, payload, signal, onDelta }) 
       signal
     });
 
+    outcome.accepted = response.ok;
     await consumeSseResponse(response, async (data) => {
       if (data === '[DONE]') return;
       const chunk = JSON.parse(data);
@@ -112,12 +117,12 @@ async function streamOpenAIChat({ endpoint, apiKey, payload, signal, onDelta }) 
     }, signal);
     return { tokenUsage: outcome.tokenUsage };
   } finally {
-    meterStream(payload?.model, payload, outcome);
+    meterStream(payload?.model, payload, outcome, signal);
   }
 }
 
 async function streamGeminiContent({ endpoint, apiKey, payload, signal, onDelta }) {
-  const outcome = { tokenUsage: null, text: '' };
+  const outcome = { tokenUsage: null, text: '', accepted: false };
   // Only a request that carries the google_search tool gets grounding back.
   const grounding = createGroundingCollector();
   try {
@@ -133,6 +138,7 @@ async function streamGeminiContent({ endpoint, apiKey, payload, signal, onDelta 
       signal
     });
 
+    outcome.accepted = response.ok;
     await consumeSseResponse(response, async (data) => {
       if (data === '[DONE]') return;
       const chunk = JSON.parse(data);
@@ -149,7 +155,7 @@ async function streamGeminiContent({ endpoint, apiKey, payload, signal, onDelta 
     }, signal);
     return { tokenUsage: outcome.tokenUsage, grounding: grounding.result() };
   } finally {
-    meterStream(modelFromRequest(endpoint, null), payload, outcome);
+    meterStream(modelFromRequest(endpoint, null), payload, outcome, signal);
   }
 }
 

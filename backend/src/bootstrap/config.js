@@ -193,6 +193,10 @@ function loadRuntimeConfig(env = process.env) {
       : path.join(__dirname, '../../storage/conversation-memory');
 
   const ai = {
+    iranRouter: {
+      apiKey: String(env.IRANROUTER_API_KEY || '').trim(),
+      baseUrl: normalizeBaseUrl(env.IRANROUTER_BASE_URL, 'https://iranrouter.net/api/v1')
+    },
     chat: {
       provider: chatProvider,
       baseUrl: chatBaseUrl,
