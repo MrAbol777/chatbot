@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
 import { useNotification } from '../design-system/components';
+import NotificationCenter from './NotificationCenter';
 import './BroadcastMessageLayer.css';
 
 type DisplayMode = 'toast' | 'notification' | 'dismissible_modal' | 'required_modal' | 'modal_and_notification';
@@ -66,8 +67,7 @@ export default function BroadcastMessageLayer({ userId, enabled, placement = 'fl
   const [toastItem, setToastItem] = useState<BroadcastNotification | null>(null);
   const [updateItem, setUpdateItem] = useState<BroadcastNotification | null>(null);
   const [modalItem, setModalItem] = useState<BroadcastNotification | null>(null);
-  const [centerOpen, setCenterOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,7 +85,6 @@ export default function BroadcastMessageLayer({ userId, enabled, placement = 'fl
 
   const loadNotifications = useCallback(async () => {
     if (!enabled || !userId) return;
-    setLoading(true);
     try {
       const response = await fetch('/api/notifications?limit=50', { credentials: 'include' });
       if (!response.ok) return;
@@ -135,7 +134,13 @@ export default function BroadcastMessageLayer({ userId, enabled, placement = 'fl
     () => items.filter((item) => item.displayMode === 'notification' || item.displayMode === 'modal_and_notification'),
     [items]
   );
-  const unreadCount = persistentItems.filter((item) => item.unread).length;
+
+  const markRead = (read: Array<{ id: string }>) => {
+    const ids = new Set(read.map((item) => item.id));
+    // Shown as read at once; the next poll reconciles with the server.
+    setItems((previous) => previous.map((item) => (ids.has(item.id) ? { ...item, unread: false } : item)));
+    ids.forEach((id) => void postAction(id, 'view'));
+  };
 
   const dismissModal = async () => {
     if (!modalItem || modalItem.displayMode === 'required_modal') return;
@@ -153,7 +158,7 @@ export default function BroadcastMessageLayer({ userId, enabled, placement = 'fl
     await postAction(id, 'acknowledge');
   };
 
-  const openAction = async (item: BroadcastNotification) => {
+  const openAction = async (item: { id: string; actionUrl?: string | null }) => {
     await postAction(item.id, 'click');
     if (item.actionUrl) window.location.assign(item.actionUrl);
   };
@@ -206,12 +211,13 @@ export default function BroadcastMessageLayer({ userId, enabled, placement = 'fl
       ) : null}
 
       {placement !== 'hidden' ? (
-        <div className={`broadcast-user-center ${placement === 'header' ? 'broadcast-user-center--header' : ''}${placement === 'profile' ? ' broadcast-user-center--profile' : ''}`}>
-          <button type="button" className={`broadcast-user-bell ${unreadCount ? 'has-unread' : ''}`} onClick={() => setCenterOpen((open) => !open)} aria-label={`اعلان‌ها${unreadCount ? `، ${unreadCount} اعلان خوانده‌نشده` : ''}`} aria-expanded={centerOpen}>
-            <Icon name="bell" size={21} aria-hidden="true" />{unreadCount ? <span>{unreadCount > 9 ? '۹+' : unreadCount.toLocaleString('fa-IR')}</span> : null}
-          </button>
-          {centerOpen ? <div className="broadcast-user-center__panel" role="region" aria-label="مرکز اعلان‌ها"><div className="broadcast-user-center__header"><strong>اعلان‌ها</strong><button type="button" onClick={() => setCenterOpen(false)} aria-label="بستن اعلان‌ها"><Icon name="x-close" size={17} aria-hidden="true" /></button></div>{persistentItems.length === 0 ? <div className="broadcast-user-center__empty">اعلان جدیدی ندارید.</div> : <div className="broadcast-user-center__list">{persistentItems.map((item) => <article key={item.id} className={`broadcast-user-center__item ${item.unread ? 'is-unread' : ''}`} onClick={() => { void postAction(item.id, 'view'); if (item.actionUrl) void openAction(item); }}><span className="broadcast-user-center__item-dot" aria-hidden="true" /><div><strong>{item.title || 'اعلان جدید'}</strong><p>{item.message}</p>{item.actionUrl ? <small>{item.actionLabel || 'مشاهده بیشتر'}</small> : null}</div></article>)}</div>}{loading ? <span className="broadcast-user-center__loading">در حال به‌روزرسانی...</span> : null}</div> : null}
-        </div>
+        <NotificationCenter
+          items={persistentItems}
+          loading={loading}
+          className={placement === 'floating' ? '' : `broadcast-user-center--${placement}`}
+          onRead={markRead}
+          onAction={(item) => void openAction(item)}
+        />
       ) : null}
 
       {modalItem ? <div className={`broadcast-user-modal-backdrop ${modalItem.displayMode === 'required_modal' ? 'is-required' : ''}`} role="presentation"><section className="broadcast-user-modal" role="dialog" aria-modal="true" aria-labelledby="broadcast-user-modal-title"><div className="broadcast-user-modal__header"><span className={`broadcast-user-modal__priority broadcast-user-modal__priority--${modalItem.priority}`} aria-hidden="true"><Icon name="bell" size={21} /></span><div><span className="broadcast-user-modal__eyebrow">پیام جدید</span><h2 id="broadcast-user-modal-title">{modalItem.title || 'اعلان سامانه'}</h2></div>{modalItem.displayMode !== 'required_modal' ? <button type="button" onClick={() => void dismissModal()} aria-label="بستن پیام"><Icon name="x-close" size={20} aria-hidden="true" /></button> : null}</div>{modalItem.imageUrl ? <img className="broadcast-user-modal__image" src={modalItem.imageUrl} alt="" /> : null}<p className="broadcast-user-modal__message">{modalItem.message}</p><div className="broadcast-user-modal__actions">{modalItem.actionUrl ? <button type="button" className="broadcast-user-modal__primary" onClick={() => void openAction(modalItem)}>{modalItem.actionLabel || 'مشاهده بیشتر'}</button> : null}<button type="button" className="broadcast-user-modal__secondary" onClick={() => void acknowledgeModal()}>{modalItem.displayMode === 'required_modal' ? 'متوجه شدم' : 'بستن پیام'}</button></div></section></div> : null}

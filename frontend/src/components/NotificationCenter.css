@@ -1,0 +1,104 @@
+/* "خبرها": a popover under the bell, a bottom sheet on phones. Uses the shared
+   chat palette, so it follows both themes without overrides. */
+
+.news {
+  position: absolute;
+  top: calc(100% + 12px);
+  inset-inline-end: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(372px, calc(100vw - 32px));
+  max-height: min(540px, calc(100dvh - 110px));
+  padding: 14px;
+  border: 1px solid var(--chat-border);
+  border-radius: 24px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  box-shadow: 0 24px 60px -18px rgba(24, 10, 60, .38), 0 2px 8px rgba(24, 10, 60, .08);
+  font-family: var(--chat-font);
+  transform-origin: 22px 0;
+  animation: news-in .24s cubic-bezier(.25, 1.25, .5, 1);
+}
+.news:focus { outline: none; }
+.news button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+.news button:focus-visible { outline: 2px solid var(--chat-brand); outline-offset: 2px; }
+.news__grabber { display: none; }
+
+.news__head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-inline-start: 6px; }
+.news__head h2 { margin: 0; color: var(--chat-text); font-size: 1.08rem; font-weight: 800; }
+.news__count { padding: 2px 10px; border-radius: 999px; color: var(--chat-brand); background: var(--chat-brand-soft); font-size: .76rem; font-weight: 700; }
+.news__close { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: var(--chat-muted); background: transparent; cursor: pointer; }
+.news__head > :is(.news__read-all, .news__close) { margin-inline-start: auto; }
+.news__read-all + .news__close { margin-inline-start: 0 !important; }
+.news__read-all { min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; color: var(--chat-brand); background: transparent; font-size: .82rem; font-weight: 600; cursor: pointer; }
+:is(.news__close, .news__read-all):hover { background: var(--chat-hover); }
+
+/* ---------- The news ---------- */
+.news__list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--chat-brand) 35%, transparent) transparent; }
+.news__item { position: relative; border-radius: 18px; animation: news-item-in .28s ease both; animation-delay: calc(var(--i, 0) * 40ms); transition: background-color .15s ease; }
+.news__item:hover { background: var(--chat-hover); }
+.news__item.is-unread { background: var(--chat-brand-soft); }
+.news__open { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: inherit; color: inherit; background: none; text-align: start; cursor: pointer; }
+.news__icon { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 26%, #a78bfa, #7c3aed 62%); }
+.news__icon--high { background: radial-gradient(circle at 32% 26%, #f48fb1, #d6336c 62%); }
+.news__icon--low { background: radial-gradient(circle at 32% 26%, #5eb8ae, #0f766e 62%); }
+.news__copy { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.news__title { display: flex; align-items: center; gap: 8px; }
+.news__title strong { min-width: 0; color: var(--chat-text); font-size: .92rem; font-weight: 700; line-height: 1.7; overflow-wrap: anywhere; }
+.news__item.is-unread .news__title::after { content: ''; flex: 0 0 8px; width: 8px; height: 8px; margin-inline-start: auto; border-radius: 50%; background: #d6336c; }
+.news__message { display: -webkit-box; overflow: hidden; color: var(--chat-text-secondary); font-size: .84rem; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.news__message.is-open { display: block; }
+.news__copy small { color: var(--chat-muted); font-size: .75rem; }
+.news__image { display: block; width: calc(100% - 24px); max-height: 180px; margin: 0 12px 12px; border-radius: 14px; object-fit: cover; }
+.news__action { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; margin: 0 62px 12px 12px; padding: 0 14px; border: 0; border-radius: 999px; color: #fff; background: linear-gradient(135deg, #7c3aed, #5b21b6); font-size: .82rem; font-weight: 600; cursor: pointer; }
+
+/* ---------- Nothing yet ---------- */
+.news__empty { display: grid; justify-items: center; gap: 4px; padding: 12px 16px 22px; text-align: center; }
+.news__empty strong { color: var(--chat-text); font-size: 1rem; font-weight: 700; }
+.news__empty p { margin: 0; color: var(--chat-text-secondary); font-size: .85rem; line-height: 1.8; }
+.news__big-bell { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 10px; padding: 0; border: 0; border-radius: 50%; color: var(--chat-brand); background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--chat-brand) 8%, var(--chat-surface)), var(--chat-brand-soft) 70%); cursor: pointer; transition: transform .18s cubic-bezier(.3, 1.6, .5, 1); }
+.news__big-bell:hover { transform: scale(1.06); }
+.news__big-bell:active { transform: scale(.94); }
+.news__big-bell > span { position: relative; display: grid; }
+.news__big-bell svg { transform-origin: 50% 8%; }
+.news__big-bell .is-ringing svg { animation: news-ring .8s ease; }
+.news__big-bell i { position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; opacity: 0; animation: news-burst .7s ease-out; }
+.news__big-bell i:nth-of-type(1) { --x: -44px; --y: -24px; background: #7c3aed; }
+.news__big-bell i:nth-of-type(2) { --x: 44px; --y: -26px; background: #d6336c; }
+.news__big-bell i:nth-of-type(3) { --x: -34px; --y: 30px; background: #f7b731; }
+.news__big-bell i:nth-of-type(4) { --x: 38px; --y: 26px; background: #2563eb; }
+
+.news__loading { display: flex; justify-content: center; gap: 8px; padding: 44px 0; }
+.news__loading i { width: 11px; height: 11px; border-radius: 50%; background: #7c3aed; animation: news-bounce .9s ease-in-out infinite; }
+.news__loading i:nth-of-type(2) { background: #d6336c; animation-delay: .12s; }
+.news__loading i:nth-of-type(3) { background: #2563eb; animation-delay: .24s; }
+
+/* ---------- The bell itself ---------- */
+html[data-color-mode] .app-shell .profile-studio .broadcast-user-center--profile .broadcast-user-bell { transition: color .15s ease, background-color .15s ease; }
+html[data-color-mode] .app-shell .profile-studio .broadcast-user-center--profile .broadcast-user-bell:is(:hover, .is-open, .has-unread) { color: var(--chat-brand) !important; background: var(--chat-brand-soft) !important; }
+html[data-color-mode] .app-shell .broadcast-user-bell > span { border-color: var(--chat-canvas); background: #d6336c; }
+.broadcast-user-bell svg { transform-origin: 50% 8%; }
+.broadcast-user-bell.has-unread:not(.is-open) svg { animation: news-ring .9s ease .6s; }
+
+/* ---------- Phones ---------- */
+.news__backdrop { position: fixed; inset: 0; z-index: 1150; display: flex; align-items: flex-end; background: rgba(12, 8, 24, .5); animation: news-fade .2s ease; }
+.news.news--sheet { position: static; width: 100%; max-height: 82dvh; padding: 8px 14px calc(env(safe-area-inset-bottom, 0px) + 18px); border: 0; border-radius: 26px 26px 0 0; animation: news-sheet-in .3s cubic-bezier(.2, .9, .3, 1); }
+.news--sheet .news__grabber { display: block; align-self: center; width: 40px; height: 4px; margin-bottom: 6px; border-radius: 999px; background: var(--chat-border-strong, rgba(127, 127, 127, .4)); }
+.news--sheet .news__list { scrollbar-width: none; }
+.news--sheet :is(.news__read-all, .news__action) { min-height: 44px; }
+.news--sheet .news__close { width: 44px; height: 44px; }
+.news--sheet .news__empty { padding-bottom: 34px; }
+
+@keyframes news-in { from { opacity: 0; transform: translateY(-8px) scale(.94); } }
+@keyframes news-sheet-in { from { transform: translateY(100%); } }
+@keyframes news-fade { from { opacity: 0; } }
+@keyframes news-item-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes news-ring { 0%, 100% { transform: none; } 15% { transform: rotate(18deg); } 32% { transform: rotate(-16deg); } 50% { transform: rotate(11deg); } 68% { transform: rotate(-8deg); } 84% { transform: rotate(4deg); } }
+@keyframes news-burst { 0% { opacity: 0; transform: none; } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)); } }
+@keyframes news-bounce { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-7px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .news, .news *, .news.news--sheet, .news__backdrop, .broadcast-user-bell.has-unread:not(.is-open) svg { animation: none !important; transition: none !important; }
+}
