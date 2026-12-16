@@ -107,7 +107,7 @@ const MODEL_COST_SEEDS = Object.freeze([
   ['gpt-4.1-mini', '0.400000', '1.600000', 'Metis'],
   ['deepseek-v4-flash', '0.140000', '0.280000', 'Metis'],
   ['claude-haiku-4.5', '1.000000', '5.000000', 'Metis'],
-  ['openai/gpt-6-luna', '0.100000', '0.600000', 'IranRouter'],
+  ['openai/gpt-6-luna', '0.100000', '0.500000', 'IranRouter'],
   ['anthropic/claude-haiku-5.5', '0.100000', '0.500000', 'IranRouter; verify against the official price']
 ]);
 

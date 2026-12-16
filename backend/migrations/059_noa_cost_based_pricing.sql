@@ -98,7 +98,7 @@ VALUES
   ('gpt-4.1-mini', '0.400000', '1.600000', 1, 'Metis', 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
   ('deepseek-v4-flash', '0.140000', '0.280000', 1, 'Metis', 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
   ('claude-haiku-4.5', '1.000000', '5.000000', 1, 'Metis', 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
-  ('openai/gpt-6-luna', '0.100000', '0.600000', 1, 'IranRouter', 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
+  ('openai/gpt-6-luna', '0.100000', '0.500000', 1, 'IranRouter', 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)),
   ('anthropic/claude-haiku-5.5', '0.100000', '0.500000', 1, 'IranRouter; verify against the official price', 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6));
 
 INSERT IGNORE INTO app_noa_action_costs (action_key, usd_unit_cost, auto_price, version, created_at, updated_at)
