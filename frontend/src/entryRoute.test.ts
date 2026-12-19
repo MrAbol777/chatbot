@@ -26,6 +26,15 @@ describe('resolveEntryRoute', () => {
     expect(resolveEntryRoute(pathname)).toBe('admin');
   });
 
+  it.each(['/embed/royanik', '/embed/royanik/'])('serves the Royanik assistant page for %s', (pathname) => {
+    expect(resolveEntryRoute(pathname)).toBe('royanik-embed');
+  });
+
+  it('does not treat look-alike embed paths as the assistant page', () => {
+    expect(resolveEntryRoute('/embed/royanik-evil')).toBe('app');
+    expect(resolveEntryRoute('/embed')).toBe('app');
+  });
+
   it('does not classify unrelated admin-like paths as admin', () => {
     expect(resolveEntryRoute('/administrator')).toBe('app');
   });

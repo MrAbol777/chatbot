@@ -22,6 +22,9 @@ const { createAiRouter } = require('./modules/ai/ai.routes');
 const { createAiService } = require('./modules/ai/ai.service');
 const { createChatFailover } = require('./modules/ai-providers/chat-failover');
 const { createIranRouterProvider } = require('./modules/ai-providers/iranrouter.provider');
+const { createRoyanikAssistantModule } = require('./modules/royanik-assistant/assistant.module');
+const { createRoyanikEmbedHeaders } = require('./modules/royanik-assistant/assistant.embed-headers');
+const { loadAssistantConfig } = require('./modules/royanik-assistant/assistant.config');
 const { createMeteredHttpClient } = require('./modules/ai/usage-meter');
 const { createStoryMakerRouter } = require('./modules/story-maker/story-maker.routes');
 const { StoryWorkspaceRepository } = require('./modules/story-maker/story-workspace.repository');
@@ -342,6 +345,8 @@ function createApp({ repositories, runtimeConfig }) {
     contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false
   }));
+  // Lets the Royanik assistant page (and only it) be framed by Royanik; no-op unless configured.
+  app.use(createRoyanikEmbedHeaders(loadAssistantConfig(process.env), { warn: console.warn }));
   app.use(cookieParser());
   app.use(compression({
     filter: (req, res) => {
@@ -383,6 +388,15 @@ function createApp({ repositories, runtimeConfig }) {
 
   app.use('/api/support', createSupportBodyParser()); // 64kb cap for support routes; must precede the global parser
   app.use('/api/personalization', createPersonalizationBodyParser()); // 16kb cap; must precede the global parser
+  // Royanik student assistant: off unless fully configured (see backend/docs/royanik-assistant.md).
+  // Mounted before the global parser because it applies its own 64kb body cap.
+  const royanikAssistant = createRoyanikAssistantModule({
+    settingsRepository: repositories.settings,
+    iranRouter: ai.iranRouter,
+    logger: { log, warn: console.warn, error: console.error }
+  });
+  if (royanikAssistant.router) app.use(royanikAssistant.router);
+
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 

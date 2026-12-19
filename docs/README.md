@@ -20,6 +20,7 @@
 - [مرجع API](./api-reference.md)
 - [مدل داده و مهاجرت‌ها](./data-model.md)
 - [وضعیت قابلیت‌های محصول](./current-state.md)
+- [دستیار رویانیک: API، embed و امنیت](../backend/docs/royanik-assistant.md)
 
 ### انتشار و نگهداری
 

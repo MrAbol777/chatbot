@@ -1,7 +1,9 @@
 export const ADMIN_PANEL_PATH = '/admin-secure-9x7k';
 export const CANONICAL_LANDING_PATH = '/';
 
-export type EntryRoute = 'admin' | 'landing' | 'app';
+export const ROYANIK_EMBED_PATH = '/embed/royanik';
+
+export type EntryRoute = 'admin' | 'landing' | 'royanik-embed' | 'app';
 
 const isAdminPath = (pathname: string) => (
   pathname === ADMIN_PANEL_PATH ||
@@ -15,12 +17,18 @@ const isLandingPath = (pathname: string) => (
   pathname === '/landing/'
 );
 
+const isRoyanikEmbedPath = (pathname: string) => (
+  pathname === ROYANIK_EMBED_PATH ||
+  pathname === `${ROYANIK_EMBED_PATH}/`
+);
+
 /**
  * Chooses only the top-level application bundle. App.tsx remains responsible
  * for all chat, studio, profile, wallet, conversation, and not-found routes.
  */
 export const resolveEntryRoute = (pathname: string): EntryRoute => {
   if (isAdminPath(pathname)) return 'admin';
+  if (isRoyanikEmbedPath(pathname)) return 'royanik-embed';
   if (isLandingPath(pathname)) return 'landing';
   return 'app';
 };

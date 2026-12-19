@@ -9,6 +9,25 @@
         "dev"
       ],
       "port": 3000
+    },
+    {
+      "name": "royanik-demo-api",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "backend/scripts/royanik-assistant-demo.js"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "frontend-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
+      "port": 5173
     }
   ]
 }

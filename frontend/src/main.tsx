@@ -17,10 +17,16 @@ import RouteLoader, { rememberBootLoaderClock } from './components/RouteLoader';
 const stopColorModeSync = initializeColorMode();
 if (import.meta.hot) import.meta.hot.dispose(stopColorModeSync);
 
-installAuthenticatedFetch();
-initializeClarity();
-
 const initialPathname = window.location.pathname;
+const entryRoute = resolveEntryRoute(initialPathname);
+
+// The Royanik assistant page runs inside another site's frame for students:
+// no analytics, and no Danoa session/CSRF fetch patching.
+if (entryRoute !== 'royanik-embed') {
+  installAuthenticatedFetch();
+  initializeClarity();
+}
+
 const canonicalLandingUrl = getCanonicalLandingUrl(window.location);
 if (canonicalLandingUrl) {
   window.history.replaceState(window.history.state, '', canonicalLandingUrl);
@@ -45,10 +51,10 @@ window.addEventListener('error', (event) => {
   console.error('[window:error]', event.message, event.filename, event.lineno, event.error);
 });
 
-const entryRoute = resolveEntryRoute(initialPathname);
 const LazyApp = React.lazy(() => import('./App'));
 const LazyAdminLogin = React.lazy(() => import('./AdminLogin'));
 const LazyAdminPanel = React.lazy(() => import('./AdminPanel'));
+const LazyRoyanikEmbed = React.lazy(() => import('./royanik-embed/RoyanikEmbed'));
 
 import type { AdminIdentity } from './admin/admin.types';
 
@@ -90,7 +96,13 @@ function AdminEntry() {
   );
 }
 
-const Root = entryRoute === 'admin' ? AdminEntry : entryRoute === 'landing' ? LandingEntry : LazyApp;
+const Root = entryRoute === 'admin'
+  ? AdminEntry
+  : entryRoute === 'landing'
+    ? LandingEntry
+    : entryRoute === 'royanik-embed'
+      ? LazyRoyanikEmbed
+      : LazyApp;
 
 const rootElement = document.getElementById('root')!;
 // Lets React's loader continue the static index.html loader's animations seamlessly.

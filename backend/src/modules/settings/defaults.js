@@ -601,6 +601,39 @@ const SETTING_DEFINITIONS = {
     max: 120000,
     adminEditable: true
   },
+  // Royanik assistant (students inside Royanik). Secrets stay in the server's .env.
+  'royanik.assistant.enabled': {
+    label: 'فعال بودن دستیار رویانیک',
+    type: 'boolean',
+    category: 'ai',
+    defaultValue: false,
+    adminEditable: true
+  },
+  'royanik.assistant.model': {
+    label: 'مدل دستیار رویانیک',
+    type: 'string',
+    category: 'ai',
+    defaultValue: 'openai/gpt-6-luna',
+    adminEditable: true
+  },
+  'royanik.assistant.daily_limit': {
+    label: 'سقف پیام روزانهٔ هر دانش‌آموز در دستیار رویانیک',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 20,
+    min: 1,
+    max: 500,
+    adminEditable: true
+  },
+  'royanik.assistant.max_tool_rounds': {
+    label: 'حداکثر دور ابزار در هر پاسخ دستیار رویانیک',
+    type: 'number',
+    category: 'ai',
+    defaultValue: 4,
+    min: 1,
+    max: 8,
+    adminEditable: true
+  },
   // Chat web search. The price of each level is a Noa action (web_search_*)
   // set in the Noa pricing panel; these settings only switch the feature and
   // tune how much a level may think and write.
