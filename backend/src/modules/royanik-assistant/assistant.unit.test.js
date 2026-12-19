@@ -316,3 +316,17 @@ test('model client: no tools means no tool fields; failures keep provider-style 
   controller.abort();
   await assert.rejects(pending, { code: 'ASSISTANT_ABORTED' });
 });
+
+test('general knowledge is in the prompt and makes no claims about the WS3 board', () => {
+  const { GENERAL_KNOWLEDGE } = require('./assistant.knowledge');
+  const prompt = buildSystemPrompt();
+  for (const fact of ['NameError', 'IndentationError', 'AttributeError', 'was not declared in this scope', 'time.sleep(1)', 'delay(500)', 'INPUT_PULLUP']) {
+    assert.ok(prompt.includes(fact), fact);
+  }
+  assert.match(GENERAL_KNOWLEDGE, /ماژول در MicroPython نیست|ImportError/);
+  // Board facts must come from Royanik, never from this generic text.
+  assert.equal(/WS3|GPIO|رایاک|esp/i.test(GENERAL_KNOWLEDGE), false);
+  // With no board knowledge the prompt still tells the model not to guess.
+  assert.match(prompt, /هنوز در اختیارت نیست/);
+  assert.equal((GENERAL_KNOWLEDGE.match(/`/g) || []).length % 2, 0);
+});
