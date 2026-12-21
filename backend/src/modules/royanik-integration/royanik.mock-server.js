@@ -28,9 +28,9 @@ const SAMPLE_PROJECT = Object.freeze({
     boards: [{ id: 'demo-ws3', kind: 'ws3', name: 'WS3' }]
   },
   code: {
-    source: 'from machine import Pin\nled = Pin(2, Pin.OUT)\nled.blink()\n',
+    source: 'from machine import Pin\nled = Pin(12, Pin.OUT)\nled.blink()\n',
     sourceMode: 'text',
-    textDraft: 'from machine import Pin\nled = Pin(2, Pin.OUT)\nled.blink()\n',
+    textDraft: 'from machine import Pin\nled = Pin(12, Pin.OUT)\nled.blink()\n',
     textDraftBackup: '',
     files: [],
     codeIssue: null

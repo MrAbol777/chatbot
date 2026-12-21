@@ -9,6 +9,7 @@ const { createMemoryUsageStore } = require('./assistant.usage');
 const { createToolCallingModel } = require('./assistant.model');
 const { runAssistant } = require('./assistant.agent');
 const { buildSystemPrompt } = require('./assistant.prompt');
+const { WS3_KNOWLEDGE } = require('./assistant.board-ws3');
 const { createRoyanikAssistantRouter } = require('./assistant.routes');
 
 // Assembles the Royanik assistant. Returns { router: null } unless it is fully
@@ -17,7 +18,7 @@ function createRoyanikAssistantModule({
   env = process.env,
   settingsRepository,
   iranRouter,
-  boardKnowledge = '',
+  boardKnowledge = WS3_KNOWLEDGE,
   logger = console,
   fetchImpl = null
 } = {}) {

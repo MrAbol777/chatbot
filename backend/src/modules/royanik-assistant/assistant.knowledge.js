@@ -10,7 +10,7 @@
 // here; the prompt tells the model to say it is unsure instead.
 
 const GENERAL_KNOWLEDGE = `### MicroPython (استاندارد)
-- ورودی/خروجی دیجیتال: \`from machine import Pin\` سپس \`led = Pin(2, Pin.OUT)\` و \`led.value(1)\` یا \`led.on()\` / \`led.off()\`. ورودی: \`Pin(4, Pin.IN, Pin.PULL_UP)\`. شیء \`Pin\` تابع \`blink\` ندارد.
+- ورودی/خروجی دیجیتال: \`from machine import Pin\` سپس \`led = Pin(n, Pin.OUT)\` (n را از مشخصات برد و مدار بردار) و \`led.value(1)\` یا \`led.on()\` / \`led.off()\`. ورودی: \`Pin(n, Pin.IN, Pin.PULL_UP)\`. شیء \`Pin\` تابع \`blink\` ندارد.
 - زمان: \`time.sleep(1)\` ثانیه است، \`time.sleep_ms(500)\` میلی‌ثانیه. بدون تأخیر، چشمک را نمی‌شود دید.
 - برنامه‌ای که حلقه (\`while True:\`) ندارد یک بار اجرا می‌شود و تمام می‌شود.
 - خروجی \`print()\` در مانیتور سریال دیده می‌شود؛ برای دیدن مقدارها بهترین ابزار دیباگ است.

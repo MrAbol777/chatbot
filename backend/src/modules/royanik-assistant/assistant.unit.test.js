@@ -330,3 +330,12 @@ test('general knowledge is in the prompt and makes no claims about the WS3 board
   assert.match(prompt, /هنوز در اختیارت نیست/);
   assert.equal((GENERAL_KNOWLEDGE.match(/`/g) || []).length % 2, 0);
 });
+
+test('WS3 board facts: pin map and reserved display pins reach the prompt', () => {
+  const { WS3_KNOWLEDGE } = require('./assistant.board-ws3');
+  const prompt = buildSystemPrompt({ boardKnowledge: WS3_KNOWLEDGE });
+  for (const fact of ['| PORT1 | GPIO12 | GPIO14 |', '| PORT2 | GPIO13 | GPIO4 |', 'GPIO0، GPIO2 و GPIO15', 'ADC(0)', 'VL53L0X', 'تأیید نشده']) {
+    assert.ok(prompt.includes(fact), fact);
+  }
+  assert.equal(prompt.includes('هنوز در اختیارت نیست'), false);
+});

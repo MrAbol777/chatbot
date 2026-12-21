@@ -44,7 +44,7 @@ async function main() {
       `ببینم چی شده… خطا در **خط ${line ?? '؟'}** است 👀\n\n`,
       'شبیه‌ساز می‌گوید `Pin` تابعی به اسم `blink` ندارد؛ یعنی این متد اصلاً وجود ندارد.\n\n',
       'برای چشمک‌زدن، خودت باید مقدار پایه را عوض کنی:\n\n',
-      '```python\nfrom machine import Pin\nimport time\n\nled = Pin(2, Pin.OUT)\nwhile True:\n    led.value(1)\n    time.sleep(0.5)\n    led.value(0)\n    time.sleep(0.5)\n```\n\n',
+      '```python\nfrom machine import Pin\nimport time\n\nled = Pin(12, Pin.OUT)\nwhile True:\n    led.value(1)\n    time.sleep(0.5)\n    led.value(0)\n    time.sleep(0.5)\n```\n\n',
       'اول فقط خط `led.blink()` را پاک کن و حلقهٔ بالا را جایش بگذار. بعد اجرا کن و بگو چه دیدی. 🙂'
     ];
     for (const part of answer) {
